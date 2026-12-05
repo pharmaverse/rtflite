@@ -2,23 +2,20 @@
 
 @font-face {
     font-display: swap;
-    font-family: "Source Sans 3";
-    src: url("../assets/SourceSans3-Variable.woff2") format("woff2");
-    font-weight: 200 900;
+    font-family: "Automata Mono";
+    src: url("../assets/AutomataMono-Regular.woff2") format("woff2");
+    font-weight: 400;
     font-style: normal;
 }
 
-@font-face {
-    font-display: swap;
-    font-family: "Source Sans 3";
-    src: url("../assets/SourceSans3-Variable-Italic.woff2") format("woff2");
-    font-weight: 200 900;
-    font-style: italic;
+:root {
+    --md-text-font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    --md-code-font: "Automata Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-:root {
-    --md-text-font: "Source Sans 3", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
-    --md-code-font: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+/* Keep the root font size consistent across viewport widths. */
+html {
+    font-size: 125%;
 }
 
 body {
@@ -38,8 +35,7 @@ body {
 /* Navigation */
 
 .md-nav {
-    font-size: 0.90909rem;
-    line-height: 1.15;
+    font-size: 0.85rem;
 }
 
 .md-nav__item--section>.md-nav__link {
@@ -61,12 +57,12 @@ body {
 /* Content */
 
 .md-typeset {
-    font-size: 0.90909rem;
+    font-size: 0.85rem;
     letter-spacing: normal;
 }
 
 .md-path {
-    font-size: 0.90909rem;
+    font-size: 0.85rem;
 }
 
 .md-typeset h1,
@@ -82,12 +78,7 @@ h4 code {
 }
 
 .md-typeset h1 {
-    font-size: 2.18182rem;
-}
-
-.md-typeset .admonition,
-.md-typeset details {
-    font-size: 0.81818rem;
+    font-size: 1.7rem;
 }
 
 .md-typeset code {
