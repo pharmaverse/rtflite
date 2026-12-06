@@ -68,7 +68,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/format-page-default.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/format-page-default.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ### Example 2: title on first page only
 
@@ -99,7 +99,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/format-page-title-first.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/format-page-title-first.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ### Example 3: footnote on first page
 
@@ -130,7 +130,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/format-page-footnote-first.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/format-page-footnote-first.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ### Example 4: all components on all pages
 
@@ -161,7 +161,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/format-page-all-pages.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/format-page-all-pages.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ### Example 5: custom combination
 
@@ -192,4 +192,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/format-page-custom.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/format-page-custom.pdf" style="width:100%; height:400px" type="application/pdf">

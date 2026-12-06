@@ -60,7 +60,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/row-border-styles.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/row-border-styles.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Column widths
 
@@ -93,4 +93,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/row-column-widths.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/row-column-widths.pdf" style="width:100%; height:400px" type="application/pdf">

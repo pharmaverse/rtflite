@@ -126,4 +126,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/example-efficacy.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/example-efficacy.pdf" style="width:100%; height:400px" type="application/pdf">

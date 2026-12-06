@@ -42,7 +42,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/combined-rtf.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/combined-rtf.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Assemble into DOCX with toggle fields
 
@@ -179,7 +179,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/combined-python-docx.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/combined-python-docx.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ### Concatenate portrait + landscape DOCX files
 
@@ -205,4 +205,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/combined-python-docx-mixed.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/combined-python-docx-mixed.pdf" style="width:100%; height:400px" type="application/pdf">
