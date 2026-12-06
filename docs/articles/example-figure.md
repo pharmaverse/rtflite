@@ -88,7 +88,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/example-figure-age.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/example-figure-age.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Multiple figures with elements on every page
 
@@ -133,4 +133,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/example-figure-multipage.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/example-figure-multipage.pdf" style="width:100%; height:400px" type="application/pdf">

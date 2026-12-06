@@ -76,7 +76,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/text-format-styles.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/text-format-styles.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Font size and alignment
 
@@ -116,7 +116,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/text-font-size-alignment.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/text-font-size-alignment.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Text color
 
@@ -151,7 +151,7 @@ doc_colors.write_rtf("text-color.rtf")
 converter.convert("text-color.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/text-color.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/text-color.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Indentation
 
@@ -189,4 +189,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/text-indentation.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/text-indentation.pdf" style="width:100%; height:400px" type="application/pdf">

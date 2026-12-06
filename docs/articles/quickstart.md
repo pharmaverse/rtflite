@@ -117,7 +117,7 @@ doc.write_rtf("intro-ae1.rtf")
 converter.convert("intro-ae1.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae1.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae1.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Column width
 
@@ -147,7 +147,7 @@ doc.write_rtf("intro-ae2.rtf")
 converter.convert("intro-ae2.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae2.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae2.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Column headers
 
@@ -176,7 +176,7 @@ doc.write_rtf("intro-ae3.rtf")
 converter.convert("intro-ae3.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae3.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae3.pdf" style="width:100%; height:400px" type="application/pdf">
 
 We also allow column headers be displayed in multiple lines.
 If an empty column name is needed for a column,
@@ -215,7 +215,7 @@ doc.write_rtf("intro-ae4.rtf")
 converter.convert("intro-ae4.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae4.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae4.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Titles, footnotes, and data source
 
@@ -257,7 +257,7 @@ doc.write_rtf("intro-ae5.rtf")
 converter.convert("intro-ae5.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae5.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae5.pdf" style="width:100%; height:400px" type="application/pdf">
 
 Note the use of `\\line` in column headers to create line breaks within cells.
 
@@ -296,7 +296,7 @@ doc.write_rtf("intro-ae6.rtf")
 converter.convert("intro-ae6.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae6.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae6.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Text conversion control
 
@@ -351,7 +351,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/text-convert.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/text-convert.pdf" style="width:100%; height:400px" type="application/pdf">
 
 !!! info "Key points about text conversion"
     - **Default behavior**: `text_convert = True` for all components
@@ -397,7 +397,7 @@ doc.write_rtf("intro-ae7.rtf")
 converter.convert("intro-ae7.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae7.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae7.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Page headers and footers
 
@@ -439,7 +439,7 @@ doc.write_rtf("intro-ae8.rtf")
 converter.convert("intro-ae8.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae8.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae8.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ### Custom header and footer formatting
 
@@ -479,7 +479,7 @@ doc.write_rtf("intro-ae8b.rtf")
 converter.convert("intro-ae8b.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae8b.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae8b.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Page layout and orientation
 
@@ -519,7 +519,7 @@ doc.write_rtf("intro-ae10.rtf")
 converter.convert("intro-ae10.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae10.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae10.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Cell-level formatting
 
@@ -559,7 +559,7 @@ doc.write_rtf("intro-ae11.rtf")
 converter.convert("intro-ae11.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae11.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae11.pdf" style="width:100%; height:400px" type="application/pdf">
 
 !!! info "Multi-page considerations"
     For large tables spanning multiple pages, rtflite handles:
@@ -612,4 +612,4 @@ doc.write_rtf("intro-ae12.rtf")
 converter.convert("intro-ae12.rtf", output_dir="../pdf/", format="pdf", overwrite=True)
 ```
 
-<embed src="../pdf/intro-ae12.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/intro-ae12.pdf" style="width:100%; height:400px" type="application/pdf">

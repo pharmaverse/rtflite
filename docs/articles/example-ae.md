@@ -140,4 +140,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/example-ae-summary.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/example-ae-summary.pdf" style="width:100%; height:400px" type="application/pdf">

@@ -139,7 +139,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/advanced-group-by-single.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/advanced-group-by-single.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Multi-page example with group context
 
@@ -190,7 +190,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/advanced-group-by-multipage.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/advanced-group-by-multipage.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Combining group_by with new_page (treatment separation)
 
@@ -259,7 +259,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/advanced-group-by-group-newpage.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/advanced-group-by-group-newpage.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Demonstrating subline_by with subheader generation
 
@@ -331,7 +331,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/advanced-group-by-subline.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/advanced-group-by-subline.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## Advanced combination - subline_by with group_by
 
@@ -416,7 +416,7 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/advanced-group-by-comprehensive.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/advanced-group-by-comprehensive.pdf" style="width:100%; height:400px" type="application/pdf">
 
 ## page_by with divider row filtering
 
@@ -465,4 +465,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/advanced-group-by-divider-filtering.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/advanced-group-by-divider-filtering.pdf" style="width:100%; height:400px" type="application/pdf">

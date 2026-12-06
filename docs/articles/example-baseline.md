@@ -72,4 +72,4 @@ converter.convert(
 )
 ```
 
-<embed src="../pdf/example-baseline-char.pdf" style="width:100%; height:400px" type="application/pdf">
+<embed src="pdf/example-baseline-char.pdf" style="width:100%; height:400px" type="application/pdf">
