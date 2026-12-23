@@ -45,7 +45,7 @@ class FontMapping:
                 "\\fswiss",
                 "\\fswiss",
                 "\\froman",
-                "\\ffroman",
+                "\\froman",
                 "\\fmodern",
                 "\\ftech",
             ],

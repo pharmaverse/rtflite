@@ -1,6 +1,14 @@
 """RTF encoding service that handles document component encoding."""
 
 from collections.abc import Sequence
+from typing import Any
+
+import polars as pl
+
+from ..attributes import TableAttributes, lookup_value
+from ..input import RTFBody, RTFColumnHeader, RTFFootnote, RTFSource
+from ..resolve import select_columns
+from ..row import Border, Cell, Row, TextContent, Utils
 
 
 class RTFEncodingService:
@@ -36,8 +44,6 @@ class RTFEncodingService:
         Returns:
             List of RTF strings for the spanning row
         """
-        from ..attributes import BroadcastValue
-        from ..row import Border, Cell, Row, TextContent
 
         def get_attr(attr_name, default_val):
             if rtf_body_attrs is None:
@@ -45,9 +51,8 @@ class RTFEncodingService:
             val = getattr(rtf_body_attrs, attr_name, None)
             if val is None:
                 return default_val
-            # Use BroadcastValue to resolve the attribute for the specific column
             # We use row 0 as the reference for column-based attributes
-            return BroadcastValue(value=val, dimension=None).iloc(0, col_idx)
+            return lookup_value(val, 0, col_idx)
 
         # Extract attributes using the helper
         font = get_attr("text_font", 0)
@@ -223,7 +228,7 @@ class RTFEncodingService:
 
     def encode_footnote(
         self,
-        footnote_config,
+        footnote_config: RTFFootnote | None,
         page_number: int | None = None,
         page_col_width: float | None = None,
         border_style: str | None = None,
@@ -239,50 +244,11 @@ class RTFEncodingService:
         Returns:
             List of RTF footnote strings
         """
-        if footnote_config is None:
-            return []
-
-        rtf_attrs = footnote_config
-
-        # Apply explicitly passed border style
-        if border_style is not None:
-            # Create a copy with modified border
-            rtf_attrs = rtf_attrs.model_copy()
-            rtf_attrs.border_bottom = [[border_style]]
-
-        # Check if footnote should be rendered as table or paragraph
-        if hasattr(rtf_attrs, "as_table") and not rtf_attrs.as_table:
-            # Render as paragraph (plain text)
-            if isinstance(rtf_attrs.text, list):
-                text_list = rtf_attrs.text
-            else:
-                text_list = [rtf_attrs.text] if rtf_attrs.text else []
-
-            # Use TextAttributes._encode_text method directly for paragraph rendering
-            return rtf_attrs._encode_text(text_list, method="paragraph")
-        else:
-            # Render as table (default behavior)
-            if page_col_width is not None:
-                from ..row import Utils
-
-                col_total_width = page_col_width
-                col_widths = Utils._col_widths(rtf_attrs.col_rel_width, col_total_width)
-
-                # Create DataFrame from text string
-                import polars as pl
-
-                df = pl.DataFrame([[rtf_attrs.text]])
-                return rtf_attrs._encode(df, col_widths)
-            else:
-                # Fallback without column width calculations
-                import polars as pl
-
-                df = pl.DataFrame([[rtf_attrs.text]])
-                return rtf_attrs._encode(df)
+        return self._encode_table_text(footnote_config, page_col_width, border_style)
 
     def encode_source(
         self,
-        source_config,
+        source_config: RTFSource | None,
         page_number: int | None = None,
         page_col_width: float | None = None,
         border_style: str | None = None,
@@ -298,170 +264,86 @@ class RTFEncodingService:
         Returns:
             List of RTF source strings
         """
-        if source_config is None:
+        return self._encode_table_text(source_config, page_col_width, border_style)
+
+    def _encode_table_text(
+        self,
+        config: RTFFootnote | RTFSource | None,
+        page_col_width: float | None,
+        border_style: str | None,
+    ) -> list[str]:
+        """Encode a footnote or source as a paragraph or as rows of the table."""
+        if config is None or not config.text:
             return []
 
-        rtf_attrs = source_config
+        if not config.as_table:
+            text = config._encode_text(config.text, method="line")
+            return [text] if isinstance(text, str) else text
 
-        # Apply explicitly passed border style
+        if page_col_width is None:
+            raise ValueError("`page_col_width` is required to encode a table")
+
+        border_bottom = config.border_bottom
         if border_style is not None:
-            # Create a copy with modified border
-            rtf_attrs = rtf_attrs.model_copy()
-            rtf_attrs.border_bottom = [[border_style]]
-
-        # Check if source should be rendered as table or paragraph
-        if hasattr(rtf_attrs, "as_table") and not rtf_attrs.as_table:
-            # Render as paragraph (plain text)
-            if isinstance(rtf_attrs.text, list):
-                text_list = rtf_attrs.text
-            else:
-                text_list = [rtf_attrs.text] if rtf_attrs.text else []
-
-            # Use TextAttributes._encode_text method directly for paragraph rendering
-            return rtf_attrs._encode_text(text_list, method="paragraph")
+            border_bottom = [[border_style]]
+        lines = config.text
+        if self._has_separate_lines(config):
+            if len(border_bottom) == 1:
+                # The border is below the last line
+                border_bottom = [[""]] * (len(lines) - 1) + border_bottom
         else:
-            # Render as table (default behavior)
-            if page_col_width is not None:
-                from ..row import Utils
+            lines = ["\\line ".join(lines)]
+        config = config.model_copy(update={"border_bottom": border_bottom})
+        return config._encode(pl.DataFrame({"text": lines}), [page_col_width])
 
-                col_total_width = page_col_width
-                col_widths = Utils._col_widths(rtf_attrs.col_rel_width, col_total_width)
+    @staticmethod
+    def _has_separate_lines(config: TableAttributes) -> bool:
+        """Check if lines of text need their own table row.
 
-                # Create DataFrame from text string
-                import polars as pl
+        The lines of a table cell share the formatting of a paragraph and, like in
+        r2rtf, its indentation applies to the first line only.
+        """
+        for name in type(config).model_fields:
+            value = getattr(config, name)
+            if name == "text" or not isinstance(value, list):
+                continue
+            if any(item != value[0] for item in value):
+                return True
+            if name.startswith("text_indent_") and value[0] != [0]:
+                return True
+        return False
 
-                df = pl.DataFrame([[rtf_attrs.text]])
-                return rtf_attrs._encode(df, col_widths)
-            else:
-                # Fallback without column width calculations
-                import polars as pl
-
-                df = pl.DataFrame([[rtf_attrs.text]])
-                return rtf_attrs._encode(df)
-
-    def prepare_dataframe_for_body_encoding(self, df, rtf_attrs):
-        """Prepare DataFrame for body encoding with group_by and column removal.
+    def prepare_dataframe_for_body_encoding(
+        self, df: pl.DataFrame, rtf_attrs: RTFBody
+    ) -> tuple[pl.DataFrame, pl.DataFrame, RTFBody]:
+        """Remove the columns that are not displayed in the table.
 
         Args:
             df: Input DataFrame
             rtf_attrs: RTFBody attributes
 
         Returns:
-            Tuple of (processed_df, original_df) where processed_df has
-            transformations applied
+            The displayed data, the original data, and the attributes of the
+            displayed columns
         """
-        original_df = df.clone()
-        processed_df = df.clone()
+        displayed = rtf_attrs._displayed_columns(df.columns)
+        if len(displayed) == df.width:
+            return df, df, rtf_attrs
 
-        # Collect columns to remove
-        columns_to_remove = set()
-
-        # Remove subline_by columns from the processed DataFrame
-        if rtf_attrs.subline_by is not None:
-            columns_to_remove.update(rtf_attrs.subline_by)
-
-        # Remove page_by columns from table display
-        # page_by columns are shown as spanning rows, not as table columns
-        # The new_page flag only controls whether to force page breaks
-        # at group boundaries
-        if rtf_attrs.page_by is not None:
-            # Restore previous behavior:
-            # - If new_page=True: Respect pageby_row (default 'column' -> keep column)
-            # - If new_page=False: Always remove columns (legacy behavior
-            #   implies spanning rows)
-            if rtf_attrs.new_page:
-                pageby_row = getattr(rtf_attrs, "pageby_row", "column")
-                if pageby_row != "column":
-                    columns_to_remove.update(rtf_attrs.page_by)
-            else:
-                columns_to_remove.update(rtf_attrs.page_by)
-
-        # Apply column removal if any columns need to be removed
-        if columns_to_remove:
-            remaining_columns = [
-                col for col in processed_df.columns if col not in columns_to_remove
-            ]
-            processed_df = processed_df.select(remaining_columns)
-
-            # Create a copy of attributes to modify
-            processed_attrs = rtf_attrs.model_copy(deep=True)
-
-            # Handle attribute slicing for removed columns
-            # We need to slice list-based attributes to match the new column structure
-            from ..attributes import BroadcastValue
-
-            # Add footer content
-            # For now, we assume standard document footers are handled outside.
-            # But typically footers are page footers handled by RTFPageFooter.
-            # Get indices of removed columns in the original dataframe
-            removed_indices = [
-                original_df.columns.index(col) for col in columns_to_remove
-            ]
-            removed_indices.sort(reverse=True)  # Sort reverse to remove safely
-
-            rows, cols = original_df.shape
-
-            # attributes to slice
-            # We iterate over all fields that could be list-based
-            for attr_name in type(processed_attrs).model_fields:
-                if attr_name == "col_rel_width":
-                    continue  # Handled separately below
-
-                val = getattr(processed_attrs, attr_name)
-                if val is None:
-                    continue
-
-                # Check if it's a list/sequence that needs slicing
-                # We use BroadcastValue to expand it to full grid, then slice
-                if isinstance(val, (list, tuple)):
-                    # Expand to full grid
-                    expanded = BroadcastValue(
-                        value=val, dimension=(rows, cols)
-                    ).to_list()
-
-                    # Slice each row
-                    sliced_expanded = []
-                    if expanded:
-                        for row_data in expanded:
-                            # Remove items at specified indices
-                            new_row = [
-                                item
-                                for i, item in enumerate(row_data)
-                                if i not in removed_indices
-                            ]
-                            sliced_expanded.append(new_row)
-
-                    # Update attribute
-                    setattr(processed_attrs, attr_name, sliced_expanded)
-
-            # Update col_rel_width separately (it's 1D usually)
-            if processed_attrs.col_rel_width is not None:
-                # Expand if needed (though usually 1D)
-                current_widths = processed_attrs.col_rel_width
-                # If it matches original columns, slice it
-                if len(current_widths) == cols:
-                    new_widths = [
-                        w
-                        for i, w in enumerate(current_widths)
-                        if i not in removed_indices
-                    ]
-                    processed_attrs.col_rel_width = new_widths
-        else:
-            processed_attrs = rtf_attrs
-
-        # Note: group_by suppression is handled in the pagination strategy
-        # for documents that need pagination. For non-paginated documents,
-        # group_by is handled separately in encode_body method.
-
-        return processed_df, original_df, processed_attrs
+        columns = [df.columns.index(column) for column in displayed]
+        return (
+            df.select(displayed),
+            df,
+            select_columns(rtf_attrs, columns, df.width),
+        )
 
     def encode_column_header(
-        self, df, rtf_attrs, page_col_width: float
+        self, df: Any, rtf_attrs: RTFColumnHeader | None, page_col_width: float
     ) -> Sequence[str]:
         """Encode column header component with column width support.
 
         Args:
-            df: DataFrame containing header data
+            df: Text of the header cells, as a list or a DataFrame with one row
             rtf_attrs: RTFColumnHeader attributes
             page_col_width: Page column width for calculations
 
@@ -471,34 +353,20 @@ class RTFEncodingService:
         if rtf_attrs is None:
             return []
 
-        # Convert text list to DataFrame for encoding if needed
-        import polars as pl
-
-        df_to_encode = df
-        if isinstance(df, (list, tuple)):
-            # Create DataFrame from list
-            schema = [f"col_{i + 1}" for i in range(len(df))]
-            df_to_encode = pl.DataFrame([df], schema=schema, orient="row")
-        elif df is None and rtf_attrs.text:
-            # Fallback to rtf_attrs.text if df is None
-            text = rtf_attrs.text
-            if isinstance(text, (list, tuple)):
-                schema = [f"col_{i + 1}" for i in range(len(text))]
-                df_to_encode = pl.DataFrame([text], schema=schema, orient="row")
-
-        if df_to_encode is None:
+        text = rtf_attrs.text if df is None else df
+        if isinstance(text, pl.DataFrame):
+            text = list(text.row(0))
+        if not text:
             return []
 
-        dim = df_to_encode.shape
-
-        rtf_attrs.col_rel_width = rtf_attrs.col_rel_width or [1] * dim[1]
-        rtf_attrs = rtf_attrs._set_default()
-
-        from ..row import Utils
-
-        col_widths = Utils._col_widths(rtf_attrs.col_rel_width, page_col_width)
-
-        return rtf_attrs._encode(df_to_encode, col_widths)
+        widths = rtf_attrs.col_rel_width or [1.0]
+        if len(widths) == 1:
+            widths = widths * len(text)
+        schema = [f"col_{i + 1}" for i in range(len(text))]
+        return rtf_attrs._encode(
+            pl.DataFrame([text], schema=schema, orient="row"),
+            Utils._col_widths(widths, page_col_width),
+        )
 
     def encode_page_break(self, page_config, page_margin_encode_func) -> str:
         """Generate proper RTF page break sequence matching r2rtf format.
@@ -529,8 +397,6 @@ class RTFEncodingService:
         Returns:
             RTF margin settings string
         """
-        from ..row import Utils
-
         margin_codes = [
             "\\margl",
             "\\margr",

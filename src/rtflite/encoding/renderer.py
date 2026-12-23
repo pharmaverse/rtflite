@@ -1,15 +1,13 @@
-from copy import deepcopy
 from typing import Any
 
 import polars as pl
 
-from ..attributes import BroadcastValue
 from ..pagination.strategies.base import PageContext
 from ..rich_text import resolve_rich_text_colors
 from ..services import RTFEncodingService
 from ..services.document_service import RTFDocumentService
 from ..services.figure_service import RTFFigureService
-from ..type_guards import is_single_body, rendered_column_headers
+from ..type_guards import is_single_body
 
 
 class PageRenderer:
@@ -185,62 +183,19 @@ class PageRenderer:
         return rf"{{\pard\hyphpar\fi0\li0\ri0\ql\fs18{{\f0 {text}}}\par}}"
 
     def _render_column_headers(self, document: Any, page: PageContext) -> list[str]:
-        # Similar logic to PaginatedStrategy.encode header section
-
         header_elements: list[str] = []
 
-        for i, header in enumerate(rendered_column_headers(document)):
-            header_copy = deepcopy(header)
+        for i, header in enumerate(document.rtf_column_header):
+            # The page border goes on the first row of the table
+            border_first = document.rtf_page.border_first
+            if page.is_first_page and i == 0 and border_first is not None:
+                header = header.model_copy(update={"border_top": [[border_first]]})
 
-            # Auto-populate header text from the column names if missing
-            if header_copy.text is None:
-                # Use processed page data columns
-                page_df = page.data
-                if isinstance(page_df, pl.DataFrame):
-                    columns = list(page_df.columns)
-                    header_df = pl.DataFrame(
-                        [columns],
-                        schema=[f"col_{j}" for j in range(len(columns))],
-                        orient="row",
-                    )
-                    header_copy.text = header_df  # type: ignore[assignment]
-
-                    # Adjust col_rel_width if needed (logic from PaginatedStrategy)
-                    # Since we are using page.data which is already sliced/processed,
-                    # Might need to adjust widths if defined for full table.
-                    if document.rtf_body.col_rel_width is not None:
-                        # If body has specific widths, try to map them.
-                        # If header text exists, proceed.
-                        pass
-
-            # Remove columns if necessary (page_by/subline_by)
-            # Note: page.data already has columns removed if populated from it.
-            # Filter only if text is from original document with extra columns.
-            # Since we simplified text to be a list, we can't easily filter by name
-            # unless we assume order or have metadata.
-            # For now, we assume header text matches the current page columns.
-            pass
-
-            # Apply top border for first page/first header
-            if (
-                page.is_first_page
-                and i == 0
-                and document.rtf_page.border_first is not None
-                and header_copy.text is not None
-            ):
-                if isinstance(header_copy.text, pl.DataFrame):
-                    dims = header_copy.text.shape
-                else:
-                    dims = (1, len(header_copy.text) if header_copy.text else 0)
-
-                header_copy.border_top = BroadcastValue(
-                    value=header_copy.border_top, dimension=dims
-                ).update_row(0, [document.rtf_page.border_first] * dims[1])
-
-            header_rtf = self.encoding_service.encode_column_header(
-                header_copy.text, header_copy, document.rtf_page.col_width
+            header_elements.extend(
+                self.encoding_service.encode_column_header(
+                    header.text, header, document.rtf_page.col_width
+                )
             )
-            header_elements.extend(header_rtf)
 
         return header_elements
 

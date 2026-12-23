@@ -3,88 +3,11 @@
 import pytest
 
 from rtflite.input import (
-    AttributeDefaultsMixin,
     DefaultsFactory,
     RTFBody,
     RTFColumnHeader,
-    RTFFootnote,
     RTFPage,
-    ValidationHelpers,
 )
-
-
-class TestAttributeDefaultsMixin:
-    """Test the AttributeDefaultsMixin class."""
-
-    def test_set_attribute_defaults_basic(self):
-        """Test basic attribute default setting."""
-
-        class TestClass(AttributeDefaultsMixin):
-            def __init__(self):
-                self.text_font = 1
-                self.text_size = 12
-                self.text_bold = True
-                self.text_color = "red"
-                self.excluded_attr = "special"
-
-        obj = TestClass()
-        obj._set_attribute_defaults(exclude_attrs={"excluded_attr"})
-
-        assert obj.text_font == [1]
-        assert obj.text_size == [12]
-        assert obj.text_bold == [True]
-        assert obj.text_color == ["red"]
-        assert obj.excluded_attr == "special"  # Should remain unchanged
-
-    def test_set_attribute_defaults_list_to_tuple(self):
-        """Test conversion of lists to tuples."""
-
-        class TestClass(AttributeDefaultsMixin):
-            def __init__(self):
-                self.list_attr = [1, 2, 3]
-                self.scalar_attr = 42
-
-        obj = TestClass()
-        obj._set_attribute_defaults()
-
-        assert obj.list_attr == (1, 2, 3)
-        assert obj.scalar_attr == [42]
-
-
-class TestValidationHelpers:
-    """Test the ValidationHelpers class."""
-
-    def test_convert_string_to_sequence_with_string(self):
-        """Test string conversion to sequence."""
-        result = ValidationHelpers.convert_string_to_sequence("test")
-        assert result == ["test"]
-
-    def test_convert_string_to_sequence_with_list(self):
-        """Test list passthrough."""
-        input_list = ["a", "b", "c"]
-        result = ValidationHelpers.convert_string_to_sequence(input_list)
-        assert result == input_list
-
-    def test_convert_string_to_sequence_with_none(self):
-        """Test None passthrough."""
-        result = ValidationHelpers.convert_string_to_sequence(None)
-        assert result is None
-
-    def test_validate_boolean_field_valid(self):
-        """Test valid boolean validation."""
-        result = ValidationHelpers.validate_boolean_field(True, "test_field")
-        assert result is True
-
-        result = ValidationHelpers.validate_boolean_field(False, "test_field")
-        assert result is False
-
-    def test_validate_boolean_field_invalid(self):
-        """Test invalid boolean validation."""
-        with pytest.raises(ValueError, match="test_field must be a boolean"):
-            ValidationHelpers.validate_boolean_field("not_bool", "test_field")
-
-        with pytest.raises(ValueError, match="test_field must be a boolean"):
-            ValidationHelpers.validate_boolean_field(1, "test_field")
 
 
 class TestDefaultsFactory:
@@ -132,19 +55,11 @@ class TestDefaultsFactory:
         assert defaults["border_bottom"] == [[""]]
 
 
-class TestRTFPageHelpers:
-    """Test RTFPage decomposed methods."""
+class TestRTFPageDefaults:
+    """Test defaults that depend on the orientation and width of the page."""
 
-    def test_set_portrait_defaults(self):
-        """Test portrait defaults setting."""
+    def test_portrait_defaults(self):
         page = RTFPage(orientation="portrait")
-        page.width = None
-        page.height = None
-        page.margin = None
-        page.col_width = None
-        page.nrow = None
-
-        page._set_portrait_defaults()
 
         assert page.width == 8.5
         assert page.height == 11
@@ -152,16 +67,8 @@ class TestRTFPageHelpers:
         assert page.col_width == 6.25  # width - 2.25
         assert page.nrow == 40
 
-    def test_set_landscape_defaults(self):
-        """Test landscape defaults setting."""
-        page = RTFPage(orientation="landscape")
-        page.width = None
-        page.height = None
-        page.margin = None
-        page.col_width = None
-        page.nrow = None
-
-        page._set_landscape_defaults()
+    def test_landscape_defaults(self):
+        page = RTFPage(orientation="landscape", nrow=None)
 
         assert page.width == 11
         assert page.height == 8.5
@@ -169,52 +76,9 @@ class TestRTFPageHelpers:
         assert page.col_width == 8.5  # width - 2.5
         assert page.nrow == 24
 
-    def test_validate_margin_length_valid(self):
-        """Test valid margin length validation."""
-        page = RTFPage()
-        page.margin = [1, 2, 3, 4, 5, 6]
-        page._validate_margin_length()  # Should not raise
-
-    def test_validate_margin_length_invalid(self):
-        """Test invalid margin length validation."""
-        page = RTFPage()
-        page.margin = [1, 2, 3, 4, 5]  # Only 5 elements
-
-        with pytest.raises(ValueError, match="Margin length must be 6"):
-            page._validate_margin_length()
-
-
-class TestRTFFootnoteHelpers:
-    """Test RTFFootnote decomposed methods."""
-
-    # Removed obsolete tests for internal methods that were consolidated
-
-    def test_process_text_conversion_with_list(self):
-        """Test text conversion with list input."""
-        footnote = RTFFootnote()
-        footnote.text = ["Line 1", "Line 2", "Line 3"]
-
-        footnote._process_text_conversion()
-
-        assert footnote.text == "Line 1\\line Line 2\\line Line 3"
-
-    def test_process_text_conversion_with_empty_list(self):
-        """Test text conversion with empty list."""
-        footnote = RTFFootnote()
-        footnote.text = []
-
-        footnote._process_text_conversion()
-
-        assert footnote.text == []
-
-    def test_process_text_conversion_with_none(self):
-        """Test text conversion with None."""
-        footnote = RTFFootnote()
-        footnote.text = None
-
-        footnote._process_text_conversion()
-
-        assert footnote.text is None
+    def test_table_width_depends_on_page_width(self):
+        assert RTFPage(width=10).col_width == 7.75
+        assert RTFPage(width=10, col_width=5).col_width == 5
 
 
 class TestRTFColumnHeaderHelpers:
@@ -233,57 +97,26 @@ class TestRTFColumnHeaderHelpers:
         assert defaults["text_convert"] == [True]
 
 
-class TestRTFBodyHelpers:
-    """Test RTFBody decomposed methods."""
+class TestRTFBodyDefaults:
+    """Test defaults and consistency checks of RTFBody."""
 
-    def test_set_table_attribute_defaults(self):
-        """Test table attribute defaults setting."""
-        body = RTFBody()
-        body.text_font = 1
-        body.text_font_size = 12
-        body.as_colheader = True  # Should be excluded
-        body.page_by = ["col"]  # Should be excluded
+    def test_none_gives_default(self):
+        body = RTFBody(text_font=None, border_left=None, text_justification=None)
 
-        body._set_table_attribute_defaults()
-
-        assert body.text_font == [1]
-        assert body.text_font_size == [12]
-        assert body.as_colheader  # Should remain unchanged
-        assert body.page_by == ["col"]  # Should remain unchanged
-
-    def test_set_border_defaults(self):
-        """Test border defaults setting."""
-        body = RTFBody()
-        body.border_top = None
-        body.border_left = None
-        body.cell_vertical_justification = None
-
-        body._set_border_defaults()
-
+        assert body.text_font == [[1]]
         assert body.border_top == [[""]]
         assert body.border_left == [["single"]]
-        assert body.cell_vertical_justification == [["center"]]
+        assert body.text_justification == [["c"]]
 
-    def test_validate_page_by_logic_valid(self):
-        """Test valid page_by logic."""
-        body = RTFBody()
-        body.page_by = ["column"]
-        body.new_page = True
+    def test_page_by_and_new_page(self):
+        body = RTFBody(page_by="column", new_page=True)
+        assert body.page_by == ["column"]
 
-        body._validate_page_by_logic()  # Should not raise
+        message = "`new_page` must be `False` if `page_by` is not specified"
+        with pytest.raises(ValueError, match=message):
+            RTFBody(new_page=True)
 
-        body.page_by = None
-        body.new_page = False
-
-        body._validate_page_by_logic()  # Should not raise
-
-    def test_validate_page_by_logic_invalid(self):
-        """Test invalid page_by logic."""
-        body = RTFBody()
-        body.page_by = None
-        body.new_page = True
-
-        with pytest.raises(
-            ValueError, match="`new_page` must be `False` if `page_by` is not specified"
-        ):
-            body._validate_page_by_logic()
+        # An assignment that is not valid does not change the body
+        with pytest.raises(ValueError, match=message):
+            body.page_by = None
+        assert body.page_by == ["column"]

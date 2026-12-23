@@ -1,0 +1,252 @@
+"""Check and complete the settings of a document that depend on its data."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
+
+import polars as pl
+
+from .attributes import TableAttributes
+from .input import RTFBody, RTFColumnHeader
+
+if TYPE_CHECKING:
+    from .encode import RTFDocument
+
+_TEXT_COMPONENTS = (
+    "rtf_page_header",
+    "rtf_page_footer",
+    "rtf_title",
+    "rtf_subline",
+    "rtf_footnote",
+    "rtf_source",
+)
+
+_CELL_ATTRIBUTES = tuple(
+    name for name in TableAttributes.model_fields if name != "col_rel_width"
+)
+
+
+def resolve_document(document: RTFDocument) -> RTFDocument:
+    """Resolve column widths, headers, and attributes for the data of a document.
+
+    The result is a copy, so that components can be used in several documents. In the
+    copy, every body and header has a width for each of its columns, headers have text,
+    and `rtf_column_header` has the format that belongs to `df`: a list of headers, or
+    a list with the headers of each section.
+
+    Args:
+        document: Document with the settings of the user.
+
+    Returns:
+        A copy of the document to be encoded.
+
+    Raises:
+        ValueError: If the number of values of an argument does not match the data.
+    """
+    for name in _TEXT_COMPONENTS:
+        _check_line_attributes(getattr(document, name), name)
+
+    if document.df is None or document.rtf_body is None:
+        return document
+
+    if isinstance(document.df, pl.DataFrame):
+        assert isinstance(document.rtf_body, RTFBody)
+        (headers,) = _group_headers(document.rtf_column_header, 1)
+        body, headers = _resolve_section(
+            document.df, document.rtf_body, headers, "rtf_body", "rtf_column_header"
+        )
+        return document.model_copy(
+            update={"rtf_body": body, "rtf_column_header": headers}
+        )
+
+    assert isinstance(document.rtf_body, list)
+    section_headers = _group_headers(document.rtf_column_header, len(document.df))
+    sections = [
+        _resolve_section(df, body, headers, f"rtf_body[{i}]", f"rtf_column_header[{i}]")
+        for i, (df, body, headers) in enumerate(
+            zip(document.df, document.rtf_body, section_headers, strict=True)
+        )
+    ]
+    return document.model_copy(
+        update={
+            "rtf_body": [body for body, _ in sections],
+            "rtf_column_header": [headers for _, headers in sections],
+        }
+    )
+
+
+def select_columns(attributes: Any, columns: Sequence[int], n_columns: int) -> Any:
+    """Copy the attributes of a table with some of its columns."""
+
+    def select(value: list[Any]) -> list[Any]:
+        return [value[i] for i in columns] if len(value) == n_columns else value
+
+    update = {
+        name: [select(row) for row in getattr(attributes, name) or []] or None
+        for name in _CELL_ATTRIBUTES
+    }
+    if attributes.col_rel_width is not None:
+        update["col_rel_width"] = select(attributes.col_rel_width)
+    return attributes.model_copy(update=update)
+
+
+def select_rows(attributes: Any, start: int, stop: int, n_rows: int) -> Any:
+    """Copy the attributes of a table with some of its rows."""
+    return attributes.model_copy(
+        update={
+            name: value[start:stop]
+            for name in _CELL_ATTRIBUTES
+            if (value := getattr(attributes, name)) and len(value) == n_rows > 1
+        }
+    )
+
+
+def _group_headers(headers: Any, n_sections: int) -> list[list[RTFColumnHeader]]:
+    """Get the headers of each section of a document."""
+    if not any(isinstance(item, list) for item in headers):
+        # The headers belong to the first section
+        return [headers, *([] for _ in range(n_sections - 1))]
+
+    sections = [
+        [header for header in section or [] if header is not None]
+        for section in headers
+    ]
+    if n_sections == 1:
+        return [[header for section in sections for header in section]]
+    return sections
+
+
+def _resolve_section(
+    df: pl.DataFrame,
+    body: RTFBody,
+    headers: Sequence[RTFColumnHeader],
+    body_name: str,
+    header_name: str,
+) -> tuple[RTFBody, list[RTFColumnHeader]]:
+    displayed = body._displayed_columns(df.columns)
+    is_displayed = [column in displayed for column in df.columns]
+    body = _resolve_body(body, df.height, is_displayed, body_name)
+
+    assert body.col_rel_width is not None
+    body_widths = [
+        width
+        for width, show in zip(body.col_rel_width, is_displayed, strict=True)
+        if show
+    ]
+    resolved_headers = [
+        _resolve_header(
+            header, displayed, body_widths, is_displayed, f"{header_name}[{i}]"
+        )
+        for i, header in enumerate(headers)
+        # The column names are not a header if the body sets `as_colheader=False`
+        if header.text or (header.text is None and body.as_colheader)
+    ]
+    return body, resolved_headers
+
+
+def _resolve_body(
+    body: RTFBody, n_rows: int, is_displayed: Sequence[bool], name: str
+) -> RTFBody:
+    """Check the attributes of the body.
+
+    Attributes can have a value for each column of the data, or for each column of the
+    table. In the result, the values belong to the columns of the data.
+    """
+    n_columns, n_displayed = len(is_displayed), sum(is_displayed)
+    lengths = (1, n_columns, n_displayed)
+
+    def add_hidden(values: list[Any], default: Any) -> list[Any]:
+        if len(values) == n_columns or len(values) != n_displayed:
+            return values
+        remaining = iter(values)
+        return [next(remaining) if show else default for show in is_displayed]
+
+    update: dict[str, Any] = {}
+    for attribute in _CELL_ATTRIBUTES:
+        value = getattr(body, attribute)
+        if value is None:
+            continue
+        if len(value) != 1 and len(value) != n_rows:
+            raise ValueError(
+                f"{name}.{attribute} has {len(value)} rows, expected "
+                f"{_describe_lengths((1, n_rows))} (a tuple has one value for each "
+                "row, a list has one value for each column)"
+            )
+        if value:
+            _check_length(f"{name}.{attribute}", len(value[0]), lengths, "column")
+            update[attribute] = [add_hidden(row, row[0]) for row in value]
+
+    widths = body.col_rel_width or [1.0]
+    _check_length(f"{name}.col_rel_width", len(widths), lengths, "column")
+    if len(widths) == 1:
+        widths = widths * n_columns
+    update["col_rel_width"] = add_hidden(widths, 1.0)
+    return body.model_copy(update=update)
+
+
+def _resolve_header(
+    header: RTFColumnHeader,
+    column_names: Sequence[str],
+    body_widths: Sequence[float],
+    is_displayed: Sequence[bool],
+    name: str,
+) -> RTFColumnHeader:
+    text = list(column_names) if header.text is None else header.text
+    n_cells = len(text)
+    lengths = [1, n_cells]
+
+    # The values can include those of columns that are not displayed
+    if n_cells == len(column_names) and n_cells != len(is_displayed):
+        lengths.append(len(is_displayed))
+
+    for attribute in (*_CELL_ATTRIBUTES, "col_rel_width"):
+        value = getattr(header, attribute)
+        if value is None:
+            continue
+        if attribute != "col_rel_width":
+            if len(value) != 1:
+                raise ValueError(
+                    f"{name}.{attribute} has {len(value)} rows, expected 1"
+                )
+            value = value[0]
+        _check_length(f"{name}.{attribute}", len(value), lengths, "cell")
+
+    if len(lengths) == 3:
+        columns = [i for i, show in enumerate(is_displayed) if show]
+        header = select_columns(header, columns, len(is_displayed))
+
+    if header.col_rel_width is None:
+        # Like in r2rtf, cells have equal widths if they do not match the body
+        widths = list(body_widths) if n_cells == len(body_widths) else [1.0] * n_cells
+    elif len(header.col_rel_width) == 1:
+        widths = header.col_rel_width * n_cells
+    else:
+        widths = header.col_rel_width
+    return header.model_copy(update={"text": text, "col_rel_width": widths})
+
+
+def _check_line_attributes(component: Any, name: str) -> None:
+    """Check that attributes have a single value or one value for each line."""
+    if component is None or not component.text:
+        return
+
+    n_lines = len(component.text)
+    for attribute in type(component).model_fields:
+        value = getattr(component, attribute)
+        if attribute == "text" or not isinstance(value, list):
+            continue
+        lengths = (1,) if attribute == "col_rel_width" else (1, n_lines)
+        _check_length(f"{name}.{attribute}", len(value), lengths, "line of text")
+
+
+def _check_length(name: str, length: int, expected: Sequence[int], unit: str) -> None:
+    if length not in expected:
+        raise ValueError(
+            f"{name} has length {length}, expected {_describe_lengths(expected)}"
+            + (f" (one value for each {unit})" if max(expected) > 1 else "")
+        )
+
+
+def _describe_lengths(lengths: Sequence[int]) -> str:
+    return " or ".join(str(length) for length in sorted(set(lengths)))

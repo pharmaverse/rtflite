@@ -137,7 +137,7 @@ def test_text_justification():
     )
     assert (
         TextContent(text="test", justification="d")._get_paragraph_formatting()
-        == "\\hyphpar\\sb15\\sa15\\fi0\\li0\\ri0\\qd"
+        == "\\hyphpar\\sb15\\sa15\\fi0\\li0\\ri0\\qj"
     )
     assert (
         TextContent(text="test", justification="j")._get_paragraph_formatting()

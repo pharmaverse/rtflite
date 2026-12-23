@@ -37,20 +37,7 @@ class RTFDocumentService:
             additional_rows += 1  # Each subline_by header consumes 1 row
 
         # Count column headers (repeat on each page)
-        if document.rtf_column_header:
-            # Handle nested column headers for multi-section documents
-            if isinstance(document.rtf_column_header[0], list):
-                # Nested format: count all non-None headers across all sections
-                for section_headers in document.rtf_column_header:
-                    if section_headers:  # Skip [None] sections
-                        for header in section_headers:
-                            if header and header.text is not None:
-                                additional_rows += 1
-            else:
-                # Flat format: original logic
-                for header in document.rtf_column_header:
-                    if header is not None and header.text is not None:
-                        additional_rows += 1
+        additional_rows += len(document.rtf_column_header or [])
 
         # Count footnote rows
         if document.rtf_footnote and document.rtf_footnote.text:

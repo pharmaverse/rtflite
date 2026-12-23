@@ -151,13 +151,12 @@ class TestPageHeadersFooters:
 
     def test_page_header_text_validation(self):
         """Test text validation for page headers"""
-        # String should be converted to list then tuple (internal processing)
+        # String should be converted to list
         header = RTFPageHeader(text="Single string header")
-        assert header.text == ("Single string header",)
+        assert header.text == ["Single string header"]
 
-        # List should be converted to tuple (internal processing)
         header = RTFPageHeader(text=["List", "header"])
-        assert header.text == ("List", "header")
+        assert header.text == ["List", "header"]
 
     def test_rtf_field_codes(self):
         """Test that RTF field codes are preserved"""

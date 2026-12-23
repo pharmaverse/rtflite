@@ -29,13 +29,13 @@ class TestRTFPageComponentPlacement:
 
     def test_rtfpage_validation(self, large_dataset):
         """Test that invalid RTFPage parameter values raise ValueError."""
-        with pytest.raises(ValueError, match="Invalid page placement option"):
+        with pytest.raises(ValueError, match="'first', 'last' or 'all'"):
             RTFDocument(df=large_dataset, rtf_page=RTFPage(page_title="invalid"))
 
-        with pytest.raises(ValueError, match="Invalid page placement option"):
+        with pytest.raises(ValueError, match="'first', 'last' or 'all'"):
             RTFDocument(df=large_dataset, rtf_page=RTFPage(page_footnote="invalid"))
 
-        with pytest.raises(ValueError, match="Invalid page placement option"):
+        with pytest.raises(ValueError, match="'first', 'last' or 'all'"):
             RTFDocument(df=large_dataset, rtf_page=RTFPage(page_source="invalid"))
 
     def test_all_valid_combinations(self, large_dataset):
