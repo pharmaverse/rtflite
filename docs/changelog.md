@@ -45,6 +45,13 @@ output that was not as requested.
   command, a shortcut such as `{^a}`, or a known RTF control word. This includes
   LaTeX commands with `text_convert=False`. Before, they were hidden or damaged the
   document. Use `\\` for a backslash before a name that is a command (#231).
+- `pageby_row="first_row"` uses the first row of each group as its label, like in
+  r2rtf. The value of the `page_by` column is not displayed. Before, the argument had
+  no effect, or displayed the value with `new_page=True`. Remove the argument to
+  display the value (#239).
+- `page_by`, `subline_by`, and `group_by` cannot have the same column. The rows of
+  each `page_by` and `subline_by` group must be together, and their values cannot be
+  missing. Use `"-----"` for `page_by` groups without a label (#242).
 
 ### Changes in output
 
@@ -63,6 +70,15 @@ These changes match the output of r2rtf for the same arguments.
   labels have the text attributes of their column, and a paragraph for each
   column (#243).
 - `text_background_color` fills table cells instead of only the text (#237).
+- Page breaks can be at other rows. All lines of titles, sublines, column headers,
+  repeated labels, footnotes, and sources are counted. A footnote that is only on the
+  last page does not take space on other pages. The number of lines of a row depends
+  on the font, font size, and indentation of its cells, and on `cell_nrow` (#241).
+- Documents with several data frames have page breaks with a title, column header, and
+  borders on each page. Before, the tables could be longer than a page (#240).
+- `new_page=True` displays the `page_by` value above each group and removes the column
+  from the table, as without `new_page`. `pageby_header=False` omits the labels, not
+  the column header, if a group continues on a new page (#239).
 
 ### Bug fixes
 
@@ -72,6 +88,10 @@ These changes match the output of r2rtf for the same arguments.
   backgrounds, which were not displayed (#237).
 - Fix `subline_by` with `page_by` starting a new page for each `page_by` group, and
   `subline_by` labels with symbols (#243).
+- Fix `group_by` with `page_by` or `subline_by`. Values are displayed again in each
+  `page_by` group, and can be repeated in different groups. Fix missing values, which
+  were part of the group above, and nested `page_by` labels that were not displayed
+  after a `"-----"` value (#242).
 - Fix `RTFPage(border_first="")`, which did not remove the border, tables without
   rows, which had no border at the end, and the page setup after the first page,
   which had a different size and no landscape orientation (#247).
@@ -90,9 +110,6 @@ These changes match the output of r2rtf for the same arguments.
   row on every page (#244).
 - Fix titles, footnotes, and sources with different attributes for each line of
   text, which used the attributes of one line for all of them (#244).
-- Count the default column header as a row of the page, like other column headers
-  and like r2rtf. Documents with the default column header can have one row less on
-  each page (#241).
 - Fix `rtf_encode()` giving a different result when it is called again for a
   document with several sections (#245).
 - Fix the `"striped"` border style, which was the same as `"engraved"`, and the

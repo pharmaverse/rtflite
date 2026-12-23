@@ -107,7 +107,6 @@ class TestAdvancedGroupBy:
             rtf_body=rtf.RTFBody(
                 page_by=["TRTA"],
                 new_page=True,  # Force new page
-                pageby_row="first_row",
                 col_rel_width=[3, 4, 2, 2],
             ),
         )

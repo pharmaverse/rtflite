@@ -227,7 +227,6 @@ doc_treatment_separated = rtf.RTFDocument(
     rtf_body=rtf.RTFBody(
         page_by=["TRTA"],  # Separate pages by treatment
         new_page=True,  # Force new page for each treatment
-        pageby_row="first_row",  # Display treatment as spanning row and remove column
         group_by=[
             "USUBJID",
             "ASTDY",
@@ -236,14 +235,14 @@ doc_treatment_separated = rtf.RTFDocument(
         border_top=["single", "", "", "", ""],
         border_bottom=["single", "", "", "", ""],
         text_justification=["l", "l", "c", "l", "c"],
-        pageby_header=True,  # Repeat headers on each treatment page
+        pageby_header=True,  # Repeat the treatment on each page
     ),
     rtf_footnote=rtf.RTFFootnote(
         text=[
             "Example of group_by + new_page combination:",
             "- Each treatment group gets its own page(s) (new_page=True)",
             "- Within each treatment, USUBJID and ASTDY are suppressed when duplicate (group_by)",
-            "- Headers are repeated on each treatment page (pageby_header=True)",
+            "- The treatment is repeated on each page (pageby_header=True)",
         ],
         text_convert=False,
     ),

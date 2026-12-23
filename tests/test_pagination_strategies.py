@@ -165,9 +165,8 @@ class TestPaginationWithSublineBy:
             df=df,
             rtf_body=RTFBody(
                 subline_by=["Chapter"],
-                page_by=["Chapter"],
+                page_by=["Section"],
                 new_page=True,  # Force new page for each chapter
-                col_rel_width=[1, 2],
             ),
         )
 
@@ -325,36 +324,6 @@ class TestServiceLayerIntegration:
         assert result["Group"][2] is None  # Duplicate suppressed
         assert result["Group"][3] == "B"  # New group
         assert result["Group"][4] is None  # Duplicate suppressed
-
-    def test_grouping_service_restore_page_context(self):
-        """Test GroupingService restores context at page boundaries."""
-        service = GroupingService()
-
-        # Original data
-        original_df = pl.DataFrame(
-            {
-                "Site": ["S1", "S1", "S1", "S2", "S2"],
-                "Patient": ["P1", "P1", "P2", "P1", "P1"],
-                "Visit": [1, 2, 3, 1, 2],
-            }
-        )
-
-        # Apply group_by
-        transformed_df = service.enhance_group_by(original_df, ["Site", "Patient"])
-
-        # Simulate page boundaries at rows 2 and 4
-        page_start_indices = [2, 4]
-
-        # Restore context
-        restored_df = service.restore_page_context(
-            transformed_df, original_df, ["Site", "Patient"], page_start_indices
-        )
-
-        # Context should be restored at page starts
-        assert restored_df["Site"][2] == "S1"  # Restored at page 2 start
-        assert restored_df["Patient"][2] == "P2"  # Restored at page 2 start
-        assert restored_df["Site"][4] == "S2"  # Restored at page 3 start
-        assert restored_df["Patient"][4] == "P1"  # Restored at page 3 start
 
     def test_full_pipeline_with_services(self):
         """Test complete document generation with all services."""

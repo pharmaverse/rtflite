@@ -482,6 +482,7 @@ class RTFTableTextComponent(TableAttributes):
 
     text: Sequence[str] | None = Field(default=None, description="Text content")
     as_table: bool = Field(
+        default=True,
         description="Whether to render as table (True) or plain text (False)",
     )
     text_indent_reference: IndentReference = Field(
@@ -510,13 +511,9 @@ class RTFTableTextComponent(TableAttributes):
 
     def __init__(self, **data: Any) -> None:
         # The other defaults depend on `as_table`
-        data.setdefault("as_table", self._get_default_as_table())
+        data.setdefault("as_table", type(self).model_fields["as_table"].default)
         defaults = self._get_component_table_defaults(data["as_table"] is True)
         super().__init__(**_with_defaults(defaults, data))
-
-    def _get_default_as_table(self) -> bool:
-        """Override in subclasses to provide component-specific as_table default."""
-        return True
 
     def _get_component_table_defaults(self, as_table: bool) -> dict[str, Any]:
         """Get defaults with component-specific overrides."""
@@ -572,9 +569,6 @@ class RTFFootnote(RTFTableTextComponent):
         - Default rendering includes table borders (as_table=True)
     """
 
-    def _get_default_as_table(self) -> bool:
-        return True  # Footnotes default to table rendering
-
 
 class RTFSource(RTFTableTextComponent):
     """RTF source component for data source citations.
@@ -617,8 +611,10 @@ class RTFSource(RTFTableTextComponent):
         - Text conversion is enabled by default
     """
 
-    def _get_default_as_table(self) -> bool:
-        return False  # Sources default to plain text rendering
+    as_table: bool = Field(
+        default=False,
+        description="Whether to render as table (True) or plain text (False)",
+    )
 
     def _get_component_overrides(self) -> dict[str, Any]:
         # Center justification for sources
@@ -815,7 +811,7 @@ class RTFBody(TableAttributes):
 
         - The specified columns are removed from the table display
         - Values appear as paragraph headers before each section
-        - Pagination is automatically enabled (`new_page=True`)
+        - Each section starts a new page
         - Formatting attributes apply uniformly to the entire table
     """
 
@@ -832,23 +828,31 @@ class RTFBody(TableAttributes):
     )
     page_by: Sequence[str] | None = Field(
         default=None,
-        description="Column names to trigger page breaks when values change",
+        description=(
+            "Column names to group rows. The columns are removed from the table, and "
+            'their values are displayed as rows above each group. The value "-----" is '
+            "not displayed."
+        ),
     )
     new_page: bool = Field(
         default=False,
         description=(
-            "Force a new page before the table. Automatically set to True when "
-            "using subline_by."
+            "Start a new page for each group of `page_by`. Groups of `subline_by` "
+            "always start a new page."
         ),
     )
     pageby_header: bool = Field(
-        default=True, description="Repeat column headers on new pages"
+        default=True,
+        description=(
+            "Repeat the labels of `page_by` groups that continue on a new page. Column "
+            "headers are always repeated."
+        ),
     )
     pageby_row: Literal["column", "first_row"] = Field(
         default="column",
         description=(
-            "Page break handling: 'column' (keep column) or 'first_row' (use "
-            "first row as header)"
+            "Label of `page_by` groups: 'column' (a row with the value of the column) "
+            "or 'first_row' (the first row of the group, which needs at least two rows)"
         ),
     )
     subline_by: Sequence[str] | None = Field(
@@ -908,10 +912,7 @@ class RTFBody(TableAttributes):
 
     def _displayed_columns(self, columns: Sequence[str]) -> list[str]:
         """Get the columns of the data that are columns of the table."""
-        hidden = set(self.subline_by or [])
-        # Groups are separate rows or paragraphs, unless each of them has its own page
-        if not (self.new_page and self.pageby_row == "column"):
-            hidden.update(self.page_by or [])
+        hidden = {*(self.subline_by or []), *(self.page_by or [])}
         return [column for column in columns if column not in hidden]
 
 

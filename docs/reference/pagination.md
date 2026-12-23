@@ -4,13 +4,13 @@ Metadata-driven pagination utilities and strategies used by the unified encoder.
 
 ## RTFPagination
 
-Core pagination settings used to calculate available space on each page.
+Page dimensions and the number of lines on each page.
 
 ::: rtflite.pagination.RTFPagination
 
 ## PageBreakCalculator
 
-Calculates row metadata, page assignments, and optimal break points.
+Estimates the number of lines of each row, and assigns rows to pages like r2rtf.
 
 ::: rtflite.pagination.PageBreakCalculator
 

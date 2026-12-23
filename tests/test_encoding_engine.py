@@ -38,7 +38,7 @@ class TestRTFEncodingEngine:
         engine = RTFEncodingEngine()
 
         df = pl.DataFrame({"A": [1, 2], "B": [3, 4]})
-        rtf_body = RTFBody(page_by=["A"], new_page=True, pageby_row="first_row")
+        rtf_body = RTFBody(page_by=["A"], new_page=True)
         document = RTFDocument(df=df, rtf_body=rtf_body)
 
         # Test that encoding produces a valid paginated document
@@ -81,7 +81,6 @@ class TestRTFEncodingEngine:
                 col_rel_width=[2, 1, 1],  # All columns including page_by
                 page_by=["__index__"],
                 new_page=True,  # This triggers pagination
-                pageby_row="first_row",
             ),
         )
 

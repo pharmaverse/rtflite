@@ -144,47 +144,6 @@ class TestGroupingService:
                 page_by=["Col1"],  # Same column in both
             )
 
-    def test_restore_page_context(self):
-        """Test page context restoration at page boundaries."""
-        original_df = pl.DataFrame(
-            {
-                "Group": ["A", "A", "A", "B", "B"],
-                "Subgroup": ["X", "X", "Y", "X", "X"],
-                "Value": [1, 2, 3, 4, 5],
-            }
-        )
-
-        # Apply group_by transformation
-        transformed_df = self.service.enhance_group_by(
-            original_df, ["Group", "Subgroup"]
-        )
-
-        # Restore context at page boundaries (rows 2 and 4)
-        page_start_indices = [2, 4]
-        restored_df = self.service.restore_page_context(
-            transformed_df, original_df, ["Group", "Subgroup"], page_start_indices
-        )
-
-        # Context should be restored at page starts
-        assert restored_df["Group"][2] == "A"  # Restored
-        assert restored_df["Subgroup"][2] == "Y"  # Different subgroup shown
-        assert restored_df["Group"][4] == "B"  # Restored
-        assert restored_df["Subgroup"][4] == "X"  # Restored
-
-    def test_restore_page_context_empty_indices(self):
-        """Test page context restoration with no page breaks."""
-        df = pl.DataFrame({"Group": ["A", "A", "B"], "Value": [1, 2, 3]})
-
-        transformed_df = self.service.enhance_group_by(df, ["Group"])
-
-        # No page breaks
-        restored_df = self.service.restore_page_context(
-            transformed_df, df, ["Group"], []
-        )
-
-        # Should be unchanged from transformed
-        assert restored_df.equals(transformed_df)
-
     def test_validate_no_overlapping_grouping_vars(self):
         """Test the overlapping validation method directly."""
         # Valid case - no overlaps

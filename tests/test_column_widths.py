@@ -1,9 +1,13 @@
+import math
+
 import polars as pl
+import pytest
 
 from rtflite.input import RTFBody
 from rtflite.pagination.core import PageBreakCalculator, RTFPagination
 from rtflite.row import Utils
 from rtflite.services.encoding_service import RTFEncodingService
+from rtflite.strwidth import get_string_width
 
 
 def test_col_widths_proportionality():
@@ -141,94 +145,19 @@ def test_spanning_row_width():
     assert expected_cellx in rtf_output
 
 
-def test_page_break_calculator_cumulative_width_fix():
-    """
-    Test that PageBreakCalculator correctly decodes cumulative widths
-    to calculate individual column widths for row height estimation.
-    """
-    # Setup
+@pytest.mark.parametrize(("n_words", "expected"), [(5, 1), (20, 2), (50, 3)])
+def test_page_break_calculator_uses_width_of_each_column(n_words, expected):
+    """The right edges of the columns are converted to the width of each column."""
     pagination = RTFPagination(
         page_width=11, page_height=8.5, margin=[1] * 6, nrow=24, orientation="landscape"
     )
     calculator = PageBreakCalculator(pagination=pagination)
+    df = pl.DataFrame({"Col1": ["Short"], "Col2": ["AA " * n_words]})
 
-    # 2 columns.
-    # Col 1: width 2.0. Cumulative: 2.0.
-    # Col 2: width 2.0. Cumulative: 4.0.
-    col_widths = [2.0, 4.0]
-
-    # Text that fits in 4.0 inches but NOT in 2.0 inches.
-    # 2.0 inches = 144 points.
-    # 4.0 inches = 288 points.
-    # Assume font size 9 (default).
-    # "A" is approx 5-6 points?
-    # Let's use a string length that we know wraps.
-    # get_string_width uses rough estimation.
-    # Let's say 100 chars.
-    long_text = "A" * 100
-
-    df = pl.DataFrame({"Col1": ["Short"], "Col2": [long_text]})
-
-    meta = calculator.calculate_row_metadata(
-        df=df,
-        col_widths=col_widths,
-        removed_column_indices=[],
-        additional_rows_per_page=0,
-    )
-
-    # Check row height (lines)
-    # If using cumulative width (4.0) for Col 2:
-    # Text width for 100 chars ~ 500-600 points?
-    # 4.0 inches = 288 points? Wait.
-    # 1 inch = 72 points.
-    # 4.0 inches = 288 points.
-    # 2.0 inches = 144 points.
-
-    # If text width is e.g. 200 points.
-    # Fits in 4.0 (288). Lines = 1.
-    # Wraps in 2.0 (144). Lines = 2.
-
-    # Let's verify what get_string_width returns for "A"*100.
-    from rtflite.strwidth import get_string_width
-
-    width_pts = get_string_width(long_text, font_size=9)
-    # print(f"Width: {width_pts}")
-
-    # If logic is correct (using individual width 2.0), lines should be > 1.
-    # If logic is buggy (using cumulative width 4.0), lines might be 1 (if text
-    # fits in 4.0).
-
-    lines = meta["data_rows"][0]
-
-    # We expect lines > 1 because 2.0 inches is narrow.
-    assert lines > 1, (
-        f"Expected wrapping for narrow column. Got {lines} lines. "
-        f"Text width: {width_pts}"
-    )
-
-    # Also verify that if we make text short enough to fit in 4.0 but not 2.0,
-    # we can distinguish.
-    # But "A"*100 is likely wide enough to wrap even in 4.0?
-    # Let's try "A"*40.
-
-    medium_text = "A" * 40
-    df_medium = pl.DataFrame({"Col1": ["Short"], "Col2": [medium_text]})
-
-    meta_medium = calculator.calculate_row_metadata(
-        df=df_medium,
-        col_widths=col_widths,
-        removed_column_indices=[],
-        additional_rows_per_page=0,
-    )
-
-    lines_medium = meta_medium["data_rows"][0]
-
-    # With fix: uses width 2.0 (144 pts). 240 > 144. Should wrap. Lines >= 2.
-    # Without fix: uses width 4.0 (288 pts). 240 < 288. Should fit. Lines = 1.
-
-    assert lines_medium >= 2, (
-        "Regression: PageBreakCalculator using cumulative width instead of individual!"
-    )
+    # The second column has a width of 4 inches, not 6 inches
+    meta = calculator.calculate_row_metadata(df=df, col_widths=[2.0, 6.0])
+    text_width = get_string_width("AA " * n_words, font_size=9)
+    assert meta["data_rows"][0] == expected == math.ceil(text_width / 3.8)
 
 
 def test_data_row_width_redistribution():

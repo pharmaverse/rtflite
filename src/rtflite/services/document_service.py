@@ -1,5 +1,9 @@
 """RTF Document Service - handles all document-level operations."""
 
+from typing import Any
+
+from ..core.constants import RTFConstants
+
 
 class RTFDocumentService:
     """Service for handling RTF document operations including pagination and layout."""
@@ -9,45 +13,51 @@ class RTFDocumentService:
 
         self.encoding_service = RTFEncodingService()
 
-    def get_pagination_strategy(self, document):
-        """Get the appropriate pagination strategy for the document.
+    def count_additional_rows(self, document: Any, header_rows: int) -> tuple[int, int]:
+        """Count the lines on a page that are not rows of the data.
+
+        These are the lines of titles, column headers, footnotes, and sources. Like in
+        r2rtf, a component that is not on all pages is counted only for the last page,
+        and the labels of `subline_by` are not counted.
+
+        Args:
+            document: Document with resolved components
+            header_rows: Lines of the column headers and labels that are repeated
 
         Returns:
-            PaginationStrategy instance
+            The number of lines for every page, and for the last page
         """
-        from ..pagination.strategies import StrategyRegistry
+        from ..pagination.core import count_text_lines
 
-        # Determine strategy
-        strategy_name = "default"
-        if document.rtf_body.subline_by:
-            strategy_name = "subline"
-        elif document.rtf_body.page_by:
-            strategy_name = "page_by"
+        page = document.rtf_page
+        page_width = page.width - sum(page.margin[:2])
 
-        # Get strategy class
-        strategy_cls = StrategyRegistry.get(strategy_name)
-        return strategy_cls()
+        def count(component: Any) -> int:
+            if component is not None and getattr(component, "as_table", False):
+                return count_text_lines(component, page.col_width)
+            if not hasattr(component, "as_table"):
+                return count_text_lines(component, page_width)
+            is_aligned = component.text_justification[0] in ("l", "r")
+            indent = (
+                self.encoding_service._get_table_indent(component, page)
+                if is_aligned
+                else 0
+            )
+            return count_text_lines(
+                component, page_width, indent / RTFConstants.TWIPS_PER_INCH
+            )
 
-    def calculate_additional_rows_per_page(self, document) -> int:
-        """Calculate additional rows needed per page for headers, footnotes, sources."""
-        additional_rows = 0
-
-        # Count subline_by header (appears on each page)
-        if document.rtf_body.subline_by:
-            additional_rows += 1  # Each subline_by header consumes 1 row
-
-        # Count column headers (repeat on each page)
-        additional_rows += len(document.rtf_column_header or [])
-
-        # Count footnote rows
-        if document.rtf_footnote and document.rtf_footnote.text:
-            additional_rows += 1
-
-        # Count source rows
-        if document.rtf_source and document.rtf_source.text:
-            additional_rows += 1
-
-        return additional_rows
+        every_page = last_page = header_rows + count(document.rtf_subline)
+        for component, location in (
+            (document.rtf_title, page.page_title),
+            (document.rtf_footnote, page.page_footnote),
+            (document.rtf_source, page.page_source),
+        ):
+            n_lines = count(component)
+            last_page += n_lines
+            if location == "all":
+                every_page += n_lines
+        return every_page, last_page
 
     def generate_page_break(self, document) -> str:
         """Generate proper RTF page break sequence."""

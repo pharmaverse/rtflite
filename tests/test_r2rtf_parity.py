@@ -4,13 +4,7 @@ import polars as pl
 
 import rtflite as rtf
 
-from .utils_snapshot import normalize_rtf_semantic
-
-
-def assert_parity(r_snapshot, document: rtf.RTFDocument, name: str) -> None:
-    r_snapshot.assert_match_text(
-        document.rtf_encode(), name=name, ext=".rtf", normalize=normalize_rtf_semantic
-    )
+from .utils_snapshot import assert_parity
 
 
 def test_no_column_header(r_snapshot):

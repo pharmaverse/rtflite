@@ -30,6 +30,7 @@ class RTFEncodingService:
         page_width: float,
         rtf_body_attrs=None,
         col_idx: int = 0,
+        row_idx: int = 0,
     ) -> Sequence[str]:
         """Generate a spanning table row (single cell spanning full width).
 
@@ -41,6 +42,7 @@ class RTFEncodingService:
             page_width: Total page width in inches
             rtf_body_attrs: RTFBody attributes for styling (optional)
             col_idx: Column index to inherit attributes from (default: 0)
+            row_idx: Row index to inherit attributes from (default: 0)
 
         Returns:
             List of RTF strings for the spanning row
@@ -52,8 +54,7 @@ class RTFEncodingService:
             val = getattr(rtf_body_attrs, attr_name, None)
             if val is None:
                 return default_val
-            # We use row 0 as the reference for column-based attributes
-            return lookup_value(val, 0, col_idx)
+            return lookup_value(val, row_idx, col_idx)
 
         # Extract attributes using the helper
         font = get_attr("text_font", 0)

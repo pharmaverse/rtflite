@@ -91,11 +91,11 @@ def select_columns(attributes: Any, columns: Sequence[int], n_columns: int) -> A
     return attributes.model_copy(update=update)
 
 
-def select_rows(attributes: Any, start: int, stop: int, n_rows: int) -> Any:
+def select_rows(attributes: Any, rows: Sequence[int], n_rows: int) -> Any:
     """Copy the attributes of a table with some of its rows."""
     return attributes.model_copy(
         update={
-            name: value[start:stop]
+            name: [value[row] for row in rows]
             for name in _CELL_ATTRIBUTES
             if (value := getattr(attributes, name)) and len(value) == n_rows > 1
         }
@@ -124,6 +124,15 @@ def _resolve_section(
     body_name: str,
     header_name: str,
 ) -> tuple[RTFBody, list[RTFColumnHeader]]:
+    from .services.grouping_service import grouping_service
+
+    grouping_service.validate_data_sorting(
+        df,
+        group_by=body.group_by,
+        page_by=body.page_by,
+        subline_by=body.subline_by,
+        first_row_header=body.pageby_row == "first_row",
+    )
     displayed = body._displayed_columns(df.columns)
     is_displayed = [column in displayed for column in df.columns]
     body = _resolve_group_defaults(body, df.columns)

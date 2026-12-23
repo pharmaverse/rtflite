@@ -157,8 +157,6 @@ class TestSublineBy:
     @pytest.mark.parametrize(("new_page", "rows"), [(False, [10] * 2), (True, [4] * 6)])
     def test_pages(self, new_page, rows):
         body = rtf.RTFBody(subline_by="s", page_by="g", new_page=new_page)
-        if new_page:
-            body.pageby_row = "first_row"
         pages = split_pages(encode(self.DF, rtf_body=body))
         assert [page.count("\\intbl\\row") for page in pages] == rows
 
