@@ -358,6 +358,9 @@ converter.convert(
       (titles, data, footnotes, sources).
     - **Underscore patterns**: `a_b` becomes subscript when conversion is enabled.
     - **LaTeX symbols**: `\\alpha`, `\\beta`, etc. convert to Unicode symbols.
+    - **Literal characters**: Write `\\_`, `\\^`, `\\{`, `\\}`, and `\\\\` for characters
+      that would otherwise be converted. Braces and backslashes that are not part of
+      a command, as in `{1, 2}` or `C:\\data`, are displayed as they are.
     - **Control per component**: Each RTF component can have independent
       conversion settings.
     - **Performance**: Disabling conversion can improve performance for large

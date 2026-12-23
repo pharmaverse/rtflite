@@ -34,12 +34,15 @@ _COLOR_REFERENCE = re.compile(r"\\(?P<control>cf|chcbpat|cb)<(?P<color>[a-z]+\d*
 _FORMAT_CONTROLS = "|".join(
     re.escape(code) for code in RTFConstants.FORMAT_CODES.values() if code
 )
-# Opening of a formatted group, such as `{\b ` or `{\cf<red>\super `. It has no
-# capturing groups because it is embedded in the pattern for LaTeX commands.
-SPAN_START = re.compile(
-    rf"\{{(?:{_FORMAT_CONTROLS}|\\fs?\d+|\\chshdng0|\\(?:cf|chcbpat|cb)<[a-z]+\d*>)+ "
+# A control word without an effect, for groups with an empty style
+_NO_FORMAT = r"\uc1"
+
+# Opening of a formatted group, such as `{\b ` or `{\cf<red>\super `
+_SPAN_START = (
+    rf"\{{(?:{_FORMAT_CONTROLS}|\\fs?\d+|\\chshdng0|{re.escape(_NO_FORMAT)}"
+    r"|\\(?:cf|chcbpat|cb)<[a-z]+\d*>)+ "
 )
-_SPAN_TOKEN = re.compile(rf"\\[\\{{}}]|(?P<span>{SPAN_START.pattern})|[{{}}]")
+_SPAN_TOKEN = re.compile(rf"\\[\\{{}}]|(?P<span>{_SPAN_START})|[{{}}]")
 
 
 class RichTextStyle(BaseModel):
@@ -189,7 +192,7 @@ def rich_text(text: str, theme: Mapping[str, Mapping[str, Any]] | None = None) -
             raise ValueError(
                 f"Tag '{tag}' must be followed by a space and the text to format"
             )
-        return f"{{{controls[tag]} " if controls[tag] else "{"
+        return f"{{{controls[tag] or _NO_FORMAT} "
 
     result = _MARKUP.sub(replace_markup, text)
     if depth > 0:

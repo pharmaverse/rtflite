@@ -1,0 +1,183 @@
+"""
+Encoding of text values for RTF documents.
+
+Text values can contain markup: LaTeX commands, shortcuts such as `{^a}` and `>=`,
+and RTF control words. Everything else is written so that it is displayed as is.
+"""
+
+import re
+
+from ..core.constants import RTFConstants
+from ..rich_text import resolve_rich_text_colors
+from .converter import TextConverter
+
+# RTF control words that are useful in a text value. Words that define the structure
+# of a document or table are not included, because rtflite writes those.
+_CONTROL_WORDS = (
+    # Characters
+    "plain b i ul ulnone uld uldb ulw ulth uldash uldashd uldashdd ulwave strike "
+    "striked super sub nosupersub caps scaps outl shad embo impr noproof "
+    # Paragraphs
+    "par pard ql qr qc qj qd keep keepn hyphpar "
+    # Breaks and special characters
+    "line tab page column emdash endash emspace enspace qmspace bullet lquote rquote "
+    "ldblquote rdblquote zwj zwnj ltrmark rtlmark "
+    # Fields and page numbers
+    "field fldinst fldrslt flddirty fldedit fldlock chpgn chdate chtime chdpl chdpa "
+    "sectnum pgnhardcoding totalpage "
+    # Pictures
+    "pict pngblip jpegblip emfblip shppict nonshppict"
+)
+
+# RTF control words that need a number
+_CONTROL_WORDS_WITH_NUMBER = (
+    "u uc f fs cf cb highlight chshdng chcbpat chcfpat expnd expndtw kerning up dn "
+    "charscalex lang fi li ri sb sa sl slmult tx "
+    "picw pich picwgoal pichgoal picscalex picscaley"
+)
+
+_ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
+_ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
+
+# A space after a control word is part of it, and not displayed
+_CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?\d+)?( ?)")
+
+# Escaped characters, special spaces and hyphens, and characters by code
+_CONTROL_SYMBOL = re.compile(r"\\(?:[\\{}~_-]|'[0-9A-Fa-f]{2})")
+
+# Start of a group that is ignored by programs that do not know it
+_DESTINATION = re.compile(r"(?<=\{)\\\*(?=\\)")
+
+# References to colors by name, which are written by `rich_text()`
+_COLOR_REFERENCE = re.compile(r"\\(?:cf|chcbpat|cb)<[a-z]+\d*>")
+
+_SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
+
+_converter = TextConverter()
+
+
+def _escape(text: str) -> str:
+    """Escape backslashes, and characters that are not ASCII as 16-bit numbers."""
+    output = []
+    for character in text.replace("\\", "\\\\"):
+        if character.isascii():
+            output.append(character)
+            continue
+        # Characters after U+FFFF have two code units
+        code_units = character.encode("utf-16-le", "surrogatepass")
+        for i in range(0, len(code_units), 2):
+            number = int.from_bytes(code_units[i : i + 2], "little", signed=True)
+            output.append(f"\\uc1\\u{number}*")
+    return "".join(output)
+
+
+_SHORTCUTS = {
+    **RTFConstants.RTF_CHAR_MAPPING,
+    # These are mapped to a LaTeX command
+    ">=": _escape("\u2265 "),
+    "<=": _escape("\u2264 "),
+}
+
+
+def encode_text(text: str, convert: bool = True) -> str:
+    r"""Encode a text value for an RTF document.
+
+    These parts of the text are markup:
+
+    - RTF control words for characters, paragraphs, fields, and pictures, such as
+      `\line` and `\fs18`, and the escaped characters `\\`, `\{`, and `\}`.
+    - With `convert`, LaTeX commands such as `\alpha`, the shortcuts `^`, `_`, `>=`,
+      `<=`, and line breaks, and the page fields `\pagenumber` and `\pagefield`. An
+      underscore or caret is written as `\_` or `\^`.
+    - Balanced braces that start with markup, such as `{^a}`, that contain an RTF
+      control word, or that follow markup, such as `x_{max}`.
+
+    Other backslashes and braces are escaped, so `C:\data` and `{1, 2}` are displayed
+    as they are. The result only has ASCII characters, and its braces are balanced.
+
+    Args:
+        text: Text value.
+        convert: Whether to convert LaTeX commands and shortcuts.
+
+    Returns:
+        Text for an RTF document.
+    """
+    if not _SPECIAL_CHARACTERS.search(text):
+        return text
+
+    output: list[str] = []
+    braces: list[tuple[int, bool]] = []  # Index in the output, and if it is a group
+    is_markup = False  # Whether the last part of the text was markup
+    position = 0
+
+    while position < len(text):
+        character = text[position]
+        follows_markup, is_markup = is_markup, False
+
+        if character == "{":
+            braces.append((len(output), follows_markup))
+            output.append("\\{")
+            position += 1
+            continue
+
+        if character == "}":
+            start, is_group = braces.pop() if braces else (0, False)
+            if is_group:
+                output[start] = "{"
+            output.append("}" if is_group else "\\}")
+            position += 1
+            continue
+
+        starts_group = False
+        if convert and (match := _match_shortcut(text, position)):
+            encoded, end = match
+            is_markup = character in "\\^_" and text[position:end] not in ("\\_", "\\^")
+            starts_group = bool(braces) and braces[-1][0] == len(output) - 1
+        elif character == "\\" and (symbol := _CONTROL_SYMBOL.match(text, position)):
+            encoded, end = symbol.group(), symbol.end()
+        elif character == "\\" and (match := _match_control_word(text, position)):
+            encoded, end = match
+            is_markup = starts_group = True
+        else:
+            encoded, end = _escape(character), position + 1
+
+        if is_markup and starts_group and braces:
+            braces[-1] = (braces[-1][0], True)
+        output.append(encoded)
+        position = end
+
+    return "".join(output)
+
+
+def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
+    """Encode the LaTeX command or shortcut at a position of the text."""
+    if text[position] != "\\":
+        for key in (text[position], text[position : position + 2]):
+            if key in _SHORTCUTS:
+                return _SHORTCUTS[key], position + len(key)
+        return None
+
+    if text[position + 1 : position + 2] in ("_", "^"):
+        return text[position + 1], position + 2
+
+    if (field := _CONTROL_WORD.match(text, position)) and f"\\{field[1]}" in _SHORTCUTS:
+        return _SHORTCUTS[f"\\{field[1]}"], field.end(1)
+
+    if symbol := _converter.symbol_mapper.match_command(text, position):
+        return _escape(symbol[0]), symbol[1]
+    return None
+
+
+def _match_control_word(text: str, position: int) -> tuple[str, int] | None:
+    """Encode the RTF control word at a position of the text."""
+    if match := _DESTINATION.match(text, position):
+        return match.group(), match.end()
+
+    if match := _COLOR_REFERENCE.match(text, position):
+        return resolve_rich_text_colors(match.group()), match.end()
+
+    if match := _CONTROL_WORD.match(text, position):
+        word, number, _ = match.groups()
+        if word in _ALLOWED_WORDS or (number and word in _ALLOWED_WORDS_WITH_NUMBER):
+            return match.group(), match.end()
+    return None

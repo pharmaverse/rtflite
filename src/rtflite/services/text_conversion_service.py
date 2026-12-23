@@ -134,20 +134,8 @@ class TextConversionService:
 
         stats = self.converter.get_conversion_statistics(text)
 
-        # Extract valid commands from the stats (need to capture the converted
-        # commands themselves)
-        import re
-
-        latex_pattern = re.compile(r"\\[a-zA-Z]+(?:\{[^}]*\})?")
-        all_commands = latex_pattern.findall(text)
-
-        valid_commands = []
-        for cmd in all_commands:
-            if self.symbol_mapper.has_mapping(cmd):
-                valid_commands.append(cmd)
-
         return {
-            "valid_commands": valid_commands,
+            "valid_commands": stats["converted_commands"],
             "invalid_commands": stats.get("unconverted", []),
             "total_commands": stats.get("total_commands", 0),
             "conversion_rate": stats.get("conversion_rate", 0),

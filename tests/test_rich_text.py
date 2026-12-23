@@ -98,7 +98,7 @@ class TestTheme:
         assert rtf.rich_text("{.emph a}", {".emph": {"format": "u"}}) == "{\\ul a}"
 
     def test_empty_style(self):
-        assert rtf.rich_text("{.plain a}", {".plain": {}}) == "{a}"
+        assert rtf.rich_text("{.plain a}", {".plain": {}}) == "{\\uc1 a}"
 
     @pytest.mark.parametrize(
         ("theme", "message"),

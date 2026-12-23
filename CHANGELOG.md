@@ -36,9 +36,21 @@ output that was not as requested.
 - `text`, and the attributes of titles and other text components, are stored as
   lists instead of tuples (#244).
 - `text_justification="d"` is the same as `"j"`, like in r2rtf (#246).
+- Backslashes and braces in text are displayed unless they are part of a LaTeX
+  command, a shortcut such as `{^a}`, or a known RTF control word. This includes
+  LaTeX commands with `text_convert=False`. Before, they were hidden or damaged the
+  document. Use `\\` for a backslash before a name that is a command (#231).
 
 ### Bug fixes
 
+- Fix unbalanced braces and backslashes in text, such as `"BMI }25"` or
+  `"C:\data"`, which removed text or made the document unreadable (#231).
+- Fix characters such as the degree sign, micro sign, and accented letters, which
+  were displayed as two wrong characters, and characters after U+FFFF, such as
+  emoji. RTF output only has ASCII characters (#230).
+- Convert LaTeX commands like r2rtf if they are followed by a group or a unit, such
+  as `\mu{g}` and `\mug`, or have an argument in brackets, such as `\sqrt[3]`.
+  Write `\_` and `\^` for an underscore and a caret (#233).
 - Report the name of the argument and the allowed values for invalid values,
   instead of `AttributeError: __field_name__`. Negative margins, figure sizes that
   are not positive, and `RTFFigure` without figures are errors (#234).
@@ -84,6 +96,8 @@ output that was not as requested.
 - Add the `all` extra, which installs all optional dependencies (#251).
 - Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
+- `scripts/update_unicode_latex.py` reads a local file, and keeps the table of LaTeX
+  symbols if the file does not have the expected data (#254).
 - Check the bodies of functions without type annotations with mypy (#251).
 
 ## rtflite 2.6.0

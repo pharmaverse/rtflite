@@ -6,9 +6,21 @@ characters. It organizes the symbols into logical categories for better
 maintainability and readability.
 """
 
+import re
 from collections.abc import Mapping, Sequence
 
 from ..dictionary.unicode_latex import latex_to_char, latex_to_unicode, unicode_to_int
+
+# A command can have one argument, as in `\mathbb{R}` and `\sqrt[3]`
+LATEX_COMMAND = re.compile(
+    r"(?P<name>\\(?:[A-Za-z]+|[|:]))(?:\{[^{}]*\}|\[[^\[\]]*\])?"
+)
+
+# Units that can directly follow the micro sign, as in `\mug`
+_MICRO_UNIT = re.compile(
+    r"\\mu(?=(?:g|[lL]|m|mol|M|s|U|IU|A|V|W|F|H|J|N|Pa|Gy|Sv|Bq|Ci|kat|[eE]q|[oO]sm)"
+    r"(?![A-Za-z]))"
+)
 
 
 class LaTeXSymbolMapper:
@@ -60,6 +72,33 @@ class LaTeXSymbolMapper:
         """
         # Optimized: use the single-lookup dictionary for consistency
         return latex_command in self.latex_to_char
+
+    def match_command(self, text: str, position: int = 0) -> tuple[str, int] | None:
+        """
+        Convert the LaTeX command at a position of a text.
+
+        An argument that does not belong to the command is not converted, for
+        example `{g}` in `\\mu{g}`.
+
+        Args:
+            text: Text with LaTeX commands
+            position: Position of the backslash of the command
+
+        Returns:
+            Unicode character and the position after the command, or None if there
+            is no command with a mapping
+        """
+        match = LATEX_COMMAND.match(text, position)
+        if match is None:
+            return None
+
+        for group in (0, "name"):
+            if character := self.latex_to_char.get(match[group]):
+                return character, match.end(group)
+
+        if match := _MICRO_UNIT.match(text, position):
+            return self.latex_to_char[match[0]], match.end()
+        return None
 
     def get_all_supported_commands(self) -> Sequence[str]:
         """

@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 from .core.constants import RTFConstants, RTFMeasurements
 from .fonts_mapping import FontMapping
-from .rich_text import resolve_rich_text_colors
+from .text_conversion import encode_text
 
 # Import constants from centralized location for backwards compatibility
 FORMAT_CODES = RTFConstants.FORMAT_CODES
@@ -164,36 +164,7 @@ class TextContent(BaseModel):
 
     def _convert_special_chars(self) -> str:
         """Convert special characters to RTF codes."""
-        text = self.text
-
-        # Basic RTF character conversion (matching r2rtf char_rtf mapping)
-        # Only apply character conversions if text conversion is enabled
-        if self.convert:
-            rtf_chars = RTFConstants.RTF_CHAR_MAPPING
-            for char, rtf in rtf_chars.items():
-                text = text.replace(char, rtf)
-
-        # Apply LaTeX to Unicode conversion if enabled
-        from .services.text_conversion_service import TextConversionService
-
-        service = TextConversionService()
-        converted_text = service.convert_text_content(text, self.convert)
-
-        if converted_text is None:
-            return ""
-
-        text = str(converted_text)
-
-        converted_text = ""
-        for char in text:
-            unicode_int = ord(char)
-            if unicode_int <= 255 and unicode_int != 177:
-                converted_text += char
-            else:
-                rtf_value = unicode_int - (0 if unicode_int < 32768 else 65536)
-                converted_text += f"\\uc1\\u{rtf_value}*"
-
-        return resolve_rich_text_colors(converted_text)
+        return encode_text(self.text, self.convert)
 
     def _as_rtf(self, method: str) -> str:
         """Format source as RTF."""
