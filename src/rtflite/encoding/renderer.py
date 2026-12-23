@@ -6,7 +6,6 @@ from ..pagination.strategies.base import PageContext
 from ..services import RTFEncodingService
 from ..services.document_service import RTFDocumentService
 from ..services.figure_service import RTFFigureService
-from ..text_conversion import encode_text
 from ..type_guards import is_single_body
 
 
@@ -34,7 +33,7 @@ class PageRenderer:
             and self._should_show(document.rtf_page.page_title, page)
         ):
             title_content = self.encoding_service.encode_title(
-                document.rtf_title, method="line"
+                document.rtf_title, method="line", page_config=document.rtf_page
             )
             if title_content:
                 page_elements.append(title_content)
@@ -49,16 +48,16 @@ class PageRenderer:
             )  # Using page_title rule for subline visibility as per original
         ):
             subline_content = self.encoding_service.encode_subline(
-                document.rtf_subline, method="line"
+                document.rtf_subline, method="line", page_config=document.rtf_page
             )
             if subline_content:
                 page_elements.append(subline_content)
 
         # 4. Subline Header (from Strategy)
         if page.subline_header:
-            subline_header_content = self._generate_subline_header(page.subline_header)
-            if subline_header_content:
-                page_elements.append(subline_header_content)
+            page_elements.extend(
+                self._generate_subline_header(document, page.subline_header)
+            )
 
         # 5. Figures (Position: Before)
         if (
@@ -126,6 +125,7 @@ class PageRenderer:
                 page.page_number,
                 document.rtf_page.col_width,
                 border_style=border_style,
+                page_config=document.rtf_page,
             )
             if footnote_content:
                 page_elements.extend(footnote_content)
@@ -144,6 +144,7 @@ class PageRenderer:
                 page.page_number,
                 document.rtf_page.col_width,
                 border_style=border_style,
+                page_config=document.rtf_page,
             )
             if source_content:
                 page_elements.extend(source_content)
@@ -170,26 +171,40 @@ class PageRenderer:
             return page.is_last_page
         return False
 
-    def _format_group_header(self, info: dict) -> str:
-        if "group_values" in info:
-            parts = [str(v) for v in info["group_values"].values() if v is not None]
-            return ", ".join(parts)
-        return ""
+    def _generate_subline_header(self, document: Any, info: dict) -> list[str]:
+        """Encode a paragraph for each `subline_by` column.
 
-    def _generate_subline_header(self, info: dict) -> str:
-        text = encode_text(self._format_group_header(info))
-        if not text:
-            return ""
-        return rf"{{\pard\hyphpar\fi0\li0\ri0\ql\fs18{{\f0 {text}}}\par}}"
+        Like in r2rtf, they have the attributes of the first cell of the group.
+        """
+        paragraphs = []
+        for column, value in info.get("group_values", {}).items():
+            if value is None or value == "":
+                continue
+            content = document.rtf_body._text_content(
+                str(value), info.get("row", 0), document.df.columns.index(column)
+            )
+            content.hyphenation = True
+            paragraphs.append(content._as_rtf(method="paragraph"))
+        return paragraphs
 
     def _render_column_headers(self, document: Any, page: PageContext) -> list[str]:
         header_elements: list[str] = []
 
         for i, header in enumerate(document.rtf_column_header):
+            borders = {}
+
             # The page border goes on the first row of the table
             border_first = document.rtf_page.border_first
             if page.is_first_page and i == 0 and border_first is not None:
-                header = header.model_copy(update={"border_top": [[border_first]]})
+                borders["border_top"] = [[border_first]]
+
+            # The last row of the table is a header if there is no data
+            border_last = page.component_borders.get("column_header")
+            if i == len(document.rtf_column_header) - 1 and border_last is not None:
+                borders["border_bottom"] = [[border_last]]
+
+            if borders:
+                header = header.model_copy(update=borders)
 
             header_elements.extend(
                 self.encoding_service.encode_column_header(

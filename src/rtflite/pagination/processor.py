@@ -1,6 +1,6 @@
 from typing import Any
 
-from ..attributes import BroadcastValue, lookup_value
+from ..attributes import lookup_value
 from .strategies.base import PageContext
 
 
@@ -32,18 +32,70 @@ class PageFeatureProcessor:
         attrs = page.table_attrs or document.rtf_body
 
         n_rows, n_cols = page.data.shape
+        page_border_last = document.rtf_page.border_last if page.is_last_page else None
+        last_component = self._last_table_component(document, page)
+        if page_border_last is not None and last_component is not None:
+            page.component_borders[last_component] = page_border_last
+
         if n_rows == 0:
+            # The borders below the body go on the last column header
+            if page_border_last is not None and last_component is None:
+                page.component_borders["column_header"] = page_border_last
+            elif attrs.border_last:
+                page.component_borders["column_header"] = lookup_value(
+                    attrs.border_last, 0
+                )
             return attrs
 
         # Expand the borders to one value for each cell of the page
-        border_top, border_bottom = (
-            BroadcastValue(value=border or [[""]], dimension=(n_rows, n_cols)).to_list()
-            for border in (attrs.border_top, attrs.border_bottom)
+        border_top, border_bottom, border_color_top, border_color_bottom = (
+            [
+                [lookup_value(border, row, column) or "" for column in range(n_cols)]
+                for row in range(n_rows)
+            ]
+            for border in (
+                attrs.border_top,
+                attrs.border_bottom,
+                attrs.border_color_top,
+                attrs.border_color_bottom,
+            )
         )
-        assert border_top is not None and border_bottom is not None
 
-        # Top border: the page border goes on the first row of the table, which is
-        # a column header if there is one.
+        # Every page starts and ends with the body borders. Like in r2rtf, this includes
+        # each group of rows on a page if there are `subline_by` and `page_by` columns.
+        starts = [0]
+        if self._has_group_borders(document):
+            starts += [
+                group["page_relative_row"] for group in page.group_boundaries or []
+            ]
+        ends = [start - 1 for start in starts[1:]] + [n_rows - 1]
+
+        for rows, styles, colors, body_styles, body_colors in (
+            (
+                starts,
+                border_top,
+                border_color_top,
+                attrs.border_first,
+                attrs.border_color_first,
+            ),
+            (
+                ends,
+                border_bottom,
+                border_color_bottom,
+                attrs.border_last,
+                attrs.border_color_last,
+            ),
+        ):
+            for row in rows:
+                for column in range(n_cols):
+                    # An empty style removes the border, but an empty color is not set
+                    if body_styles:
+                        styles[row][column] = lookup_value(body_styles, row, column)
+                    if color := lookup_value(body_colors, row, column):
+                        colors[row][column] = color
+
+        # The page borders go on the first and last row of the table, which can be a
+        # column header, footnote, or source.
         page_border_first = document.rtf_page.border_first
         if (
             page.is_first_page
@@ -51,30 +103,22 @@ class PageFeatureProcessor:
             and not document.rtf_column_header
         ):
             border_top[0] = [page_border_first] * n_cols
-        elif attrs.border_first:
-            border_top[0] = [
-                lookup_value(attrs.border_first, 0, column) for column in range(n_cols)
-            ]
-
-        # Bottom border: every page ends with the body border. The page border goes
-        # on the last row of the table, which can be a footnote or source.
-        if attrs.border_last:
-            border_bottom[-1] = [
-                lookup_value(attrs.border_last, n_rows - 1, column)
-                for column in range(n_cols)
-            ]
-
-        page_border_last = document.rtf_page.border_last
-        if page.is_last_page and page_border_last is not None:
-            component = self._last_table_component(document, page)
-            if component is None:
-                border_bottom[-1] = [page_border_last] * n_cols
-            else:
-                page.component_borders[component] = page_border_last
+        if page_border_last is not None and last_component is None:
+            border_bottom[-1] = [page_border_last] * n_cols
 
         return attrs.model_copy(
-            update={"border_top": border_top, "border_bottom": border_bottom}
+            update={
+                "border_top": border_top,
+                "border_bottom": border_bottom,
+                "border_color_top": border_color_top,
+                "border_color_bottom": border_color_bottom,
+            }
         )
+
+    @staticmethod
+    def _has_group_borders(document) -> bool:
+        body = document.rtf_body
+        return bool(body.subline_by and body.page_by and body.pageby_row == "column")
 
     def _last_table_component(self, document, page: PageContext) -> str | None:
         """Get the component below the body that ends the table, if there is one."""

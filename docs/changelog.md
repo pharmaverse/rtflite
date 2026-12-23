@@ -17,6 +17,11 @@
   `9.5` (#244).
 - Border styles and vertical justification accept the names used by r2rtf, such
   as `"dash"` and `"middle"` (#246).
+- Add the page numbers `\pagenumber_hardcoding` and `\totalpage`, which are
+  written as numbers by rtflite, to all text (#232).
+- Add `text_indent_reference` to `RTFFootnote` and `RTFSource`. The value
+  `"page_margin"` is the name used by r2rtf, and `"page"` still works (#236).
+- `RTFPage(use_color=True)` writes the table with all colors of r2rtf (#237).
 
 ### Breaking changes
 
@@ -41,8 +46,35 @@ output that was not as requested.
   LaTeX commands with `text_convert=False`. Before, they were hidden or damaged the
   document. Use `\\` for a backslash before a name that is a command (#231).
 
+### Changes in output
+
+These changes match the output of r2rtf for the same arguments.
+
+- Page headers, page footers, and sublines convert LaTeX commands and shortcuts by
+  default. Sublines have a font size of 12 and more space above and below. Page
+  headers and footers have a paragraph for each line (#232).
+- Left-aligned titles and sublines, and footnotes and sources with
+  `as_table=False`, start at the left edge of the table instead of the page margin,
+  and right-aligned ones end at its right edge. This moves text on landscape pages
+  by 0.25 inches. Use `text_indent_reference="page_margin"` for the earlier
+  position (#236).
+- `page_by` and `subline_by` labels are left-aligned, and rows with `page_by` labels
+  have a border above and below, unless the body sets these attributes. `subline_by`
+  labels have the text attributes of their column, and a paragraph for each
+  column (#243).
+- `text_background_color` fills table cells instead of only the text (#237).
+
 ### Bug fixes
 
+- Fix the default page header, which was displayed as "Page 1of 2", and tokens such
+  as `\pagenumber` in page headers, which were displayed or removed (#232).
+- Fix `border_width` and `border_color_*`, which had no effect, and black
+  backgrounds, which were not displayed (#237).
+- Fix `subline_by` with `page_by` starting a new page for each `page_by` group, and
+  `subline_by` labels with symbols (#243).
+- Fix `RTFPage(border_first="")`, which did not remove the border, tables without
+  rows, which had no border at the end, and the page setup after the first page,
+  which had a different size and no landscape orientation (#247).
 - Fix unbalanced braces and backslashes in text, such as `"BMI }25"` or
   `"C:\data"`, which removed text or made the document unreadable (#231).
 - Fix characters such as the degree sign, micro sign, and accented letters, which
@@ -63,9 +95,6 @@ output that was not as requested.
   each page (#241).
 - Fix `rtf_encode()` giving a different result when it is called again for a
   document with several sections (#245).
-- Fix sublines, page headers, and page footers with
-  `text_indent_reference="table"`, which added space above and below the text
-  (#236).
 - Fix the `"striped"` border style, which was the same as `"engraved"`, and the
   font family of Cambria in the font table (#246).
 - Fix pandas DataFrames, pyarrow Tables, and polars LazyFrames being rejected as

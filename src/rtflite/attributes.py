@@ -7,6 +7,7 @@ from typing import Annotated, Any
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
+from rtflite.core.constants import RTFConstants
 from rtflite.dataframe import is_data_frame, to_polars
 from rtflite.row import (
     BORDER_CODES,
@@ -304,11 +305,16 @@ class TextAttributes(RTFComponent):
             name: lookup_value(attribute, row, column)
             for name, attribute in attributes.items()
         }
+        # Text without a value for hyphenation uses the setting of the document
         return TextContent(
-            text=text, **{k: value for k, value in values.items() if value is not None}
+            text=text,
+            hyphenation=values.pop("hyphenation"),
+            **{k: value for k, value in values.items() if value is not None},
         )
 
-    def _encode_text(self, text: Sequence[str], method: str) -> str | list[str]:
+    def _encode_text(
+        self, text: Sequence[str], method: str, indent: int = 0
+    ) -> str | list[str]:
         """Convert lines of text into RTF syntax.
 
         Args:
@@ -316,8 +322,15 @@ class TextAttributes(RTFComponent):
             method: "paragraph" for a list with one paragraph for each line, or
                 "line" for a single paragraph with line breaks. If the lines have
                 different paragraph formatting, "line" writes separate paragraphs.
+            indent: Additional indentation in twips for the side of the page that the
+                text is aligned with.
         """
         lines = [self._text_content(str(line), i) for i, line in enumerate(text)]
+        for line in lines:
+            if line.justification == "l":
+                line.indent_left += indent
+            elif line.justification == "r":
+                line.indent_right += indent
 
         if method == "paragraph":
             return [line._as_rtf(method="paragraph") for line in lines]
@@ -527,16 +540,26 @@ class TableAttributes(TextAttributes):
     ) -> Cell:
         """Create a table cell with the attributes at a position."""
 
-        def border(value: list[list[str]]) -> Border:
-            return Border(style=lookup_value(value, row, column) or "")
+        border_width = lookup_value(self.border_width, row, column)
+
+        def border(style: list[list[str]], color: list[list[str]]) -> Border:
+            return Border(
+                style=lookup_value(style, row, column) or "",
+                width=border_width or RTFConstants.DEFAULT_BORDER_WIDTH,
+                color=lookup_value(color, row, column) or None,
+            )
 
         return Cell(
             text=self._text_content(text, row, column),
             width=width,
-            border_left=border(self.border_left),
-            border_right=border(self.border_right) if border_right else None,
-            border_top=border(self.border_top),
-            border_bottom=border(self.border_bottom),
+            border_left=border(self.border_left, self.border_color_left),
+            border_right=(
+                border(self.border_right, self.border_color_right)
+                if border_right
+                else None
+            ),
+            border_top=border(self.border_top, self.border_color_top),
+            border_bottom=border(self.border_bottom, self.border_color_bottom),
             vertical_justification=lookup_value(
                 self.cell_vertical_justification, row, column
             ),

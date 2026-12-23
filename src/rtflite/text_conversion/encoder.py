@@ -53,6 +53,21 @@ _COLOR_REFERENCE = re.compile(r"\\(?:cf|chcbpat|cb)<[a-z]+\d*>")
 
 _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
 
+# Tokens for page numbers, with the longest name first
+_PAGE_TOKEN = re.compile(
+    "(?:"
+    + "|".join(
+        re.escape(token)
+        for token in sorted(RTFConstants.RTF_CHAR_MAPPING, key=len, reverse=True)
+        if token.startswith("\\")
+    )
+    + ")(?![A-Za-z])"
+)
+
+# Placeholders for page numbers in encoded text. An escaped backslash is matched as
+# well, because the text after it is not a placeholder.
+_PAGE_PLACEHOLDER = re.compile(r"\\(?:\\|(pgnhardcoding|totalpage)(?![A-Za-z]))")
+
 _converter = TextConverter()
 
 
@@ -87,8 +102,9 @@ def encode_text(text: str, convert: bool = True) -> str:
     - RTF control words for characters, paragraphs, fields, and pictures, such as
       `\line` and `\fs18`, and the escaped characters `\\`, `\{`, and `\}`.
     - With `convert`, LaTeX commands such as `\alpha`, the shortcuts `^`, `_`, `>=`,
-      `<=`, and line breaks, and the page fields `\pagenumber` and `\pagefield`. An
-      underscore or caret is written as `\_` or `\^`.
+      `<=`, and line breaks, and the page numbers `\pagenumber`, `\pagefield`,
+      `\pagenumber_hardcoding`, and `\totalpage`. An underscore or caret is written
+      as `\_` or `\^`.
     - Balanced braces that start with markup, such as `{^a}`, that contain an RTF
       control word, or that follow markup, such as `x_{max}`.
 
@@ -149,6 +165,21 @@ def encode_text(text: str, convert: bool = True) -> str:
     return "".join(output)
 
 
+def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
+    r"""Replace the placeholders for page numbers in encoded text.
+
+    Args:
+        rtf: Encoded text with the placeholders `\pgnhardcoding` and `\totalpage`.
+        page: Page number, or the RTF code for it.
+        total: Number of pages.
+
+    Returns:
+        Encoded text with numbers.
+    """
+    values = {None: "\\\\", "pgnhardcoding": str(page), "totalpage": str(total)}
+    return _PAGE_PLACEHOLDER.sub(lambda match: values[match[1]], rtf)
+
+
 def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     """Encode the LaTeX command or shortcut at a position of the text."""
     if text[position] != "\\":
@@ -160,8 +191,8 @@ def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     if text[position + 1 : position + 2] in ("_", "^"):
         return text[position + 1], position + 2
 
-    if (field := _CONTROL_WORD.match(text, position)) and f"\\{field[1]}" in _SHORTCUTS:
-        return _SHORTCUTS[f"\\{field[1]}"], field.end(1)
+    if token := _PAGE_TOKEN.match(text, position):
+        return _SHORTCUTS[token.group()], token.end()
 
     if symbol := _converter.symbol_mapper.match_command(text, position):
         return _escape(symbol[0]), symbol[1]

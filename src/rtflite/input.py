@@ -1,9 +1,9 @@
 from collections.abc import Sequence
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import BeforeValidator, Field, field_validator, model_validator
 
 from rtflite.attributes import (
     PositiveFloat,
@@ -33,6 +33,18 @@ def _to_lines(text: Any) -> Any:
     return list(text) if isinstance(text, tuple) else text
 
 
+# "page" is an earlier name for "page_margin"
+IndentReference = Annotated[
+    Literal["table", "page_margin"],
+    BeforeValidator(lambda value: "page_margin" if value == "page" else value),
+]
+
+_INDENT_REFERENCE_DESCRIPTION = (
+    "Reference point for the indentation of left- and right-aligned text: the edge of "
+    "the table ('table'), or the margin of the page ('page_margin')"
+)
+
+
 class RTFTextComponent(TextAttributes):
     """Consolidated base class for text-based RTF components.
 
@@ -43,9 +55,8 @@ class RTFTextComponent(TextAttributes):
     """
 
     text: Sequence[str] | None = Field(default=None, description="Text content")
-    text_indent_reference: Literal["table", "page"] = Field(
-        default="table",
-        description="Reference point for indentation ('page' or 'table')",
+    text_indent_reference: IndentReference = Field(
+        default="table", description=_INDENT_REFERENCE_DESCRIPTION
     )
 
     @classmethod
@@ -87,12 +98,14 @@ class DefaultsFactory:
     def get_page_header_defaults() -> dict[str, Any]:
         """Get page header specific defaults."""
         defaults = DefaultsFactory.get_text_defaults()
+        # Like in r2rtf, there is no setting for hyphenation
+        del defaults["text_hyphenation"]
         defaults.update(
             {
                 "text_font_size": [12],
                 "text_justification": ["r"],
-                "text_convert": [False],  # Preserve RTF field codes
-                "text_indent_reference": "page",
+                "text_convert": [True],
+                "text_indent_reference": "page_margin",
             }
         )
         return defaults
@@ -100,15 +113,8 @@ class DefaultsFactory:
     @staticmethod
     def get_page_footer_defaults() -> dict[str, Any]:
         """Get page footer specific defaults."""
-        defaults = DefaultsFactory.get_text_defaults()
-        defaults.update(
-            {
-                "text_font_size": [12],
-                "text_justification": ["c"],
-                "text_convert": [False],  # Preserve RTF field codes
-                "text_indent_reference": "page",
-            }
-        )
+        defaults = DefaultsFactory.get_page_header_defaults()
+        defaults["text_justification"] = ["c"]
         return defaults
 
     @staticmethod
@@ -133,9 +139,11 @@ class DefaultsFactory:
         defaults = DefaultsFactory.get_text_defaults()
         defaults.update(
             {
-                "text_font_size": [9],
+                "text_font_size": [12],
                 "text_justification": ["l"],
-                "text_convert": [False],
+                "text_space_before": [180.0],
+                "text_space_after": [180.0],
+                "text_convert": [True],
                 "text_indent_reference": "table",
             }
         )
@@ -296,7 +304,11 @@ class RTFPage(RTFComponent):
         ),
     )
     use_color: bool = Field(
-        default=False, description="Whether to use color in the document"
+        default=False,
+        description=(
+            "Whether to write the table with all colors, with the same indices as in "
+            "r2rtf. By default, the document has a table with the colors it uses."
+        ),
     )
 
     page_title: PagePlacement = Field(
@@ -374,21 +386,24 @@ class RTFPageHeader(RTFTextComponent):
         Header with page number:
         ```python
         header = RTFPageHeader(
-            text="Study Report - Page \\\\chpgn",  # Current page number
+            text="Study Report - Page \\\\pagenumber",  # Current page number
             text_format=["b"],  # Bold
             text_font_size=[10]
         )
         ```
 
     Note:
-        - Default text is "Page \\\\chpgn of {\\\\field{\\\\*\\\\fldinst NUMPAGES }}"
-        - Text conversion is disabled by default to preserve RTF field codes
+        - Default text is "Page \\\\pagenumber of \\\\pagefield"
+        - `\\\\pagenumber` and `\\\\pagefield` are the page number and the number of
+          pages in the program that displays the document. `\\\\totalpage` is the number
+          of pages counted by rtflite.
+        - Text conversion is enabled by default. RTF field codes are preserved.
         - Right-aligned by default
     """
 
     def __init__(self, **data: Any) -> None:
         # Set the default header text if not provided
-        data.setdefault("text", "Page \\chpgn of {\\field{\\*\\fldinst NUMPAGES }}")
+        data.setdefault("text", "Page \\pagenumber of \\pagefield")
         super().__init__(**data)
 
     def _get_component_defaults(self) -> dict[str, Any]:
@@ -431,7 +446,7 @@ class RTFPageFooter(RTFTextComponent):
 
     Note:
         - Center-aligned by default
-        - Text conversion is disabled by default to preserve special characters
+        - Text conversion is enabled by default
         - Appears on every page of the document
     """
 
@@ -440,7 +455,17 @@ class RTFPageFooter(RTFTextComponent):
 
 
 class RTFSubline(RTFTextComponent):
-    """RTF subline component with left-aligned text."""
+    """RTF subline component with left-aligned text below the title.
+
+    Examples:
+        ```python
+        subline = RTFSubline(text="Population: age \\\\geq 65")
+        ```
+
+    Note:
+        - Left-aligned with the edge of the table by default
+        - Text conversion is enabled by default
+    """
 
     def _get_component_defaults(self) -> dict[str, Any]:
         return DefaultsFactory.get_subline_defaults()
@@ -458,6 +483,10 @@ class RTFTableTextComponent(TableAttributes):
     text: Sequence[str] | None = Field(default=None, description="Text content")
     as_table: bool = Field(
         description="Whether to render as table (True) or plain text (False)",
+    )
+    text_indent_reference: IndentReference = Field(
+        default="table",
+        description=f"{_INDENT_REFERENCE_DESCRIPTION}. Only used for plain text.",
     )
 
     @classmethod
@@ -872,6 +901,10 @@ class RTFBody(TableAttributes):
             "text_convert": [[True]],
         }
         super().__init__(**_with_defaults(defaults, data))
+        # Attributes with a default value do not count as set by the user
+        for name in defaults:
+            if data.get(name) is None:
+                self.model_fields_set.discard(name)
 
     def _displayed_columns(self, columns: Sequence[str]) -> list[str]:
         """Get the columns of the data that are columns of the table."""

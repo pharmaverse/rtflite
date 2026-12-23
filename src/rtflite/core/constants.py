@@ -142,7 +142,9 @@ class RTFConstants:
         "<=": "\\leq ",
         "\n": "\\line ",
         "\\pagenumber": "\\chpgn ",
-        "\\totalpage": "\\totalpage ",
+        # These are replaced by numbers after the table is divided into pages
+        "\\pagenumber_hardcoding": "\\pgnhardcoding",
+        "\\totalpage": "\\totalpage",
         "\\pagefield": "{\\field{\\*\\fldinst NUMPAGES }} ",
     }
 

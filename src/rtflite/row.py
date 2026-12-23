@@ -49,8 +49,8 @@ class Utils:
     @staticmethod
     def _get_color_index(color: str, used_colors=None) -> int:
         """Get the index of a color in the color table."""
-        if not color or color == "black":
-            return 0  # Default/black color
+        if not color:
+            return 0  # Default color
 
         from .services.color_service import ColorValidationError, color_service
 
@@ -94,17 +94,17 @@ class TextContent(BaseModel):
     convert: bool = Field(
         default=True, description="Enable LaTeX to Unicode conversion"
     )
-    hyphenation: bool = Field(default=True, description="Enable hyphenation")
+    hyphenation: bool | None = Field(
+        default=True, description="Enable hyphenation, or None to not set it"
+    )
 
     def _get_paragraph_formatting(self) -> str:
         """Get RTF paragraph formatting codes."""
         rtf = []
 
         # Hyphenation
-        if self.hyphenation:
-            rtf.append("\\hyphpar")
-        else:
-            rtf.append("\\hyphpar0")
+        if self.hyphenation is not None:
+            rtf.append("\\hyphpar" if self.hyphenation else "\\hyphpar0")
 
         # Spacing
         if self.space != 1:
@@ -250,6 +250,11 @@ class Cell(BaseModel):
 
         if self.border_bottom is not None:
             rtf.append("\\clbrdrb" + self.border_bottom._as_rtf())
+
+        # Cell background
+        if self.text.background_color:
+            index = Utils._get_color_index(self.text.background_color)
+            rtf.append(f"\\clcbpat{index}")
 
         # Cell vertical alignment
         if self.vertical_justification is not None:

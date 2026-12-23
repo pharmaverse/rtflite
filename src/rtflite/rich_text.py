@@ -218,13 +218,14 @@ def resolve_rich_text_colors(text: str) -> str:
 
 
 def find_rich_text_colors(text: str) -> set[str]:
-    """Get the names of all colors referenced in text."""
+    """Get the names of colors referenced in text that are not the default color."""
     from .services.color_service import color_service
 
     return {
         match["color"]
         for match in _COLOR_REFERENCE.finditer(text)
         if color_service.validate_color(match["color"])
+        and (match["control"], match["color"]) != ("cf", "black")
     }
 
 

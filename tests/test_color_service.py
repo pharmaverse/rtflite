@@ -123,7 +123,7 @@ class TestColorService:
 
         assert rtf_table.startswith("{\\colortbl")
         assert rtf_table.endswith("}")
-        # Black is filtered out as it's a default color
+        assert "\\red0\\green0\\blue0;" in rtf_table  # black
         assert "\\red255\\green0\\blue0;" in rtf_table  # red
         assert "\\red255\\green165\\blue0;" in rtf_table  # orange
 
@@ -218,23 +218,15 @@ class TestConditionalColorTable:
     """Test conditional color table generation."""
 
     def test_no_color_table_when_not_needed(self):
-        """Test that color table is not generated when only black/empty colors used."""
+        """Test that color table is not generated when no colors are used."""
         color_service = ColorService()
 
         # No colors
         result = color_service.generate_rtf_color_table([])
         assert result == ""
 
-        # Only black
-        result = color_service.generate_rtf_color_table(["black"])
-        assert result == ""
-
         # Only empty strings
         result = color_service.generate_rtf_color_table(["", ""])
-        assert result == ""
-
-        # Mix of black and empty
-        result = color_service.generate_rtf_color_table(["black", "", "black"])
         assert result == ""
 
     def test_color_table_when_needed(self):
@@ -246,11 +238,14 @@ class TestConditionalColorTable:
         assert result.startswith("{\\colortbl")
         assert "\\red255\\green165\\blue0;" in result
 
-        # Mix with default colors
+        # Black is needed for borders and backgrounds
         result = color_service.generate_rtf_color_table(["black", "orange", ""])
-        assert result.startswith("{\\colortbl")
-        assert "\\red255\\green165\\blue0;" in result
-        # Should not include black in the table content since it's default
+        assert result == (
+            "{\\colortbl;\n\\red0\\green0\\blue0;\n\\red255\\green165\\blue0;\n}"
+        )
+        assert color_service.get_rtf_color_index("black", ["black", "orange"]) == 1
+        assert color_service.get_rtf_color_index("orange", ["black", "orange"]) == 2
+        assert color_service.get_rtf_color_index("black", ["orange"]) == 0
 
     def test_needs_color_table(self):
         """Test the needs_color_table helper method."""
@@ -259,12 +254,11 @@ class TestConditionalColorTable:
         # Cases that don't need color table
         assert not color_service.needs_color_table([])
         assert not color_service.needs_color_table([""])
-        assert not color_service.needs_color_table(["black"])
-        assert not color_service.needs_color_table(["", "black", ""])
         assert not color_service.needs_color_table(None)
 
         # Cases that need color table
         assert color_service.needs_color_table(["orange"])
+        assert color_service.needs_color_table(["black"])
         assert color_service.needs_color_table(["black", "orange"])
         assert color_service.needs_color_table(["", "red", ""])
 

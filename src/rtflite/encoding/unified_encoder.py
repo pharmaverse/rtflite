@@ -18,6 +18,7 @@ from ..services.color_service import color_service
 from ..services.document_service import RTFDocumentService
 from ..services.figure_service import RTFFigureService
 from ..services.grouping_service import grouping_service
+from ..text_conversion import insert_page_numbers
 from ..type_guards import is_list_body, is_single_body
 from .base import EncodingStrategy
 from .renderer import PageRenderer
@@ -188,35 +189,52 @@ class UnifiedRTFEncoder(EncodingStrategy):
             return self._encode_multi_section(document)
 
         # 3. Standard Pipeline
-        page_rtf_chunks = self._encode_body_section(
-            document, document.df, document.rtf_body
-        )
+        chunks = self._encode_body_section(document, document.df, document.rtf_body)
+        return self._assemble(document, *self._number_pages(document, chunks))
 
-        # F. Assembly
-        result = "\n".join(
+    def _number_pages(self, document: Any, chunks: list[str]) -> tuple[list[str], int]:
+        """Insert the page numbers in the content of a document.
+
+        Returns:
+            The content with page numbers, and the number of pages
+        """
+        page_break = self.document_service.generate_page_break(document)
+        n_pages = chunks.count(page_break) + 1
+        page = 1
+        numbered = []
+        for chunk in chunks:
+            page += chunk == page_break
+            numbered.append(insert_page_numbers(chunk, page, n_pages))
+        return numbered, n_pages
+
+    def _assemble(self, document: Any, content: list[str], n_pages: int) -> str:
+        """Combine the content of the pages with the settings of the document."""
+        header, footer = (
+            # The header and footer are the same for all pages, so they have a field
+            insert_page_numbers(area, "\\chpgn ", n_pages)
+            for area in (
+                self.encoding_service.encode_page_header(
+                    document.rtf_page_header, document.rtf_page
+                ),
+                self.encoding_service.encode_page_footer(
+                    document.rtf_page_footer, document.rtf_page
+                ),
+            )
+        )
+        return "\n".join(
             [
-                item
-                for item in [
-                    self.encoding_service.encode_document_start(),
-                    self.encoding_service.encode_font_table(),
-                    self.encoding_service.encode_color_table(document),
-                    "\n",
-                    self.encoding_service.encode_page_header(
-                        document.rtf_page_header, method="line"
-                    ),
-                    self.encoding_service.encode_page_footer(
-                        document.rtf_page_footer, method="line"
-                    ),
-                    self.encoding_service.encode_page_settings(document.rtf_page),
-                    "\n".join(page_rtf_chunks),
-                    "\n\n",
-                    "}",
-                ]
-                if item is not None
+                self.encoding_service.encode_document_start(),
+                self.encoding_service.encode_font_table(),
+                self.encoding_service.encode_color_table(document),
+                "\n",
+                header,
+                footer,
+                self.encoding_service.encode_page_settings(document.rtf_page),
+                "\n".join(content),
+                "\n\n",
+                "}",
             ]
         )
-
-        return result
 
     def _apply_data_post_processing(
         self,
@@ -273,7 +291,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
         num = len(figs)
 
         # Pre-calculate shared elements
-        title = self.encoding_service.encode_title(document.rtf_title, method="line")
+        title = self.encoding_service.encode_title(
+            document.rtf_title, method="line", page_config=document.rtf_page
+        )
 
         # Determine which elements should show on each page
         show_title_on_all = document.rtf_page.page_title == "all"
@@ -281,21 +301,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
         show_source_on_all = document.rtf_page.page_source == "all"
 
         # Build
-        parts = [
-            self.encoding_service.encode_document_start(),
-            self.encoding_service.encode_font_table(),
-            self.encoding_service.encode_color_table(document),
-            "\n",
-            self.encoding_service.encode_page_header(
-                document.rtf_page_header, method="line"
-            ),
-            self.encoding_service.encode_page_footer(
-                document.rtf_page_footer, method="line"
-            ),
-            self.encoding_service.encode_page_settings(document.rtf_page),
-        ]
-
+        pages = []
         for i in range(num):
+            parts: list[str] = []
             is_first = i == 0
             is_last = i == num - 1
 
@@ -312,7 +320,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
             if is_first and document.rtf_subline:
                 parts.append(
                     self.encoding_service.encode_subline(
-                        document.rtf_subline, method="line"
+                        document.rtf_subline,
+                        method="line",
+                        page_config=document.rtf_page,
                     )
                 )
 
@@ -337,6 +347,7 @@ class UnifiedRTFEncoder(EncodingStrategy):
                         document.rtf_footnote,
                         page_number=i + 1,
                         page_col_width=document.rtf_page.col_width,
+                        page_config=document.rtf_page,
                     )
                 )
                 if footnote_content:
@@ -353,6 +364,7 @@ class UnifiedRTFEncoder(EncodingStrategy):
                         document.rtf_source,
                         page_number=i + 1,
                         page_col_width=document.rtf_page.col_width,
+                        page_config=document.rtf_page,
                     )
                 )
                 if source_content:
@@ -361,8 +373,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
             if not is_last:
                 parts.append(r"\page ")
 
-        parts.append("\n\n}")
-        return "".join([p for p in parts if p])
+            pages.append(insert_page_numbers("".join(parts), i + 1, num))
+
+        return self._assemble(document, ["".join(pages)], num)
 
     def _encode_multi_section(self, document: RTFDocument) -> str:
         """Encode a multi-section document where sections are concatenated row by row.
@@ -446,25 +459,6 @@ class UnifiedRTFEncoder(EncodingStrategy):
             )
             all_section_content.extend(section_body_content)
 
-        return "\n".join(
-            [
-                item
-                for item in [
-                    self.encoding_service.encode_document_start(),
-                    self.encoding_service.encode_font_table(),
-                    self.encoding_service.encode_color_table(document),
-                    "\n",
-                    self.encoding_service.encode_page_header(
-                        document.rtf_page_header, method="line"
-                    ),
-                    self.encoding_service.encode_page_footer(
-                        document.rtf_page_footer, method="line"
-                    ),
-                    self.encoding_service.encode_page_settings(document.rtf_page),
-                    "\n".join(all_section_content),
-                    "\n\n",
-                    "}",
-                ]
-                if item is not None
-            ]
+        return self._assemble(
+            document, *self._number_pages(document, all_section_content)
         )

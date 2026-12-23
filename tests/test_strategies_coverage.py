@@ -337,11 +337,10 @@ class TestEncoderErrorConditions:
         """Test empty subline header handling."""
         from rtflite.encoding.renderer import PageRenderer
 
+        document = RTFDocument(df=pl.DataFrame({"g": [None], "a": [1]}))
         renderer = PageRenderer()
-
-        # Test with empty subline header info
-        result = renderer._generate_subline_header({})
-        assert result == ""  # Should return empty string for empty input
+        for info in ({}, {"group_values": {"g": None}}, {"group_values": {"g": ""}}):
+            assert renderer._generate_subline_header(document, info) == []
 
     def test_page_by_empty_section(self):
         """Test handling of empty sections in page_by."""
