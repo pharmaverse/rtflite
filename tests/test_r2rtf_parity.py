@@ -160,3 +160,32 @@ def test_header_cells(r_snapshot):
         ),
     )
     assert_parity(r_snapshot, document, "header_cells")
+
+
+def test_symbols(r_snapshot):
+    # ```{r, symbols}
+    # library(r2rtf)
+    # data.frame(x = c(
+    #   "X_1 = \\alpha{^2} + \\beta{^\\dagger}", "5 \\mug/mL", "5 \\mu{g}/mL",
+    #   "\\sqrt[3]{x}", "N>=65", "a >= b", "a\nb", "x^{2}", "a \\| b"
+    # )) |>
+    #   rtf_colheader("x") |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "X_1 = \\alpha{^2} + \\beta{^\\dagger}",
+        "5 \\mug/mL",
+        "5 \\mu{g}/mL",
+        "\\sqrt[3]{x}",
+        "N>=65",
+        "a >= b",
+        "a\nb",
+        "x^{2}",
+        "a \\| b",
+    ]
+    document = rtf.RTFDocument(df=pl.DataFrame({"x": text}))
+    assert_parity(r_snapshot, document, "symbols")
