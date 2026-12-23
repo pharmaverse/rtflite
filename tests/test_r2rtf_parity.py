@@ -52,3 +52,25 @@ def test_footnote_and_source_tables_on_all_pages(r_snapshot):
         rtf_source=rtf.RTFSource(text="Source", as_table=True),
     )
     assert_parity(r_snapshot, document, "footnote_and_source_tables_on_all_pages")
+
+
+def test_line_breaks(r_snapshot):
+    # ```{r, line_breaks}
+    # library(r2rtf)
+    # data.frame(a = c("line 1\nline 2", "3"), b = c("x", "y")) |>
+    #   rtf_title("Title 1\nTitle 2") |>
+    #   rtf_colheader("A\n(1) | B") |>
+    #   rtf_body() |>
+    #   rtf_footnote("Footnote 1\nFootnote 2") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["line 1\nline 2", "3"], "b": ["x", "y"]}),
+        rtf_title=rtf.RTFTitle(text="Title 1\nTitle 2"),
+        rtf_column_header=rtf.RTFColumnHeader(text=["A\n(1)", "B"]),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote 1\nFootnote 2"),
+    )
+    assert_parity(r_snapshot, document, "line_breaks")

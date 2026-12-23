@@ -8,7 +8,7 @@ authors = [
 ]
 dependencies = [
     "narwhals>=1.23.0",
-    "pillow>=8.0.0",
+    "pillow>=9.1.0",
     "polars>=1.0.0",
     "pydantic>=2.0.0",
 ]

@@ -17,6 +17,12 @@
 - Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first body row now
   has the top border of the table when there is no column header (#228).
 - Fix `rtflite.__version__`, which was `"0.0.1"` for every release (#226).
+- Fix line breaks (`"\n"`) in table cells raising a `RuntimeError`. The lines are
+  counted for pagination (#229).
+- Measure text in the same way on every platform, close to the widths used by
+  r2rtf. Page breaks no longer depend on how Pillow was installed. Widths from
+  `get_string_width()` in inches and millimeters do not depend on `dpi`, which
+  now scales the width in pixels (#229).
 - Match r2rtf for footnotes and sources rendered as a table: the line above them
   is the bottom border of the last body row, they have a bottom border on every
   page, and hyphenation is off (#250).
@@ -32,7 +38,7 @@
 - Run the code of all documentation articles as tests, run the tests that need
   LibreOffice on pull requests, and check the code format (#251).
 - Add the `all` extra, which installs all optional dependencies (#251).
-- Require narwhals 1.23.0 or later (#227).
+- Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
 
 ## rtflite 2.6.0

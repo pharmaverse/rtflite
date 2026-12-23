@@ -18,7 +18,7 @@ from rtflite.row import (
     Utils,
 )
 from rtflite.services.color_service import color_service
-from rtflite.strwidth import get_string_width
+from rtflite.strwidth import get_string_width, split_lines
 
 
 def _to_nested_list(v):
@@ -371,13 +371,13 @@ class TextAttributes(BaseModel):
         size_broadcast = BroadcastValue(value=self.text_font_size, dimension=dim)
         font_size = size_broadcast.iloc(row_idx, col_idx)
 
-        # Calculate total text width
-        total_width = get_string_width(
-            text=text, font=font_number, font_size=font_size, unit="in"
-        )
-
-        # Simple approximation: divide total width by available width and round up
-        return max(1, int(math.ceil(total_width / available_width)))
+        # Simple approximation: divide the width of each line by the available
+        # width and round up
+        widths = [
+            get_string_width(text=line, font=font_number, font_size=font_size)
+            for line in split_lines(text)
+        ]
+        return sum(max(1, math.ceil(width / available_width)) for width in widths)
 
 
 class TableAttributes(TextAttributes):
