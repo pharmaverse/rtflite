@@ -6,7 +6,8 @@ from typing import Any
 import polars as pl
 
 from ..attributes import TableAttributes, lookup_value
-from ..input import RTFBody, RTFColumnHeader, RTFFootnote, RTFSource
+from ..core.constants import RTFConstants
+from ..input import RTFBody, RTFColumnHeader, RTFFootnote, RTFPage, RTFSource
 from ..resolve import select_columns
 from ..row import Border, Cell, Row, TextContent, Utils
 
@@ -71,10 +72,14 @@ class RTFEncodingService:
         convert = get_attr("text_convert", False)
         hyphenation = get_attr("text_hyphenation", True)
 
-        border_left = get_attr("border_left", "single")
-        border_right = get_attr("border_right", "single")
-        border_top = get_attr("border_top", "single")
-        border_bottom = get_attr("border_bottom", "single")
+        border_width = get_attr("border_width", RTFConstants.DEFAULT_BORDER_WIDTH)
+
+        def get_border(side: str) -> Border:
+            return Border(
+                style=get_attr(f"border_{side}", "single"),
+                width=border_width,
+                color=get_attr(f"border_color_{side}", None) or None,
+            )
 
         v_just = get_attr("cell_vertical_justification", "bottom")
         cell_just = get_attr("cell_justification", "c")
@@ -100,10 +105,10 @@ class RTFEncodingService:
                 hyphenation=hyphenation,
             ),
             width=page_width,
-            border_left=Border(style=border_left),
-            border_right=Border(style=border_right),
-            border_top=Border(style=border_top),
-            border_bottom=Border(style=border_bottom),
+            border_left=get_border("left"),
+            border_right=get_border("right"),
+            border_top=get_border("top"),
+            border_bottom=get_border("bottom"),
             vertical_justification=v_just,
         )
 
@@ -132,9 +137,13 @@ class RTFEncodingService:
                 are used, or auto-detected when no document is being encoded.
 
         Returns:
-            RTF color table string (empty if no colors beyond black/"" are used)
+            RTF color table string (empty if only the default color is used)
         """
-        if document is not None and used_colors is None:
+        if (
+            document is not None
+            and used_colors is None
+            and not document.rtf_page.use_color
+        ):
             from ..services.color_service import color_service
 
             used_colors = color_service.document_colors
@@ -159,47 +168,49 @@ class RTFEncodingService:
             page_config.orientation,
         )
 
-    def encode_page_header(self, header_config, method: str = "line") -> str:
+    def encode_page_header(self, header_config, page_config=None) -> str:
         """Encode page header component.
 
         Args:
             header_config: RTFPageHeader configuration
-            method: Encoding method
+            page_config: RTFPage configuration for the indentation
 
         Returns:
             RTF header string
         """
-        if header_config is None or not header_config.text:
-            return ""
+        return self._encode_page_area("header", header_config, page_config)
 
-        # Use the existing text encoding method
-        result = header_config._encode_text(text=header_config.text, method=method)
-
-        return f"{{\\header{result}}}"
-
-    def encode_page_footer(self, footer_config, method: str = "line") -> str:
+    def encode_page_footer(self, footer_config, page_config=None) -> str:
         """Encode page footer component.
 
         Args:
             footer_config: RTFPageFooter configuration
-            method: Encoding method
+            page_config: RTFPage configuration for the indentation
 
         Returns:
             RTF footer string
         """
-        if footer_config is None or not footer_config.text:
+        return self._encode_page_area("footer", footer_config, page_config)
+
+    def _encode_page_area(self, name: str, config, page_config) -> str:
+        """Encode a page header or footer with one paragraph for each line."""
+        if config is None or not config.text:
             return ""
 
-        # Use the existing text encoding method
-        result = footer_config._encode_text(text=footer_config.text, method=method)
-        return f"{{\\footer{result}}}"
+        paragraphs = config._encode_text(
+            text=config.text,
+            method="paragraph",
+            indent=self._get_table_indent(config, page_config),
+        )
+        return "\n".join([f"{{\\{name}", *paragraphs, "}"])
 
-    def encode_title(self, title_config, method: str = "line") -> str:
+    def encode_title(self, title_config, method: str = "line", page_config=None) -> str:
         """Encode title component.
 
         Args:
             title_config: RTFTitle configuration
             method: Encoding method
+            page_config: RTFPage configuration for the indentation
 
         Returns:
             RTF title string
@@ -207,24 +218,44 @@ class RTFEncodingService:
         if not title_config or not title_config.text:
             return ""
 
-        # Use the existing text encoding method
-        return title_config._encode_text(text=title_config.text, method=method)
+        return title_config._encode_text(
+            text=title_config.text,
+            method=method,
+            indent=self._get_table_indent(title_config, page_config),
+        )
 
-    def encode_subline(self, subline_config, method: str = "line") -> str:
+    def encode_subline(
+        self, subline_config, method: str = "line", page_config=None
+    ) -> str:
         """Encode subline component.
 
         Args:
             subline_config: RTFSubline configuration
             method: Encoding method
+            page_config: RTFPage configuration for the indentation
 
         Returns:
             RTF subline string
         """
-        if subline_config is None or not subline_config.text:
-            return ""
+        return self.encode_title(subline_config, method, page_config)
 
-        # Use the existing text encoding method
-        return subline_config._encode_text(text=subline_config.text, method=method)
+    @staticmethod
+    def _get_table_indent(config, page_config) -> int:
+        """Get the distance in twips from the page margin to the edge of the table.
+
+        It is zero if the indentation of the text is relative to the page margin.
+        """
+        if page_config is None or config.text_indent_reference != "table":
+            return 0
+
+        left, right = (Utils._inch_to_twip(margin) for margin in page_config.margin[:2])
+        space = (
+            Utils._inch_to_twip(page_config.width)
+            - left
+            - right
+            - Utils._inch_to_twip(page_config.col_width)
+        )
+        return round(space / 2)
 
     def encode_footnote(
         self,
@@ -232,6 +263,7 @@ class RTFEncodingService:
         page_number: int | None = None,
         page_col_width: float | None = None,
         border_style: str | None = None,
+        page_config: RTFPage | None = None,
     ) -> Sequence[str]:
         """Encode footnote component with advanced formatting.
 
@@ -240,11 +272,14 @@ class RTFEncodingService:
             page_number: Page number for footnote
             page_col_width: Page column width for calculations
             border_style: Optional border style to override defaults
+            page_config: RTFPage configuration for the indentation
 
         Returns:
             List of RTF footnote strings
         """
-        return self._encode_table_text(footnote_config, page_col_width, border_style)
+        return self._encode_table_text(
+            footnote_config, page_col_width, border_style, page_config
+        )
 
     def encode_source(
         self,
@@ -252,6 +287,7 @@ class RTFEncodingService:
         page_number: int | None = None,
         page_col_width: float | None = None,
         border_style: str | None = None,
+        page_config: RTFPage | None = None,
     ) -> Sequence[str]:
         """Encode source component with advanced formatting.
 
@@ -260,24 +296,32 @@ class RTFEncodingService:
             page_number: Page number for source
             page_col_width: Page column width for calculations
             border_style: Optional border style to override defaults
+            page_config: RTFPage configuration for the indentation
 
         Returns:
             List of RTF source strings
         """
-        return self._encode_table_text(source_config, page_col_width, border_style)
+        return self._encode_table_text(
+            source_config, page_col_width, border_style, page_config
+        )
 
     def _encode_table_text(
         self,
         config: RTFFootnote | RTFSource | None,
         page_col_width: float | None,
         border_style: str | None,
+        page_config: RTFPage | None,
     ) -> list[str]:
         """Encode a footnote or source as a paragraph or as rows of the table."""
         if config is None or not config.text:
             return []
 
         if not config.as_table:
-            text = config._encode_text(config.text, method="line")
+            text = config._encode_text(
+                config.text,
+                method="line",
+                indent=self._get_table_indent(config, page_config),
+            )
             return [text] if isinstance(text, str) else text
 
         if page_col_width is None:
@@ -368,46 +412,14 @@ class RTFEncodingService:
             Utils._col_widths(widths, page_col_width),
         )
 
-    def encode_page_break(self, page_config, page_margin_encode_func) -> str:
+    def encode_page_break(self, page_config) -> str:
         """Generate proper RTF page break sequence matching r2rtf format.
 
         Args:
             page_config: RTFPage configuration
-            page_margin_encode_func: Function to encode page margins
 
         Returns:
             RTF page break string
         """
-        from ..core import RTFConstants
-
-        page_setup = (
-            f"\\paperw{int(page_config.width * RTFConstants.TWIPS_PER_INCH)}"
-            f"\\paperh{int(page_config.height * RTFConstants.TWIPS_PER_INCH)}\n\n"
-            f"{page_margin_encode_func()}\n"
-        )
-
-        return f"{{\\pard\\fs2\\par}}\\page{{\\pard\\fs2\\par}}\n{page_setup}"
-
-    def encode_page_margin(self, page_config) -> str:
-        """Define RTF margin settings.
-
-        Args:
-            page_config: RTFPage configuration with margin settings
-
-        Returns:
-            RTF margin settings string
-        """
-        margin_codes = [
-            "\\margl",
-            "\\margr",
-            "\\margt",
-            "\\margb",
-            "\\headery",
-            "\\footery",
-        ]
-        margins = [Utils._inch_to_twip(m) for m in page_config.margin]
-        margin = "".join(
-            f"{code}{margin}"
-            for code, margin in zip(margin_codes, margins, strict=True)
-        )
-        return margin + "\n"
+        page_settings = self.encode_page_settings(page_config)
+        return f"{{\\pard\\fs2\\par}}\\page{{\\pard\\fs2\\par}}\n{page_settings}\n"

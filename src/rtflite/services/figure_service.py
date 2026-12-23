@@ -5,6 +5,7 @@ This module provides services for encoding images into RTF format.
 
 from collections.abc import Sequence
 
+from ..core.constants import RTFMeasurements
 from ..figure import rtf_read_figure
 from ..input import RTFFigure
 
@@ -91,8 +92,8 @@ class RTFFigureService:
             pic_height = int(height * 96)
 
         # Convert display dimensions to twips
-        width_twips = int(width * 1440)
-        height_twips = int(height * 1440)
+        width_twips = RTFMeasurements.inch_to_twip(width)
+        height_twips = RTFMeasurements.inch_to_twip(height)
 
         # Add dimensions
         rtf_parts.extend(

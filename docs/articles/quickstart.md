@@ -414,8 +414,7 @@ RTF documents can include page headers and footers that appear on every page, po
 doc = rtf.RTFDocument(
     df=tbl.head(15),
     rtf_page_header=rtf.RTFPageHeader(
-        # Default: "Page \chpgn of {\field{\*\fldinst NUMPAGES }}"
-        # Uses r2rtf-compatible RTF field codes
+        # Default: "Page \\pagenumber of \\pagefield"
     ),
     rtf_page_footer=rtf.RTFPageFooter(text="Confidential - Clinical Study Report"),
     rtf_title=rtf.RTFTitle(
@@ -453,7 +452,7 @@ Headers and footers support full text formatting including custom alignment, fon
 doc = rtf.RTFDocument(
     df=tbl.head(10),
     rtf_page_header=rtf.RTFPageHeader(
-        text="Study XYZ-123 | Page \\chpgn",
+        text="Study XYZ-123 | Page \\pagenumber",
         text_font_size=10,
         text_justification="c",  # Center aligned
         text_format="b",  # Bold

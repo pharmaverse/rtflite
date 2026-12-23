@@ -189,3 +189,448 @@ def test_symbols(r_snapshot):
     ]
     document = rtf.RTFDocument(df=pl.DataFrame({"x": text}))
     assert_parity(r_snapshot, document, "symbols")
+
+
+def test_page_header_and_footer(r_snapshot):
+    # ```{r, page_header_and_footer}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2")) |>
+    #   rtf_page_header() |>
+    #   rtf_page_footer(
+    #     c("Page \\pagenumber of \\totalpage", "Footer 2"),
+    #     text_format = c("b", "")
+    #   ) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"]}),
+        rtf_page_header=rtf.RTFPageHeader(),
+        rtf_page_footer=rtf.RTFPageFooter(
+            text=["Page \\pagenumber of \\totalpage", "Footer 2"],
+            text_format=["b", ""],
+        ),
+    )
+    assert_parity(r_snapshot, document, "page_header_and_footer")
+
+
+def test_page_numbers(r_snapshot):
+    # ```{r, page_numbers}
+    # library(r2rtf)
+    # data.frame(g = c("G1", "G2"), a = "Cell \\pagenumber_hardcoding/\\totalpage") |>
+    #   rtf_title("Page \\pagenumber_hardcoding of \\totalpage") |>
+    #   rtf_subline("(\\pagenumber/\\pagefield)") |>
+    #   rtf_body(subline_by = "g") |>
+    #   rtf_footnote("Footnote \\pagenumber_hardcoding") |>
+    #   rtf_source("Source \\totalpage") |>
+    #   rtf_encode(page_footnote = "all", page_source = "all") |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {"g": ["G1", "G2"], "a": "Cell \\pagenumber_hardcoding/\\totalpage"}
+        ),
+        rtf_page=rtf.RTFPage(page_footnote="all", page_source="all"),
+        rtf_title=rtf.RTFTitle(text="Page \\pagenumber_hardcoding of \\totalpage"),
+        rtf_subline=rtf.RTFSubline(text="(\\pagenumber/\\pagefield)"),
+        rtf_body=rtf.RTFBody(subline_by="g"),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote \\pagenumber_hardcoding"),
+        rtf_source=rtf.RTFSource(text="Source \\totalpage"),
+    )
+    assert_parity(r_snapshot, document, "page_numbers")
+
+
+def test_subline(r_snapshot):
+    # ```{r, subline}
+    # library(r2rtf)
+    # data.frame(a = "1") |>
+    #   rtf_subline("Population: \\alpha >= 65") |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1"]}),
+        rtf_subline=rtf.RTFSubline(text="Population: \\alpha >= 65"),
+    )
+    assert_parity(r_snapshot, document, "subline")
+
+
+def indented_document(reference, orientation):
+    return rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1"]}),
+        rtf_page=rtf.RTFPage(orientation=orientation),
+        rtf_title=rtf.RTFTitle(
+            text=["Title 1", "Title 2", "Title 3"],
+            text_justification=["l", "c", "r"],
+            text_indent_reference=reference,
+        ),
+        rtf_subline=rtf.RTFSubline(text="Subline", text_indent_reference=reference),
+        rtf_footnote=rtf.RTFFootnote(
+            text="Footnote",
+            as_table=False,
+            text_indent_left=100,
+            text_indent_reference=reference,
+        ),
+        rtf_source=rtf.RTFSource(
+            text="Source", text_justification="r", text_indent_reference=reference
+        ),
+    )
+
+
+def test_text_indent_reference_table_portrait(r_snapshot):
+    # ```{r, text_indent_reference_table_portrait}
+    # library(r2rtf)
+    # data.frame(a = "1") |>
+    #   rtf_page(orientation = "portrait") |>
+    #   rtf_title(
+    #     c("Title 1", "Title 2", "Title 3"),
+    #     text_justification = c("l", "c", "r"), text_indent_reference = "table"
+    #   ) |>
+    #   rtf_subline("Subline", text_indent_reference = "table") |>
+    #   rtf_body() |>
+    #   rtf_footnote(
+    #     "Footnote",
+    #     as_table = FALSE, text_indent_left = 100,
+    #     text_indent_reference = "table"
+    #   ) |>
+    #   rtf_source(
+    #     "Source",
+    #     text_justification = "r", text_indent_reference = "table"
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = indented_document("table", "portrait")
+    assert_parity(r_snapshot, document, "text_indent_reference_table_portrait")
+
+
+def test_text_indent_reference_table_landscape(r_snapshot):
+    # ```{r, text_indent_reference_table_landscape}
+    # library(r2rtf)
+    # data.frame(a = "1") |>
+    #   rtf_page(orientation = "landscape") |>
+    #   rtf_title(
+    #     c("Title 1", "Title 2", "Title 3"),
+    #     text_justification = c("l", "c", "r"), text_indent_reference = "table"
+    #   ) |>
+    #   rtf_subline("Subline", text_indent_reference = "table") |>
+    #   rtf_body() |>
+    #   rtf_footnote(
+    #     "Footnote",
+    #     as_table = FALSE, text_indent_left = 100,
+    #     text_indent_reference = "table"
+    #   ) |>
+    #   rtf_source(
+    #     "Source",
+    #     text_justification = "r", text_indent_reference = "table"
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = indented_document("table", "landscape")
+    assert_parity(r_snapshot, document, "text_indent_reference_table_landscape")
+
+
+def test_text_indent_reference_page_margin_portrait(r_snapshot):
+    # ```{r, text_indent_reference_page_margin_portrait}
+    # library(r2rtf)
+    # data.frame(a = "1") |>
+    #   rtf_page(orientation = "portrait") |>
+    #   rtf_title(
+    #     c("Title 1", "Title 2", "Title 3"),
+    #     text_justification = c("l", "c", "r"), text_indent_reference = "page_margin"
+    #   ) |>
+    #   rtf_subline("Subline", text_indent_reference = "page_margin") |>
+    #   rtf_body() |>
+    #   rtf_footnote(
+    #     "Footnote",
+    #     as_table = FALSE, text_indent_left = 100,
+    #     text_indent_reference = "page_margin"
+    #   ) |>
+    #   rtf_source(
+    #     "Source",
+    #     text_justification = "r", text_indent_reference = "page_margin"
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = indented_document("page_margin", "portrait")
+    assert_parity(r_snapshot, document, "text_indent_reference_page_margin_portrait")
+
+
+def test_text_indent_reference_page_margin_landscape(r_snapshot):
+    # ```{r, text_indent_reference_page_margin_landscape}
+    # library(r2rtf)
+    # data.frame(a = "1") |>
+    #   rtf_page(orientation = "landscape") |>
+    #   rtf_title(
+    #     c("Title 1", "Title 2", "Title 3"),
+    #     text_justification = c("l", "c", "r"), text_indent_reference = "page_margin"
+    #   ) |>
+    #   rtf_subline("Subline", text_indent_reference = "page_margin") |>
+    #   rtf_body() |>
+    #   rtf_footnote(
+    #     "Footnote",
+    #     as_table = FALSE, text_indent_left = 100,
+    #     text_indent_reference = "page_margin"
+    #   ) |>
+    #   rtf_source(
+    #     "Source",
+    #     text_justification = "r", text_indent_reference = "page_margin"
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = indented_document("page_margin", "landscape")
+    assert_parity(r_snapshot, document, "text_indent_reference_page_margin_landscape")
+
+
+def test_subline_by_and_page_by(r_snapshot):
+    # ```{r, subline_by_and_page_by}
+    # library(r2rtf)
+    # data.frame(
+    #   s = rep(c("S1", "S2"), each = 6),
+    #   g = rep(rep(c("G1", "G2", "G3"), each = 2), 2),
+    #   id = as.character(1:12)
+    # ) |>
+    #   rtf_body(subline_by = "s", page_by = "g") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "s": ["S1"] * 6 + ["S2"] * 6,
+                "g": ["G1", "G1", "G2", "G2", "G3", "G3"] * 2,
+                "id": [str(i) for i in range(1, 13)],
+            }
+        ),
+        rtf_body=rtf.RTFBody(subline_by="s", page_by="g"),
+    )
+    assert_parity(r_snapshot, document, "subline_by_and_page_by")
+
+
+def test_subline_by_labels(r_snapshot):
+    # ```{r, subline_by_labels}
+    # library(r2rtf)
+    # data.frame(
+    #   g = c("Age >= 65 \\alpha", "Age < 65"),
+    #   h = "H \\beta", a = "1", b = "2"
+    # ) |>
+    #   rtf_page(orientation = "landscape") |>
+    #   rtf_title("Title") |>
+    #   rtf_subline("Subline") |>
+    #   rtf_body(
+    #     subline_by = c("g", "h"),
+    #     text_format = c("b", "i", "", ""), text_font_size = 10,
+    #     text_space_before = 30
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "g": ["Age >= 65 \\alpha", "Age < 65"],
+                "h": "H \\beta",
+                "a": "1",
+                "b": "2",
+            }
+        ),
+        rtf_page=rtf.RTFPage(orientation="landscape"),
+        rtf_title=rtf.RTFTitle(text="Title"),
+        rtf_subline=rtf.RTFSubline(text="Subline"),
+        rtf_body=rtf.RTFBody(
+            subline_by=["g", "h"],
+            text_format=["b", "i", "", ""],
+            text_font_size=10,
+            text_space_before=30,
+        ),
+    )
+    assert_parity(r_snapshot, document, "subline_by_labels")
+
+
+def test_border_color_and_width(r_snapshot):
+    # ```{r, border_color_and_width}
+    # library(r2rtf)
+    # data.frame(a = "x", b = "y") |>
+    #   rtf_colheader("A | B", border_color_bottom = "blue", border_width = 20) |>
+    #   rtf_body(
+    #     border_color_left = "red", border_color_top = c("black", "green"),
+    #     border_width = 30
+    #   ) |>
+    #   rtf_footnote("Footnote", border_color_left = "gold", border_width = 10) |>
+    #   rtf_source("Source", as_table = TRUE, border_color_bottom = "tan") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    # r2rtf always writes the table with all colors
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["x"], "b": ["y"]}),
+        rtf_page=rtf.RTFPage(use_color=True),
+        rtf_column_header=rtf.RTFColumnHeader(
+            text="A | B", border_color_bottom="blue", border_width=20
+        ),
+        rtf_body=rtf.RTFBody(
+            border_color_left="red",
+            border_color_top=["black", "green"],
+            border_width=30,
+        ),
+        rtf_footnote=rtf.RTFFootnote(
+            text="Footnote", border_color_left="gold", border_width=10
+        ),
+        rtf_source=rtf.RTFSource(
+            text="Source", as_table=True, border_color_bottom="tan"
+        ),
+    )
+    assert_parity(r_snapshot, document, "border_color_and_width")
+
+
+def test_border_color_of_first_and_last_row(r_snapshot):
+    # ```{r, border_color_of_first_and_last_row}
+    # library(r2rtf)
+    # data.frame(a = as.character(1:5), b = letters[1:5]) |>
+    #   rtf_page(nrow = 3) |>
+    #   rtf_body(
+    #     as_colheader = FALSE,
+    #     border_color_top = "cyan", border_color_bottom = "pink",
+    #     border_color_first = c("orange", "red"), border_color_last = "purple"
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": [str(i) for i in range(1, 6)], "b": list("abcde")}),
+        rtf_page=rtf.RTFPage(nrow=3, use_color=True),
+        rtf_body=rtf.RTFBody(
+            as_colheader=False,
+            border_color_top="cyan",
+            border_color_bottom="pink",
+            border_color_first=["orange", "red"],
+            border_color_last="purple",
+        ),
+    )
+    assert_parity(r_snapshot, document, "border_color_of_first_and_last_row")
+
+
+def test_page_by_border_color_and_width(r_snapshot):
+    # ```{r, page_by_border_color_and_width}
+    # library(r2rtf)
+    # data.frame(g = c("G1", "G2"), a = c("1", "2")) |>
+    #   rtf_body(page_by = "g", border_color_top = "red", border_width = 25) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"g": ["G1", "G2"], "a": ["1", "2"]}),
+        rtf_page=rtf.RTFPage(use_color=True),
+        rtf_body=rtf.RTFBody(page_by="g", border_color_top="red", border_width=25),
+    )
+    assert_parity(r_snapshot, document, "page_by_border_color_and_width")
+
+
+def test_white_text_on_black(r_snapshot):
+    # ```{r, white_text_on_black}
+    # library(r2rtf)
+    # data.frame(a = "x") |>
+    #   rtf_body(text_color = "white", text_background_color = "black") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["x"]}),
+        rtf_page=rtf.RTFPage(use_color=True),
+        rtf_body=rtf.RTFBody(text_color="white", text_background_color="black"),
+    )
+    assert_parity(r_snapshot, document, "white_text_on_black")
+
+
+def test_no_page_borders(r_snapshot):
+    # ```{r, no_page_borders}
+    # library(r2rtf)
+    # data.frame(a = "1", b = "x") |>
+    #   rtf_page(border_first = "", border_last = "") |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1"], "b": ["x"]}),
+        rtf_page=rtf.RTFPage(border_first="", border_last=""),
+    )
+    assert_parity(r_snapshot, document, "no_page_borders")
+
+
+def test_page_setup_of_each_page(r_snapshot):
+    # ```{r, page_setup_of_each_page}
+    # library(r2rtf)
+    # data.frame(a = as.character(1:30)) |>
+    #   rtf_page(orientation = "landscape", width = 11.69, height = 8.27) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": [str(i) for i in range(1, 31)]}),
+        rtf_page=rtf.RTFPage(orientation="landscape", width=11.69, height=8.27),
+    )
+    assert_parity(r_snapshot, document, "page_setup_of_each_page")
+
+
+def test_first_and_last_row_borders(r_snapshot):
+    # ```{r, first_and_last_row_borders}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2"), b = c("x", "y")) |>
+    #   rtf_body(
+    #     border_top = "dot", border_bottom = "dot",
+    #     border_first = c("", "dash"), border_last = c("", "dash")
+    #   ) |>
+    #   rtf_footnote("Footnote") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"], "b": ["x", "y"]}),
+        rtf_body=rtf.RTFBody(
+            border_top="dot",
+            border_bottom="dot",
+            border_first=["", "dash"],
+            border_last=["", "dash"],
+        ),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+    )
+    assert_parity(r_snapshot, document, "first_and_last_row_borders")

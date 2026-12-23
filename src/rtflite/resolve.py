@@ -126,6 +126,7 @@ def _resolve_section(
 ) -> tuple[RTFBody, list[RTFColumnHeader]]:
     displayed = body._displayed_columns(df.columns)
     is_displayed = [column in displayed for column in df.columns]
+    body = _resolve_group_defaults(body, df.columns)
     body = _resolve_body(body, df.height, is_displayed, body_name)
 
     assert body.col_rel_width is not None
@@ -143,6 +144,30 @@ def _resolve_section(
         if header.text or (header.text is None and body.as_colheader)
     ]
     return body, resolved_headers
+
+
+def _resolve_group_defaults(body: RTFBody, columns: Sequence[str]) -> RTFBody:
+    """Set the default attributes of the grouping columns, which are the ones of r2rtf.
+
+    Group labels are left-aligned, and the rows of `page_by` groups have borders.
+    """
+    page_by, subline_by = body.page_by or [], body.subline_by or []
+    if not page_by and not subline_by:
+        return body
+
+    group_defaults: dict[str, tuple[str, Sequence[str]]] = {
+        "text_justification": ("l", [*subline_by, *page_by])
+    }
+    if body.pageby_row == "column":
+        group_defaults["border_top"] = ("single", page_by)
+        group_defaults["border_bottom"] = ("single", page_by)
+
+    update = {
+        name: [[default if column in group else row[0] for column in columns]]
+        for name, (default, group) in group_defaults.items()
+        if name not in body.model_fields_set and (row := getattr(body, name)[0])
+    }
+    return body.model_copy(update=update)
 
 
 def _resolve_body(

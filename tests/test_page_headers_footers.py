@@ -159,7 +159,7 @@ class TestPageHeadersFooters:
         assert header.text == ["List", "header"]
 
     def test_rtf_field_codes(self):
-        """Test that RTF field codes are preserved"""
+        """Test the conversion of RTF field codes"""
         df = pl.DataFrame(
             {"Column1": ["Data 1.1", "Data 2.1"], "Column2": ["Data 1.2", "Data 2.2"]}
         )
@@ -175,7 +175,6 @@ class TestPageHeadersFooters:
 
         rtf_output = doc.rtf_encode()
 
-        # Check that field codes are preserved (conversion not yet implemented)
-        assert "pagenumber" in rtf_output  # Custom field codes should still work
-        assert "pagefield" in rtf_output
-        assert "date" in rtf_output
+        # Field codes are converted, and unknown ones are displayed
+        assert "Page \\chpgn  of {\\field{\\*\\fldinst NUMPAGES }}" in rtf_output
+        assert "\\\\date" in rtf_output

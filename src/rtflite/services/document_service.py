@@ -51,7 +51,4 @@ class RTFDocumentService:
 
     def generate_page_break(self, document) -> str:
         """Generate proper RTF page break sequence."""
-        return self.encoding_service.encode_page_break(
-            document.rtf_page,
-            lambda: self.encoding_service.encode_page_margin(document.rtf_page),
-        )
+        return self.encoding_service.encode_page_break(document.rtf_page)

@@ -104,6 +104,7 @@ class PageByStrategy(PaginationStrategy):
                 group_values[col] = val
 
         return {
+            "row": start_row,
             "group_by_columns": page_by,
             "group_values": group_values,
             "header_text": " | ".join(
@@ -136,10 +137,10 @@ class PageByStrategy(PaginationStrategy):
 
 
 class SublineStrategy(PageByStrategy):
-    """Pagination strategy for subline_by (forces new pages and special headers)."""
+    """Pagination strategy for subline_by (new page and header for each group)."""
 
     def paginate(self, context: PaginationContext) -> list[PageContext]:
-        # Subline strategy uses subline_by columns and forces new_page=True.
+        # Every group of the subline_by columns starts a new page
         subline_by = context.rtf_body.subline_by
 
         # Initialize calculator
@@ -159,7 +160,6 @@ class SublineStrategy(PageByStrategy):
         calculator = PageBreakCalculator(pagination=pagination_config)
 
         # Calculate metadata
-        # SublineStrategy forces new page on subline change.
         metadata = calculator.calculate_row_metadata(
             df=context.df,
             col_widths=context.col_widths,
@@ -168,7 +168,7 @@ class SublineStrategy(PageByStrategy):
             table_attrs=context.table_attrs,
             removed_column_indices=context.removed_column_indices,
             additional_rows_per_page=context.additional_rows_per_page,
-            new_page=True,
+            new_page=context.rtf_body.new_page,
         )
 
         pages = []
