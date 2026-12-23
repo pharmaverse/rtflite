@@ -153,6 +153,56 @@ converter.convert("text-color.rtf", output_dir="../pdf/", format="pdf", overwrit
 
 <embed src="pdf/text-color.pdf" style="width:100%; height:400px" type="application/pdf">
 
+## Rich text
+
+The attributes above format a whole cell. To format part of a text value, use
+`rich_text()` and wrap that part in `{.tag text}`. Two tags are available by
+default: `.strong` (bold) and `.emph` (italic).
+
+Use the `theme` argument to define tags with any combination of `font`,
+`font_size`, `format`, `color`, and `background_color`. Properties a tag does not
+set are inherited from the cell. Tags can be nested.
+
+```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
+theme = {
+    ".alert": {"color": "red", "format": "b"},
+    ".highlight": {"background_color": "yellow"},
+}
+
+df_rich = pl.DataFrame(
+    {
+        "treatment": ["Placebo", "Drug A", "Drug B"],
+        "response": [
+            rtf.rich_text("n=50 {.strong (75%)}"),
+            rtf.rich_text("n=48 {.alert (92%)}{^a}", theme=theme),
+            rtf.rich_text("n=49 {.highlight (80%, {.emph interim})}", theme=theme),
+        ],
+    }
+)
+
+doc_rich = rtf.RTFDocument(
+    df=df_rich,
+    rtf_footnote=rtf.RTFFootnote(
+        text=rtf.rich_text("{^a} {.strong Note:} p-value {.emph <0.05}.")
+    ),
+)
+
+doc_rich.write_rtf("text-rich-text.rtf")
+```
+
+```python exec="on" session="default" workdir="docs/articles/rtf/"
+converter.convert(
+    "text-rich-text.rtf", output_dir="../pdf/", format="pdf", overwrite=True
+)
+```
+
+<embed src="pdf/text-rich-text.pdf" style="width:100%; height:400px" type="application/pdf">
+
+!!! note
+    Braces without a tag, such as `{^a}` or `\mathbb{R}`, are left unchanged.
+    An undefined tag or an unbalanced brace raises a `ValueError`.
+    Write literal braces as `\{` and `\}`.
+
 ## Indentation
 
 Show indentation options for hierarchical content (values are in twips):

@@ -7,12 +7,15 @@ capabilities using the full 657-color table from r2rtf.
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+import polars as pl
+
 from rtflite.dictionary.color_table import (
     color_table,
     name_to_rgb,
     name_to_rtf,
     name_to_type,
 )
+from rtflite.rich_text import find_rich_text_colors
 
 
 class ColorValidationError(ValueError):
@@ -334,6 +337,24 @@ class ColorService:
                 for item in attr:
                     extract_colors_from_attribute(item)
 
+        # Helper function to extract colors from rich text in text content
+        def extract_colors_from_text(text):
+            if isinstance(text, str):
+                used_colors.update(find_rich_text_colors(text))
+            elif isinstance(text, pl.DataFrame):
+                extract_colors_from_text(text.columns)
+                for column in text.iter_columns():
+                    if column.dtype in (pl.String, pl.Categorical, pl.Enum):
+                        extract_colors_from_text(
+                            column.cast(pl.String).unique().to_list()
+                        )
+            elif isinstance(text, (list, tuple)):
+                for item in text:
+                    extract_colors_from_text(item)
+
+        # Collect colors from table content
+        extract_colors_from_text(document.df)
+
         # Collect colors from RTF body
         if document.rtf_body:
             bodies = (
@@ -367,6 +388,7 @@ class ColorService:
                 extract_colors_from_attribute(
                     getattr(component, "text_background_color", None)
                 )
+                extract_colors_from_text(getattr(component, "text", None))
 
         # Collect colors from column headers
         if document.rtf_column_header:
@@ -382,6 +404,7 @@ class ColorService:
                             extract_colors_from_attribute(
                                 getattr(header, "text_background_color", None)
                             )
+                            extract_colors_from_text(getattr(header, "text", None))
             else:
                 # Flat format
                 for header in headers:
@@ -392,6 +415,7 @@ class ColorService:
                         extract_colors_from_attribute(
                             getattr(header, "text_background_color", None)
                         )
+                        extract_colors_from_text(getattr(header, "text", None))
 
         return list(used_colors)
 

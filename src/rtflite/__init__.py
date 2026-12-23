@@ -20,6 +20,7 @@ from .input import (
     RTFTitle,
 )
 from .pagination import PageBreakCalculator, RTFPagination
+from .rich_text import rich_text
 from .strwidth import get_string_width
 
 __version__ = "0.0.1"
@@ -43,6 +44,7 @@ __all__ = [
     "RTFPagination",
     "PageBreakCalculator",
     "get_string_width",
+    "rich_text",
     "LibreOfficeConverter",
     "assemble_rtf",
     "assemble_docx",

@@ -165,6 +165,15 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
     def encode(self, document: Any) -> str:
         """Encode the document using the unified pipeline."""
+        # Color indices depend on the color table of the document being encoded
+        color_service.set_document_context(document)
+        try:
+            return self._encode_document(document)
+        finally:
+            color_service.clear_document_context()
+
+    def _encode_document(self, document: Any) -> str:
+        """Encode the document based on its content type."""
 
         # 1. Figure-only handling
         if document.df is None:
@@ -175,8 +184,6 @@ class UnifiedRTFEncoder(EncodingStrategy):
             return self._encode_multi_section(document)
 
         # 3. Standard Pipeline
-        color_service.set_document_context(document)
-
         page_rtf_chunks = self._encode_body_section(
             document, document.df, document.rtf_body
         )
@@ -205,7 +212,6 @@ class UnifiedRTFEncoder(EncodingStrategy):
             ]
         )
 
-        color_service.clear_document_context()
         return result
 
     def _apply_data_post_processing(self, pages, processed_df, rtf_body):
