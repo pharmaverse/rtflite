@@ -2,6 +2,12 @@
 
 Base attribute models and utilities for styling text and table cells.
 
+## Rich text
+
+Format parts of a text value with inline markup.
+
+::: rtflite.rich_text.rich_text
+
 ## Text attributes
 
 Shared text styling options consumed by headers, footers, titles, and table cells.

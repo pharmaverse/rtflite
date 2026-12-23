@@ -9,6 +9,7 @@ readability and maintainability rather than performance.
 import re
 from re import Pattern
 
+from ..rich_text import SPAN_START
 from .symbols import LaTeXSymbolMapper
 
 
@@ -35,6 +36,9 @@ class TextConverter:
         - Commands with braces: \\mathbb{R}, \\mathcal{L}
         - Commands with optional parameters (future extension)
 
+        Braces that open a formatted group are not part of the command, so the
+        symbol in \\chi{\\super 2} is still converted.
+
         Returns:
             Compiled regular expression pattern
         """
@@ -42,9 +46,10 @@ class TextConverter:
         # \\           - Literal backslash (escaped)
         # [a-zA-Z]+    - One or more letters (command name)
         # (?:          - Non-capturing group for optional braces
+        #   (?!...)    - Not the start of a formatted group
         #   \{[^}]*\}  - Opening brace, any content except }, closing brace
         # )?           - Make the brace group optional
-        pattern = r"\\[a-zA-Z]+(?:\{[^}]*\})?"
+        pattern = rf"\\[a-zA-Z]+(?:(?!{SPAN_START.pattern})\{{[^}}]*\}})?"
         return re.compile(pattern)
 
     def convert_latex_to_unicode(self, text: str) -> str:

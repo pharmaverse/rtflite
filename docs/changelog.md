@@ -1,5 +1,22 @@
 # Changelog
 
+## rtflite (development version)
+
+### New features
+
+- Add `rich_text()` for inline formatting within a text value, for example
+  `rtf.rich_text("n=50 {.strong (75%)}")`. The `theme` argument defines tags with
+  any combination of font, font size, format, color, and background color.
+  Formatted text works in table cells, column headers, titles, footnotes, and
+  all other text components (#41).
+
+### Bug fixes
+
+- Fix text and background colors in multi-section and figure-only documents,
+  which used indices that did not match the document color table (#41).
+- Fix LaTeX symbols being dropped when directly followed by a superscript or
+  subscript group, such as `\chi{^2}` (#41).
+
 ## rtflite 2.6.0
 
 ### Converters

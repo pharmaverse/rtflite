@@ -9,6 +9,7 @@ from PIL import __version__ as PILLOW_VERSION
 import rtflite.fonts
 
 from .fonts_mapping import FontMapping, FontName, FontNumber
+from .rich_text import strip_rich_text
 
 Unit = Literal["in", "mm", "px"]
 
@@ -34,7 +35,7 @@ def get_string_width(
     Uses metric-compatible fonts that match the metrics of common proprietary fonts.
 
     Args:
-        text: The string to measure.
+        text: The string to measure. Formatting added by `rich_text()` is ignored.
         font: RTF font name or RTF font number (1-10).
         font_size: Font size in points.
         unit: Unit to return the width in.
@@ -62,7 +63,7 @@ def get_string_width(
     # (use ceiling for conservative pagination)
     size_param = int(math.ceil(font_size)) if _PILLOW_REQUIRES_INT_SIZE else font_size
     font_obj = ImageFont.truetype(str(font_path), size=size_param)
-    width_px = font_obj.getlength(text)
+    width_px = font_obj.getlength(strip_rich_text(text))
 
     conversions = {
         "px": lambda x: x,

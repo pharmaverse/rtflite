@@ -5,6 +5,7 @@ import polars as pl
 
 from ..attributes import BroadcastValue
 from ..pagination.strategies.base import PageContext
+from ..rich_text import resolve_rich_text_colors
 from ..services import RTFEncodingService
 from ..services.document_service import RTFDocumentService
 from ..services.figure_service import RTFFigureService
@@ -183,7 +184,7 @@ class PageRenderer:
         return ""
 
     def _generate_subline_header(self, info: dict) -> str:
-        text = self._format_group_header(info)
+        text = resolve_rich_text_colors(self._format_group_header(info))
         if not text:
             return ""
         return rf"{{\pard\hyphpar\fi0\li0\ri0\ql\fs18{{\f0 {text}}}\par}}"

@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field
 
 from .core.constants import RTFConstants, RTFMeasurements
 from .fonts_mapping import FontMapping
+from .rich_text import resolve_rich_text_colors
 
 # Import constants from centralized location for backwards compatibility
 FORMAT_CODES = RTFConstants.FORMAT_CODES
@@ -191,9 +192,7 @@ class TextContent(BaseModel):
                 rtf_value = unicode_int - (0 if unicode_int < 32768 else 65536)
                 converted_text += f"\\uc1\\u{rtf_value}*"
 
-        text = converted_text
-
-        return text
+        return resolve_rich_text_colors(converted_text)
 
     def _as_rtf(self, method: str) -> str:
         """Format source as RTF."""
