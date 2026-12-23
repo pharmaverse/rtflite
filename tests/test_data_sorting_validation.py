@@ -106,7 +106,7 @@ class TestDataSortingValidation:
 
         # Should not raise exception - properly sorted
         grouping_service.validate_data_sorting(
-            df, page_by=["STUDY"], subline_by=["TRTA"], group_by=["USUBJID"]
+            df, subline_by=["STUDY"], page_by=["TRTA"], group_by=["USUBJID"]
         )
 
     def test_rtf_document_integration(self):

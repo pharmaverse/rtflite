@@ -23,7 +23,8 @@ class PageFeatureProcessor:
             "first": page.is_first_page,
             "last": page.is_last_page,
         }
-        return logic.get(element_location, False)
+        # Footnotes and sources are below the last table of the page
+        return page.ends_page and logic.get(element_location, False)
 
     def _apply_pagination_borders(self, document, page: PageContext) -> Any:
         """Apply proper borders for paginated context following r2rtf design."""
@@ -32,7 +33,11 @@ class PageFeatureProcessor:
         attrs = page.table_attrs or document.rtf_body
 
         n_rows, n_cols = page.data.shape
-        page_border_last = document.rtf_page.border_last if page.is_last_page else None
+        page_border_last = (
+            document.rtf_page.border_last
+            if page.is_last_page and page.ends_page
+            else None
+        )
         last_component = self._last_table_component(document, page)
         if page_border_last is not None and last_component is not None:
             page.component_borders[last_component] = page_border_last
@@ -63,12 +68,14 @@ class PageFeatureProcessor:
 
         # Every page starts and ends with the body borders. Like in r2rtf, this includes
         # each group of rows on a page if there are `subline_by` and `page_by` columns.
-        starts = [0]
+        # Tables with rows as labels have no border at the start.
+        starts = [] if self._has_label_rows(document) else [0]
+        ends = [n_rows - 1]
         if self._has_group_borders(document):
             starts += [
                 group["page_relative_row"] for group in page.group_boundaries or []
             ]
-        ends = [start - 1 for start in starts[1:]] + [n_rows - 1]
+            ends += [start - 1 for start in starts[1:]]
 
         for rows, styles, colors, body_styles, body_colors in (
             (
@@ -99,6 +106,7 @@ class PageFeatureProcessor:
         page_border_first = document.rtf_page.border_first
         if (
             page.is_first_page
+            and page.starts_page
             and page_border_first is not None
             and not document.rtf_column_header
         ):
@@ -114,6 +122,11 @@ class PageFeatureProcessor:
                 "border_color_bottom": border_color_bottom,
             }
         )
+
+    @staticmethod
+    def _has_label_rows(document) -> bool:
+        body = document.rtf_body
+        return bool(body.page_by and body.pageby_row == "first_row")
 
     @staticmethod
     def _has_group_borders(document) -> bool:

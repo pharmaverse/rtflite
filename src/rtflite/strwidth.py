@@ -1,8 +1,10 @@
 import importlib.resources as pkg_resources
+import math
 import re
 from collections.abc import Mapping
 from functools import cache
 from typing import Literal
+from unicodedata import east_asian_width
 
 from PIL import ImageFont
 
@@ -25,6 +27,7 @@ _MM_PER_INCH = 25.4
 # to whole pixels
 _MEASURE_SIZE = 2048
 
+_SENTENCE_END = re.compile(r"[.?!][)\"']?$")
 _LINE_BREAK = re.compile(r"\n|\\line(?![a-zA-Z]) ?")
 
 
@@ -118,6 +121,67 @@ def get_line_count(
         Number of lines, at least 1.
     """
     return sum(
-        int(get_string_width(line, font=font, font_size=font_size) / width) + 1
+        get_wrapped_line_count(line, width, font=font, font_size=font_size)
         for line in split_lines(text)
     )
+
+
+def get_wrapped_line_count(
+    text: str,
+    width: float,
+    font: FontName | FontNumber = "Times New Roman",
+    font_size: float = 12,
+    indent: float = 0,
+) -> int:
+    """
+    Estimate the number of lines of a text like r2rtf.
+
+    The average width of the characters gives the number of characters in a line. The
+    text is then divided into lines at its spaces.
+
+    Args:
+        text: The text to measure. Explicit line breaks are the same as spaces.
+        width: Available width in inches.
+        font: RTF font name or RTF font number (1-10).
+        font_size: Font size in points.
+        indent: Indentation of the first line in inches.
+
+    Returns:
+        Number of lines, at least 1.
+    """
+    text_width = get_string_width(text, font=font, font_size=font_size) + indent
+    if width <= 0 or text_width <= width:
+        return 1
+
+    text = strip_rich_text(text)
+    if not text.isascii() and any(
+        east_asian_width(character) in "FW" for character in text
+    ):
+        # There can be a line break between any of these characters
+        return math.ceil(text_width / width)
+    return _count_wrapped_lines(text, int(len(text) / text_width * width))
+
+
+def _count_wrapped_lines(text: str, max_length: int) -> int:
+    """Count the lines of `strwrap(text, width = max_length)` in R."""
+    n_lines = 0
+    for paragraph in re.split(r"\n[ \t\n]*\n", text):
+        # An additional space at the end of a sentence is kept
+        words = re.split(r"[ \t\n]", re.sub(r"[ \t\n]$", "", paragraph))
+        lengths = [
+            len(word)
+            for i, word in enumerate(words)
+            if word or (i > 0 and _SENTENCE_END.search(words[i - 1]))
+        ]
+        # There is an empty line between paragraphs
+        n_lines += bool(n_lines)
+        used = 0
+        for length in lengths:
+            if used and used + length + 1 > max_length:
+                used = 0
+                if not length:
+                    continue
+            n_lines += not used
+            used += length + 1
+        n_lines += not lengths
+    return n_lines

@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import polars as pl
 
 from rtflite import RTFDocument
 
-from ..input import RTFBody
+from ..input import RTFBody, RTFColumnHeader
+from ..pagination.core import PageCounter, count_header_lines
 from ..pagination.processor import PageFeatureProcessor
 from ..pagination.strategies import PageContext, PaginationContext, StrategyRegistry
+from ..pagination.strategies.base import number_pages
 from ..pagination.strategies.defaults import DefaultPaginationStrategy
 from ..pagination.strategies.grouping import PageByStrategy, SublineStrategy
 from ..resolve import resolve_document, select_rows
@@ -19,9 +21,17 @@ from ..services.document_service import RTFDocumentService
 from ..services.figure_service import RTFFigureService
 from ..services.grouping_service import grouping_service
 from ..text_conversion import insert_page_numbers
-from ..type_guards import is_list_body, is_single_body
 from .base import EncodingStrategy
 from .renderer import PageRenderer
+
+
+class _Table(NamedTuple):
+    """A table of a document that can have several tables."""
+
+    document: RTFDocument  # The document with only this table
+    df: pl.DataFrame
+    body: RTFBody
+    headers: list[RTFColumnHeader]
 
 
 class UnifiedRTFEncoder(EncodingStrategy):
@@ -40,131 +50,149 @@ class UnifiedRTFEncoder(EncodingStrategy):
         StrategyRegistry.register("page_by", PageByStrategy)
         StrategyRegistry.register("subline", SublineStrategy)
 
-    def _encode_body_section(
-        self, document: RTFDocument, df: Any, rtf_body: Any
-    ) -> list[str]:
-        """Encode a single body section using the unified pipeline.
+    def _get_tables(self, document: Any) -> list[_Table]:
+        """Get the tables of a document."""
+        df, body, headers = document.df, document.rtf_body, document.rtf_column_header
+        if not isinstance(df, list):
+            return [_Table(document, df, body, headers)]
+
+        tables = [
+            _Table(
+                document.model_copy(
+                    update={"df": df, "rtf_body": body, "rtf_column_header": headers}
+                ),
+                df,
+                body,
+                headers,
+            )
+            for df, body, headers in zip(df, body, headers, strict=True)
+        ]
+        # A table without rows and headers is not displayed
+        return [
+            table for table in tables if table.df.height or table.headers
+        ] or tables[:1]
+
+    def _encode_tables(self, document: RTFDocument) -> list[str]:
+        """Encode the tables of a document.
+
+        The tables are below each other, so the rows of all tables are counted together
+        to find the page breaks.
 
         Args:
-            document: The RTF document context
-            df: DataFrame for this section
-            rtf_body: RTFBody attributes for this section
+            document: Document with one or several data frames
 
         Returns:
-            List of RTF strings (rendered pages/rows)
+            List of RTF strings
         """
+        tables = self._get_tables(document)
+        header_rows = [
+            sum(
+                count_header_lines(header, document.rtf_page.col_width or 0)
+                for header in table.headers
+            )
+            for table in tables
+        ]
+        additional_rows, last_page_rows = self.document_service.count_additional_rows(
+            document,
+            # Like in r2rtf, there is space for repeated labels on every page
+            max(
+                n_rows + len(table.body.page_by or [])
+                for n_rows, table in zip(header_rows, tables, strict=True)
+            ),
+        )
+        counter = PageCounter((document.rtf_page.nrow or 0) - additional_rows)
 
-        # A. Prepare Data
-        processed_df, original_df, processed_attrs = (
-            self.encoding_service.prepare_dataframe_for_body_encoding(df, rtf_body)
+        pages: list[tuple[RTFDocument, PageContext]] = []
+        for i, table in enumerate(tables):
+            if table.body.subline_by or table.body.new_page:
+                counter.start_page()
+            if not counter.is_new_page:
+                # The space for column headers at the top of a page is reserved
+                counter.record(counter.add(header_rows[i]), header_rows[i])
+            pages.extend(
+                (table.document, page)
+                for page in self._paginate(
+                    table,
+                    counter,
+                    additional_rows,
+                    last_page_rows if i == len(tables) - 1 else None,
+                )
+            )
+        number_pages([page for _, page in pages])
+
+        chunks = []
+        for table_document, page in pages:
+            page = self.feature_processor.process(table_document, page)
+            chunks.extend(self.renderer.render(table_document, page))
+        return chunks
+
+    def _paginate(
+        self,
+        table: _Table,
+        counter: PageCounter,
+        additional_rows: int,
+        last_page_rows: int | None,
+    ) -> list[PageContext]:
+        """Divide a table into pages."""
+        body, rtf_page = table.body, table.document.rtf_page
+        displayed_df, df, attributes = (
+            self.encoding_service.prepare_dataframe_for_body_encoding(table.df, body)
+        )
+        col_widths = Utils._col_widths(
+            attributes.col_rel_width or [], rtf_page.col_width
         )
 
-        # B. Select Strategy
         strategy_name = "default"
-        if is_single_body(rtf_body):
-            if rtf_body.subline_by:
-                strategy_name = "subline"
-            elif rtf_body.page_by:
-                strategy_name = "page_by"
+        if body.subline_by:
+            strategy_name = "subline"
+        elif body.page_by:
+            strategy_name = "page_by"
 
-        strategy_cls = StrategyRegistry.get(strategy_name)
-        strategy = strategy_cls()
-
-        # C. Prepare Context
-        col_total_width = document.rtf_page.col_width
-        if is_single_body(rtf_body) and processed_attrs.col_rel_width:
-            col_widths = Utils._col_widths(
-                processed_attrs.col_rel_width,
-                col_total_width if col_total_width is not None else 8.5,
+        pages = StrategyRegistry.get(strategy_name)().paginate(
+            PaginationContext(
+                df=df,
+                rtf_body=body,
+                rtf_page=rtf_page,
+                col_widths=col_widths,
+                table_attrs=attributes,
+                additional_rows_per_page=additional_rows,
+                additional_rows_last_page=last_page_rows,
+                removed_column_indices=[
+                    i
+                    for i, column in enumerate(df.columns)
+                    if column not in displayed_df.columns
+                ],
+                counter=counter,
             )
-        else:
-            col_widths = Utils._col_widths(
-                [1] * processed_df.shape[1],
-                col_total_width if col_total_width is not None else 8.5,
-            )
-
-        additional_rows = self.document_service.calculate_additional_rows_per_page(
-            document
         )
-
-        # Calculate removed column indices
-        # Calculate removed column indices
-        removed_column_indices = []
-        # Ensure we are working with a DataFrame and RTFBody for single section encoding
-        if isinstance(original_df, pl.DataFrame) and isinstance(rtf_body, RTFBody):
-            if processed_df.shape[1] < original_df.shape[1]:
-                # Find indices of columns that were removed
-                # We assume columns are removed, not reordered significantly enough to
-                # break this simple check for the purpose of pagination context
-                processed_cols = set(processed_df.columns)
-                for i, col in enumerate(original_df.columns):
-                    if col not in processed_cols:
-                        removed_column_indices.append(i)
-
-            pagination_ctx = PaginationContext(
-                df=original_df,  # Use original DF for context
-                rtf_body=rtf_body,
-                rtf_page=document.rtf_page,
-                col_widths=col_widths,
-                table_attrs=processed_attrs,
-                additional_rows_per_page=additional_rows,
-                removed_column_indices=removed_column_indices,
-            )
-        else:
-            # Fallback or error for unexpected types in this context
-            # Should not happen given is_single_body checks usually
-            pagination_ctx = PaginationContext(
-                df=processed_df,
-                rtf_body=processed_attrs,  # Best effort fallback
-                rtf_page=document.rtf_page,
-                col_widths=col_widths,
-                table_attrs=processed_attrs,
-                additional_rows_per_page=additional_rows,
-            )
-
-        # D. Paginate
-
-        pages = strategy.paginate(pagination_ctx)
-
-        # Handle case where no pages are generated (e.g. empty dataframe)
         if not pages:
-            # Create empty page to ensure document structure (title, etc.) is rendered.
-            pages = [
+            # The title and other components are displayed without data
+            return [
                 PageContext(
-                    page_number=1,
-                    total_pages=1,
-                    data=processed_df,
-                    is_first_page=True,
-                    is_last_page=True,
+                    page_number=counter.page,
+                    data=displayed_df,
                     col_widths=col_widths,
-                    needs_header=True,
-                    table_attrs=processed_attrs,
+                    table_attrs=attributes,
                 )
             ]
 
-        # Post-pagination fixup
-        if is_single_body(rtf_body):
-            self._apply_data_post_processing(
-                pages, processed_df, rtf_body, processed_attrs
-            )
+        for page in pages:
+            page.data = self._select_rows(page, df, body).select(displayed_df.columns)
+            page.table_attrs = select_rows(attributes, page.rows, df.height)
+        return pages
 
-        # E. Process & Render Pages
-        section_rtf_chunks = []
-
-        for _i, page in enumerate(pages):
-            # Process features (borders, etc.)
-            processed_page = self.feature_processor.process(document, page)
-
-            # Render
-            chunks = self.renderer.render(document, processed_page)
-            section_rtf_chunks.extend(chunks)
-
-            # Add page break between pages (except last page)
-            # Note: PageRenderer handles page breaks at the start of non-first pages.
-            # So we do NOT add them here to avoid double breaks.
-            pass
-
-        return section_rtf_chunks
+    @staticmethod
+    def _select_rows(
+        page: PageContext, df: pl.DataFrame, body: RTFBody
+    ) -> pl.DataFrame:
+        """Get the data of a page, where `group_by` values are not repeated."""
+        return grouping_service.enhance_group_by(
+            df[page.rows],
+            body.group_by,
+            parents=[*(body.subline_by or []), *(body.page_by or [])],
+            # The groups start again below a row that is the label of the group
+            first_rows={*page.label_rows, *(row + 1 for row in page.label_rows)},
+        )
 
     def encode(self, document: Any) -> str:
         """Encode the document using the unified pipeline."""
@@ -184,12 +212,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
         if document.df is None:
             return self._encode_figure_only(document)
 
-        # 2. Multi-section handling
-        if isinstance(document.df, list):
-            return self._encode_multi_section(document)
-
-        # 3. Standard Pipeline
-        chunks = self._encode_body_section(document, document.df, document.rtf_body)
+        # 2. Tables
+        chunks = self._encode_tables(document)
         return self._assemble(document, *self._number_pages(document, chunks))
 
     def _number_pages(self, document: Any, chunks: list[str]) -> tuple[list[str], int]:
@@ -235,50 +259,6 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 "}",
             ]
         )
-
-    def _apply_data_post_processing(
-        self,
-        pages: list[PageContext],
-        processed_df: pl.DataFrame,
-        rtf_body: RTFBody,
-        processed_attrs: RTFBody,
-    ) -> None:
-        """Sync page data with processed dataframe and handle group_by restoration."""
-        # 1. Replace data slices
-        # We assume the pagination strategy preserved the row order and counts
-        # matching the processed_df (which corresponds to the original df structure
-        # minus excluded columns).
-        current_idx = 0
-        for page in pages:
-            rows = page.data.height
-            page.data = processed_df.slice(current_idx, rows)
-            page.table_attrs = select_rows(
-                processed_attrs, current_idx, current_idx + rows, processed_df.height
-            )
-            current_idx += rows
-
-        # 2. Re-implementation of group_by logic
-        if rtf_body.group_by:
-            # Collect page start indices for context restoration
-            page_start_indices = []
-            cumulative = 0
-            for i, p in enumerate(pages):
-                if i > 0:
-                    page_start_indices.append(cumulative)
-                cumulative += p.data.height
-
-            full_df = processed_df
-
-            suppressed = grouping_service.enhance_group_by(full_df, rtf_body.group_by)
-            restored = grouping_service.restore_page_context(
-                suppressed, full_df, rtf_body.group_by, page_start_indices
-            )
-
-            curr = 0
-            for p in pages:
-                rows = p.data.height
-                p.data = restored.slice(curr, rows)
-                curr += rows
 
     def _encode_figure_only(self, document: RTFDocument):
         """Encode a figure-only document."""
@@ -376,89 +356,3 @@ class UnifiedRTFEncoder(EncodingStrategy):
             pages.append(insert_page_numbers("".join(parts), i + 1, num))
 
         return self._assemble(document, ["".join(pages)], num)
-
-    def _encode_multi_section(self, document: RTFDocument) -> str:
-        """Encode a multi-section document where sections are concatenated row by row.
-
-        Args:
-            document: The RTF document with multiple df/rtf_body sections
-
-        Returns:
-            Complete RTF string
-        """
-        # Encode sections
-        all_section_content = []
-        df_list = (
-            document.df
-            if isinstance(document.df, list)
-            else [document.df]
-            if document.df is not None
-            else []
-        )
-        body_list: list[RTFBody] = (
-            list(document.rtf_body)
-            if is_list_body(document.rtf_body)
-            else [document.rtf_body]
-            if is_single_body(document.rtf_body)
-            else []
-        )
-
-        for i, (section_df, section_body) in enumerate(
-            zip(df_list, body_list, strict=True)
-        ):
-            # Create a temporary document for this section
-            # We need to adjust page borders:
-            # - border_first only applies to the first section
-            # - border_last only applies to the last section
-            is_last = i == len(df_list) - 1
-            section_page = document.rtf_page.model_copy(
-                update={
-                    "border_first": document.rtf_page.border_first if i == 0 else None,
-                    "border_last": document.rtf_page.border_last if is_last else None,
-                }
-            )
-
-            # Handle component visibility across sections
-            section_title = document.rtf_title
-            section_subline = document.rtf_subline
-            section_footnote = document.rtf_footnote
-            section_source = document.rtf_source
-
-            # Title: if "first", only show on first section
-            # Also suppress if this section continues on the same page (new_page=False)
-            if i > 0 and (
-                document.rtf_page.page_title == "first" or not section_body.new_page
-            ):
-                section_title = None
-                section_subline = None
-
-            # Footnote/Source: if "last", only show on last section
-            if not is_last:
-                if document.rtf_page.page_footnote == "last":
-                    section_footnote = None
-                if document.rtf_page.page_source == "last":
-                    section_source = None
-
-            # Use model_copy to safely create a new instance with updated fields
-            temp_document = document.model_copy(
-                update={
-                    "df": section_df,
-                    "rtf_body": section_body,
-                    "rtf_column_header": document.rtf_column_header[i],
-                    "rtf_page": section_page,
-                    "rtf_title": section_title,
-                    "rtf_subline": section_subline,
-                    "rtf_footnote": section_footnote,
-                    "rtf_source": section_source,
-                }
-            )
-
-            # Encode section body (headers will be handled by PageRenderer)
-            section_body_content = self._encode_body_section(
-                temp_document, section_df, section_body
-            )
-            all_section_content.extend(section_body_content)
-
-        return self._assemble(
-            document, *self._number_pages(document, all_section_content)
-        )

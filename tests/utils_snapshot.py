@@ -236,3 +236,12 @@ def assert_rtf_equals_semantic(rtf_output: str, expected: str, test_name: str = 
     assert normalize_rtf_semantic(rtf_output) == normalize_rtf_semantic(expected), (
         message
     )
+
+
+def assert_parity(
+    r_snapshot, document, name: str, normalize=normalize_rtf_semantic
+) -> None:
+    """Compare the output of a document with an R snapshot."""
+    r_snapshot.assert_match_text(
+        document.rtf_encode(), name=name, ext=".rtf", normalize=normalize
+    )

@@ -1,15 +1,23 @@
-from collections.abc import Mapping, Sequence
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from typing import Any
 
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..attributes import TableAttributes
-from ..fonts_mapping import FontName, FontNumber
-from ..strwidth import get_line_count
+from ..attributes import TableAttributes, lookup_value
+from ..core.constants import RTFConstants
+from ..services.grouping_service import NO_LABEL, get_group_starts
+from ..strwidth import get_line_count, get_string_width, get_wrapped_line_count
+
+# Space between the borders and the text of a cell in inches, on both sides together
+_CELL_PADDING = 0.2
 
 
 class RTFPagination(BaseModel):
-    """Core pagination logic and calculations for RTF documents"""
+    """Page settings for the calculation of page breaks"""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -21,53 +29,48 @@ class RTFPagination(BaseModel):
     nrow: int = Field(..., description="Maximum rows per page")
     orientation: str = Field(..., description="Page orientation")
 
-    def calculate_available_space(self) -> Mapping[str, float]:
-        """Calculate available space for content on each page"""
-        content_width = (
-            self.page_width - self.margin[0] - self.margin[1]
-        )  # left + right margins
-        content_height = (
-            self.page_height - self.margin[2] - self.margin[3]
-        )  # top + bottom margins
-        header_space = self.margin[4]  # header margin
-        footer_space = self.margin[5]  # footer margin
 
-        return {
-            "content_width": content_width,
-            "content_height": content_height,
-            "header_space": header_space,
-            "footer_space": footer_space,
-        }
+class PageCounter:
+    """Assigns pages to rows in the order of a document.
 
+    Like in r2rtf, the page is the total number of lines divided by the lines per page.
+    A row with several lines at the end of a page is on the page of its last line.
+    """
 
-class RowMetadata(BaseModel):
-    """Metadata for a single row's pagination information."""
+    def __init__(self, lines_per_page: int) -> None:
+        self.lines_per_page = max(1, lines_per_page)
+        self.lines_of_pages: dict[int, int] = {}
+        self._first_page = 1
+        self._lines = 0
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+    @property
+    def page(self) -> int:
+        """Page of the last row."""
+        return self._first_page + max(0, self._lines - 1) // self.lines_per_page
 
-    row_index: int = Field(..., description="Original data row index (0-based)")
-    data_rows: int = Field(..., description="Number of rows the data content occupies")
-    pageby_header_rows: int = Field(
-        default=0, description="Number of rows the page_by header occupies"
-    )
-    subline_header_rows: int = Field(
-        default=0, description="Number of rows the subline_by header occupies"
-    )
-    column_header_rows: int = Field(
-        default=0, description="Number of rows for column headers"
-    )
-    total_rows: int = Field(..., description="Sum of all row counts")
-    page: int = Field(default=0, description="Assigned page number")
-    is_group_start: bool = Field(
-        default=False, description="True if this row starts a new page_by group"
-    )
-    is_subline_start: bool = Field(
-        default=False, description="True if this row starts a new subline_by group"
-    )
+    @property
+    def is_new_page(self) -> bool:
+        """Whether there are no rows on the current page."""
+        return self._lines == 0
+
+    def start_page(self) -> None:
+        """Start a new page, unless the current page is empty."""
+        if not self.is_new_page:
+            self._first_page = self.page + 1
+            self._lines = 0
+
+    def add(self, lines: int) -> int:
+        """Add a row and get its page."""
+        self._lines += lines
+        return self.page
+
+    def record(self, page: int, lines: int) -> None:
+        """Record the lines that are displayed on a page."""
+        self.lines_of_pages[page] = self.lines_of_pages.get(page, 0) + lines
 
 
 class PageBreakCalculator(BaseModel):
-    """Calculates where page breaks should occur based on content and constraints"""
+    """Calculates the number of lines and the page of each row of a table"""
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -79,156 +82,36 @@ class PageBreakCalculator(BaseModel):
         col_widths: Sequence[float],
         table_attrs: TableAttributes | None = None,
         font_size: float = 9,
-        spanning_columns: Sequence[str] | None = None,
-    ) -> Sequence[int]:
-        """Calculate how many rows each content row will occupy when rendered
+    ) -> list[int]:
+        """Estimate the number of lines of each row
+
+        The estimate uses the font, font size, and indentation of each cell. It is at
+        least the value of `cell_nrow`.
 
         Args:
-            df: DataFrame containing the content
+            df: Data of the columns that are displayed in the table
             col_widths: Width of each column in inches
-            table_attrs: Table attributes containing cell height and font size info
-            font_size: Default font size in points
-            spanning_columns: Columns that should be treated as spanning the full width
+            table_attrs: Attributes of the table
+            font_size: Font size in points if there are no attributes
 
         Returns:
-            List of row counts for each data row
+            Number of lines for each row
         """
-        row_counts = []
-        dim = df.shape
-        spanning_columns = spanning_columns or []
-        total_width = sum(col_widths)
-
-        for row_idx in range(df.height):
-            max_lines_in_row = 1
-
-            for col_idx, col_width in enumerate(col_widths):
-                if col_idx < len(df.columns):
-                    # Use proper polars column access - df[column_name][row_idx]
-                    col_name = df.columns[col_idx]
-                    cell_value = str(df[col_name][row_idx])
-
-                    # Get actual font size from table attributes if available
-                    actual_font_size = font_size
-                    if table_attrs and hasattr(table_attrs, "text_font_size"):
-                        from ..attributes import BroadcastValue
-
-                        actual_font_size = BroadcastValue(
-                            value=table_attrs.text_font_size, dimension=dim
-                        ).iloc(row_idx, col_idx)
-
-                    # Get actual font from table attributes if available
-                    actual_font: FontName | FontNumber = (
-                        1  # Default to font number 1 (Times New Roman)
-                    )
-                    if table_attrs and hasattr(table_attrs, "text_font"):
-                        from ..attributes import BroadcastValue
-
-                        font_value = BroadcastValue(
-                            value=table_attrs.text_font, dimension=dim
-                        ).iloc(row_idx, col_idx)
-                        # Handle both FontNumber (int) and FontName (str)
-                        if isinstance(font_value, int) and 1 <= font_value <= 10:
-                            actual_font = font_value  # type: ignore[assignment]
-                        elif isinstance(font_value, str):
-                            # If it's a string, use it directly
-                            actual_font = font_value  # type: ignore[assignment]
-
-                    # Calculate how many lines this text will need
-                    # Use the actual font from table attributes with actual font size
-                    # If column is a spanning column, use total table width
-                    lines_needed = get_line_count(
-                        cell_value,
-                        total_width if col_name in spanning_columns else col_width,
-                        font=actual_font,
-                        font_size=actual_font_size,  # type: ignore[arg-type]
-                    )
-                    max_lines_in_row = max(max_lines_in_row, lines_needed)
-
-            # Account for cell height if specified in table attributes
-            cell_height_lines = 1
-            if table_attrs and hasattr(table_attrs, "cell_height"):
-                from ..attributes import BroadcastValue
-
-                cell_height = BroadcastValue(
-                    value=table_attrs.cell_height, dimension=dim
-                ).iloc(row_idx, 0)
-                # Convert cell height from inches to approximate line count
-                # Assuming default line height of ~0.15 inches
-                cell_height_lines = max(1, int(cell_height / 0.15))
-
-            row_counts.append(max(max_lines_in_row, cell_height_lines))
-
-        return row_counts
-
-    def find_page_breaks(
-        self,
-        df: pl.DataFrame,
-        col_widths: Sequence[float],
-        page_by: Sequence[str] | None = None,
-        new_page: bool = False,
-        table_attrs: TableAttributes | None = None,
-        additional_rows_per_page: int = 0,
-    ) -> Sequence[tuple[int, int]]:
-        """Find optimal page break positions (r2rtf compatible)
-
-        Args:
-            df: DataFrame to paginate
-            col_widths: Column widths in inches
-            page_by: Columns to group by for page breaks
-            new_page: Whether to force new pages between groups
-            table_attrs: Table attributes for accurate row calculation
-            additional_rows_per_page: Additional rows per page (headers,
-                footnotes, sources)
-
-        Returns:
-            List of (start_row, end_row) tuples for each page
-        """
-        if df.height == 0:
-            return []
-
-        row_counts = self.calculate_content_rows(
-            df, col_widths, table_attrs, spanning_columns=page_by
-        )
-        page_breaks = []
-        current_page_start = 0
-        current_page_rows = 0
-
-        # Calculate available rows for data (r2rtf compatible)
-        # In r2rtf, nrow includes ALL rows (headers, data, footnotes, sources)
-        available_data_rows_per_page = max(
-            1, self.pagination.nrow - additional_rows_per_page
-        )
-
-        for row_idx, row_height in enumerate(row_counts):
-            # Check if adding this row would exceed the page limit (including
-            # additional rows)
-            if current_page_rows + row_height > available_data_rows_per_page:
-                # Create page break before this row
-                if current_page_start < row_idx:
-                    page_breaks.append((current_page_start, row_idx - 1))
-                current_page_start = row_idx
-                current_page_rows = row_height
-            else:
-                current_page_rows += row_height
-
-            # Handle group-based page breaks
-            # When page_by + new_page=True, force breaks at group boundaries
-            # When page_by alone, allow natural pagination with spanning rows mid-page
-            if page_by and new_page and row_idx < df.height - 1:
-                current_group = {col: df[col][row_idx] for col in page_by}
-                next_group = {col: df[col][row_idx + 1] for col in page_by}
-
-                if current_group != next_group:
-                    # Force page break between groups
-                    page_breaks.append((current_page_start, row_idx))
-                    current_page_start = row_idx + 1
-                    current_page_rows = 0
-
-        # Add final page
-        if current_page_start < df.height:
-            page_breaks.append((current_page_start, df.height - 1))
-
-        return page_breaks
+        lines = [1] * df.height
+        for column, (series, width) in enumerate(zip(df, col_widths, strict=False)):
+            for row, value in enumerate(series):
+                lines[row] = max(
+                    lines[row],
+                    _count_cell_lines(
+                        "" if value is None else str(value),
+                        width,
+                        table_attrs,
+                        row,
+                        column,
+                        font_size,
+                    ),
+                )
+        return lines
 
     def calculate_row_metadata(
         self,
@@ -241,199 +124,210 @@ class PageBreakCalculator(BaseModel):
         font_size: float = 9,
         additional_rows_per_page: int = 0,
         new_page: bool = False,
+        first_row_header: bool = False,
+        additional_rows_last_page: int | None = None,
+        counter: PageCounter | None = None,
     ) -> pl.DataFrame:
-        """Generate complete row metadata for pagination."""
+        """Assign a page to each row of the data, like r2rtf.
 
-        # 1. Calculate data rows
-        # Use existing calculation logic but handle removed columns manually
-        row_metadata_list = []
-        total_width = sum(col_widths)
+        Args:
+            df: Data of the table, including the columns that are not displayed
+            col_widths: Position of the right edge of each displayed column in inches
+            page_by: Columns with the labels of groups
+            subline_by: Columns with the labels of groups that start a new page
+            table_attrs: Attributes of the displayed columns
+            removed_column_indices: Columns that are not displayed
+            font_size: Font size in points if there are no attributes
+            additional_rows_per_page: Lines on every page that are not table rows, for
+                example titles and column headers
+            new_page: Whether `page_by` groups start a new page
+            first_row_header: Whether the first row is the label of a `page_by` group
+            additional_rows_last_page: Lines on the last page that are not table rows,
+                if this is the last table of the document
+            counter: Lines and pages before this table, if there are any
 
-        # Pre-calculate group changes
-        page_by_changes = [True] * df.height
-        subline_by_changes = [True] * df.height
+        Returns:
+            Data frame with these columns for each row of the data:
 
-        if page_by:
-            # Calculate changes for page_by
-            # We can use polars shift/diff logic or simple iteration
-            # Simple iteration is safer for now
-            for i in range(1, df.height):
-                prev_row = df.row(i - 1, named=True)
-                curr_row = df.row(i, named=True)
+            - `row_index`: number of the row
+            - `data_rows`: lines of the row
+            - `pageby_header_rows`: lines of the group labels above the row
+            - `total_rows`: lines of the row and the labels
+            - `page`: page number. Numbers can be missing if a row has more lines than
+              fit on a page.
+            - `pageby_level`: number of the first `page_by` column that starts a new
+              group at this row, or the number of `page_by` columns
+            - `is_group_start`, `is_subline_start`: whether a new group starts here
+            - `is_label`: whether the row is the label of its group
+        """
+        page_by, subline_by = page_by or [], subline_by or []
+        counter = counter or PageCounter(
+            self.pagination.nrow - additional_rows_per_page
+        )
+        removed = set(removed_column_indices or [])
+        lines = self.calculate_content_rows(
+            df.select(name for i, name in enumerate(df.columns) if i not in removed),
+            [
+                right - left
+                for left, right in zip([0, *col_widths], col_widths, strict=False)
+            ],
+            table_attrs,
+            font_size,
+        )
 
-                # Check page_by
-                is_diff = False
-                for col in page_by:
-                    if str(prev_row[col]) != str(curr_row[col]):
-                        is_diff = True
-                        break
-                page_by_changes[i] = is_diff
+        starts = get_group_starts(df, [*subline_by, *page_by])
+        n_subline, n_all = len(subline_by), len(subline_by) + len(page_by)
+        is_label = [False] * df.height
+        if first_row_header and page_by:
+            is_label = [
+                start < n_all and label != NO_LABEL
+                for start, label in zip(starts, df[page_by[-1]], strict=True)
+            ]
 
-        if subline_by:
-            for i in range(1, df.height):
-                prev_row = df.row(i - 1, named=True)
-                curr_row = df.row(i, named=True)
-
-                # Check subline_by
-                is_diff = False
-                for col in subline_by:
-                    if str(prev_row[col]) != str(curr_row[col]):
-                        is_diff = True
-                        break
-                subline_by_changes[i] = is_diff
-
-        # Iterate rows
-        removed_indices = set(removed_column_indices or [])
-
-        for row_idx in range(df.height):
-            # 1. Calculate data_rows
-            max_lines_in_row = 1
-            width_idx = 0
-
-            for col_idx in range(df.width):
-                if col_idx in removed_indices:
-                    continue
-
-                if width_idx >= len(col_widths):
-                    break
-
-                # Calculate individual column width from cumulative widths
-                # col_widths contains cumulative widths (right boundaries)
-                current_cumulative = col_widths[width_idx]
-                prev_cumulative = col_widths[width_idx - 1] if width_idx > 0 else 0
-                col_width = current_cumulative - prev_cumulative
-                col_name = df.columns[col_idx]
-                cell_value = str(df[col_name][row_idx])
-
-                # Font logic
-                actual_font_size = font_size
-                actual_font = 1
-
-                if table_attrs:
-                    pass
-
-                lines_needed = get_line_count(
-                    cell_value,
-                    col_width,
-                    font=actual_font,  # type: ignore
-                    font_size=actual_font_size,  # type: ignore
-                )
-                max_lines_in_row = max(max_lines_in_row, lines_needed)
-                width_idx += 1
-
-            # 2. Calculate header rows
-            pageby_rows = 0
-            if page_by and page_by_changes[row_idx]:
-                # Construct header text
-                header_parts = []
-                for col in page_by:
-                    val = df[col][row_idx]
-                    if str(val) != "-----":
-                        header_parts.append(f"{col}: {val}")
-                header_text = " | ".join(header_parts)
-                if header_text:
-                    pageby_rows = self._calculate_header_rows(
-                        header_text, total_width, font_size=int(font_size)
-                    )  # type: ignore
-
-            subline_rows = 0
-            if subline_by and subline_by_changes[row_idx]:
-                # Construct header text
-                header_parts = []
-                for col in subline_by:
-                    val = df[col][row_idx]
-                    if str(val) != "-----":
-                        header_parts.append(f"{col}: {val}")
-                header_text = " | ".join(header_parts)
-                if header_text:
-                    subline_rows = self._calculate_header_rows(
-                        header_text, total_width, font_size=int(font_size)
-                    )  # type: ignore
-
-            total_rows = max_lines_in_row + pageby_rows + subline_rows
-
-            row_metadata_list.append(
-                {
-                    "row_index": row_idx,
-                    "data_rows": max_lines_in_row,
-                    "pageby_header_rows": pageby_rows,
-                    "subline_header_rows": subline_rows,
-                    "column_header_rows": 0,  # To be filled later or passed in
-                    "total_rows": total_rows,
-                    "page": 0,  # To be assigned
-                    "is_group_start": page_by_changes[row_idx] if page_by else False,
-                    "is_subline_start": subline_by_changes[row_idx]
-                    if subline_by
-                    else False,
-                }
+        pages: list[int] = []
+        labels: list[int] = []
+        first_row = 0
+        for row, start in enumerate(starts):
+            if start < n_subline or (new_page and start < n_all):
+                counter.start_page()
+                first_row = row
+            if is_label[row]:
+                # Like in r2rtf, a label has one line
+                lines[row] = 1
+            labels.append(
+                0 if first_row_header else max(0, n_all - max(start, n_subline))
             )
+            # Labels are on the page of the row below them
+            pages.append(counter.add(labels[row] + lines[row]))
+        for row in range(df.height - 2, -1, -1):
+            if is_label[row]:
+                pages[row] = pages[row + 1]
 
-        # Create DataFrame with explicit schema to handle empty case
-        schema = {
-            "row_index": pl.Int64,
-            "data_rows": pl.Int64,
-            "pageby_header_rows": pl.Int64,
-            "subline_header_rows": pl.Int64,
-            "column_header_rows": pl.Int64,
-            "total_rows": pl.Int64,
-            "page": pl.Int64,
-            "is_group_start": pl.Boolean,
-            "is_subline_start": pl.Boolean,
-        }
-        meta_df = pl.DataFrame(row_metadata_list, schema=schema, orient="row")
+        if additional_rows_last_page is not None and pages:
+            n_lines = counter.lines_of_pages.get(pages[-1], 0) + sum(
+                labels[row] + lines[row]
+                for row, page in enumerate(pages)
+                if page == pages[-1]
+            )
+            if n_lines > self.pagination.nrow - additional_rows_last_page:
+                # Like in r2rtf, three rows are moved to make space for a footnote
+                n_moved = 0
+                for row in range(df.height - 1, first_row - 1, -1):
+                    # Labels stay with the rows below them
+                    if n_moved >= 3 and not is_label[row]:
+                        break
+                    pages[row] += 1
+                    n_moved += 1 + labels[row]
 
-        # Assign pages
-        return self._assign_pages(meta_df, additional_rows_per_page, new_page)
+        for page, n_labels, n_lines in zip(pages, labels, lines, strict=True):
+            counter.record(page, n_labels + n_lines)
 
-    def _calculate_header_rows(
-        self,
-        header_text: str,
-        total_width: float,
-        font: FontName | FontNumber = 1,
-        font_size: int = 18,
-    ) -> int:
-        """Calculate how many rows a header will occupy."""
-        return get_line_count(header_text, total_width, font=font, font_size=font_size)
+        return pl.DataFrame(
+            {
+                "row_index": range(df.height),
+                "data_rows": lines,
+                "pageby_header_rows": labels,
+                "total_rows": [a + b for a, b in zip(lines, labels, strict=True)],
+                "page": pages,
+                "pageby_level": [max(0, start - n_subline) for start in starts],
+                "is_group_start": [bool(page_by) and start < n_all for start in starts],
+                "is_subline_start": [start < n_subline for start in starts],
+                "is_label": is_label,
+            },
+            schema={
+                "row_index": pl.Int64,
+                "data_rows": pl.Int64,
+                "pageby_header_rows": pl.Int64,
+                "total_rows": pl.Int64,
+                "page": pl.Int64,
+                "pageby_level": pl.Int64,
+                "is_group_start": pl.Boolean,
+                "is_subline_start": pl.Boolean,
+                "is_label": pl.Boolean,
+            },
+        )
 
-    def _assign_pages(
-        self,
-        meta_df: pl.DataFrame,
-        additional_rows_per_page: int = 0,
-        new_page: bool = False,
-    ) -> pl.DataFrame:
-        """Assign page numbers to the metadata DataFrame."""
-        if meta_df.height == 0:
-            return meta_df
 
-        available_rows = max(1, self.pagination.nrow - additional_rows_per_page)
-        current_page = 1
-        current_rows = 0
+def _count_cell_lines(
+    text: str,
+    width: float,
+    attributes: Any,
+    row: int,
+    column: int,
+    font_size: float = 9,
+    count: Callable[..., int] = get_line_count,
+) -> int:
+    """Estimate the lines of a table cell with a width in inches."""
 
-        # We need to iterate and update 'page' column
-        # Convert to list of dicts for mutable iteration
-        rows = meta_df.to_dicts()
+    def get(name: str, default: Any) -> Any:
+        value = lookup_value(getattr(attributes, name, None), row, column)
+        return default if value is None else value
 
-        for i, row in enumerate(rows):
-            row_height = row["total_rows"]
+    indent = get("text_indent_left", 0) + get("text_indent_right", 0)
+    n_lines = count(
+        text,
+        width - _CELL_PADDING - indent / RTFConstants.TWIPS_PER_INCH,
+        font=get("text_font", 1),
+        font_size=get("text_font_size", font_size),
+    )
+    return max(n_lines, get("cell_nrow", 1))
 
-            # Check if we need a new page
-            force_break = False
 
-            # Force break on subline start (except first row)
-            if row["is_subline_start"] and i > 0:
-                force_break = True
+def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
+    """Estimate the lines of a title, subline, footnote, or source.
 
-            # Force break on group start if requested
-            if new_page and row["is_group_start"] and i > 0:
-                force_break = True
+    Args:
+        component: Text component of a document
+        width: Width of the page without margins in inches
+        indent: Space between the page margin and the table in inches, for text that is
+            not in a table
 
-            if (
-                force_break or (current_rows + row_height > available_rows)
-            ) and current_rows > 0:
-                current_page += 1
-                current_rows = 0
+    Returns:
+        Number of lines, 0 without text
+    """
+    if component is None or not component.text:
+        return 0
 
-            row["page"] = current_page
-            current_rows += row_height
+    n_lines = 0
+    for i, text in enumerate(component.text):
+        values: list[Any] = [
+            lookup_value(getattr(component, name), i) or 0
+            for name in (
+                "text_font",
+                "text_font_size",
+                "text_indent_first",
+                "text_indent_left",
+                "text_indent_right",
+            )
+        ]
+        font, font_size, first, left, right = values
+        first /= RTFConstants.TWIPS_PER_INCH
+        space = width - _CELL_PADDING
+        if hasattr(component, "as_table"):
+            space -= indent + (left + right) / RTFConstants.TWIPS_PER_INCH
+            if component.as_table:
+                n_lines += get_wrapped_line_count(text, space, font, font_size, first)
+                continue
+        text_width = get_string_width(text, font, font_size) + first
+        n_lines += math.ceil(text_width / space) if space > 0 else 1
+    return max(1, n_lines)
 
-        return pl.DataFrame(rows)
+
+def count_header_lines(header: Any, width: float) -> int:
+    """Estimate the lines of a column header in a table with a width in inches."""
+    if not header.text:
+        return 0
+    widths = header.col_rel_width or [1.0]
+    if len(widths) == 1:
+        widths = widths * len(header.text)
+    return max(
+        _count_cell_lines(
+            text or "",
+            width * relative / sum(widths),
+            header,
+            0,
+            column,
+            count=get_wrapped_line_count,
+        )
+        for column, (text, relative) in enumerate(zip(header.text, widths, strict=True))
+    )

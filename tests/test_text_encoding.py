@@ -46,7 +46,7 @@ class TestUnicode:
         for body in (
             rtf.RTFBody(page_by="a"),
             rtf.RTFBody(subline_by="a"),
-            rtf.RTFBody(page_by="a", new_page=True, pageby_row="first_row"),
+            rtf.RTFBody(page_by="a", new_page=True),
         ):
             output = rtf.RTFDocument(df=df, rtf_body=body, **components).rtf_encode()
             assert output.isascii()
