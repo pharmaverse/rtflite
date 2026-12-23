@@ -6,6 +6,7 @@ an intended change of the output, update them with:
     RTFLITE_UPDATE_DOCS=1 pytest tests/test_docs_examples.py
 """
 
+import difflib
 import os
 import re
 import shutil
@@ -80,9 +81,21 @@ def test_article_output(article, tmp_path, monkeypatch):
         for path in changed:
             shutil.copyfile(path, ARTICLES / "rtf" / path.name)
     elif changed:
+        diffs = [
+            line[:200]
+            for path in changed
+            for line in difflib.unified_diff(
+                expected.get(path.name, "").splitlines(),
+                read_rtf(path).splitlines(),
+                f"expected/{path.name}",
+                f"actual/{path.name}",
+                lineterm="",
+                n=0,
+            )
+        ]
         pytest.fail(
             f"{', '.join(path.name for path in changed)} differ from the files in "
             "docs/articles/rtf/. The docstring of this file explains how to update "
-            "them.",
+            "them. First differences:\n" + "\n".join(diffs[:40]),
             pytrace=False,
         )
