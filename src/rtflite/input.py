@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from rtflite.attributes import TableAttributes, TextAttributes
 from rtflite.core.constants import RTFConstants
+from rtflite.dataframe import is_data_frame, to_polars
 from rtflite.row import BORDER_CODES
 
 
@@ -180,14 +181,16 @@ class DefaultsFactory:
 
     @staticmethod
     def get_border_defaults(as_table: bool) -> dict:
-        """Get conditional border defaults based on table rendering mode."""
+        """Get conditional defaults based on table rendering mode."""
         if as_table:
             # Table rendering: has borders (R2RTF as_table=TRUE behavior)
             return {
                 "border_left": [["single"]],
                 "border_right": [["single"]],
-                "border_top": [["single"]],
-                "border_bottom": [[""]],
+                # The line above is the bottom border of the last body row
+                "border_top": [[""]],
+                "border_bottom": [["single"]],
+                "text_hyphenation": [[False]],
             }
         else:
             # Plain text rendering: no borders (R2RTF as_table=FALSE behavior)
@@ -737,21 +740,12 @@ class RTFColumnHeader(TableAttributes):
             ):
                 return list(v)
 
-            # Handle DataFrame input by converting to list
-            try:
-                import polars as pl
-
-                if isinstance(v, pl.DataFrame):
-                    # If DataFrame has multiple rows, transpose it first
-                    # (or take first row)
-                    if v.shape[0] > 1 and v.shape[1] == 1:
-                        # Column-oriented: transpose to row-oriented
-                        return v.get_column(v.columns[0]).to_list()
-                    else:
-                        # Row-oriented: take first row
-                        return list(v.row(0))
-            except ImportError:
-                pass
+            # A data frame has one row, or one column with a row for each cell
+            if is_data_frame(v):
+                df = to_polars(v)
+                if df.height > 1 and df.width == 1:
+                    return df.to_series().to_list()
+                return list(df.row(0))
 
         return v
 

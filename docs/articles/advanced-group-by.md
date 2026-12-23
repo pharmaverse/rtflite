@@ -95,8 +95,11 @@ ae_t1 = ae_subset.with_columns(
     ]
 )
 
-# Sort by key variables to group related events together
-ae_t1 = ae_t1.sort(["SUBLINEBY", "TRTA", "SUBJLINE", "USUBJID", "ASTDY"])
+# Sort by key variables to group related events together,
+# keeping the original order of events with the same keys
+ae_t1 = ae_t1.sort(
+    ["SUBLINEBY", "TRTA", "SUBJLINE", "USUBJID", "ASTDY"], maintain_order=True
+)
 ```
 
 ## Demonstrate single column group_by
@@ -108,7 +111,7 @@ Start with a simple example using a single column for grouping:
 doc_single = rtf.RTFDocument(
     df=ae_t1.select(["USUBJID", "AEDECD1", "AESEV", "AESER"])
     .head(15)
-    .sort(["USUBJID", "AEDECD1"]),
+    .sort(["USUBJID", "AEDECD1"], maintain_order=True),
     rtf_title=rtf.RTFTitle(
         text=["Adverse Events Listing", "Example 1: Single Column group_by"],
         text_convert=False,
@@ -151,7 +154,7 @@ ae_large = ae_t1.head(100)  # Use more rows to trigger pagination
 
 doc_multipage = rtf.RTFDocument(
     df=ae_large.select(["USUBJID", "ASTDY", "AEDECD1", "AESEV", "AESER"]).sort(
-        ["USUBJID", "ASTDY"]
+        ["USUBJID", "ASTDY"], maintain_order=True
     ),
     rtf_page=rtf.RTFPage(nrow=25),  # Force pagination
     rtf_title=rtf.RTFTitle(
@@ -203,7 +206,7 @@ ae_with_treatments = (
     ae_t1.filter(pl.col("TRTA").is_in(["Placebo", "Xanomeline High Dose"]))
     .select(["TRTA", "USUBJID", "ASTDY", "AEDECD1", "AESEV"])
     .head(40)
-    .sort(["TRTA", "USUBJID", "ASTDY"])
+    .sort(["TRTA", "USUBJID", "ASTDY"], maintain_order=True)
 )
 
 doc_treatment_separated = rtf.RTFDocument(
@@ -271,7 +274,7 @@ group related data, making listings easier to read and follow:
 ae_subline_data = (
     ae_t1.filter(pl.col("TRTA").is_in(["Placebo", "Xanomeline High Dose"]))
     .head(30)
-    .sort(["SUBLINEBY", "TRTA", "USUBJID"])
+    .sort(["SUBLINEBY", "TRTA", "USUBJID"], maintain_order=True)
 )
 
 # Create RTF document with subline_by to generate subheaders
@@ -353,7 +356,7 @@ ae_comprehensive = (
             .alias("VISIT")
         ]
     )
-    .sort(["SUBLINEBY", "USUBJID", "VISIT"])
+    .sort(["SUBLINEBY", "USUBJID", "VISIT"], maintain_order=True)
 )
 
 doc_comprehensive = rtf.RTFDocument(

@@ -108,7 +108,11 @@ class TestTheme:
             ({".alert": {"background_color": "redd"}}, "Invalid color name 'redd'"),
             ({".alert": {"format": "bx"}}, "Invalid text format: x"),
             ({".alert": {"font": 11}}, "font"),
+            ({".alert": {"font": True}}, "not a boolean"),
             ({".alert": {"font_size": 0}}, "font_size"),
+            ({".alert": {"font_size": 0.2}}, "font_size"),
+            ({".alert": {"font_size": float("inf")}}, "font_size"),
+            ({".alert": {"font_size": float("nan")}}, "font_size"),
             ({".alert": {"bold": True}}, "bold"),
         ],
     )
@@ -168,10 +172,12 @@ class TestDocument:
         df = pl.DataFrame({"a": [rtf.rich_text("{.zebra ZEBRA}", theme)]})
         output = rtf.RTFDocument(df=df).rtf_encode()
 
-        assert color_of(output, "ZEBRA", "cb") == "\\red0\\green0\\blue0;"
+        for control in ("cb", "chcbpat"):
+            assert color_of(output, "ZEBRA", control) == "\\red0\\green0\\blue0;"
         assert color_of(output, "ZEBRA") == "\\red255\\green255\\blue255;"
 
-    def test_colors_in_every_component(self):
+    @pytest.mark.parametrize("as_table", [True, False])
+    def test_colors_in_every_component(self, as_table):
         def alert(text):
             return rtf.rich_text(f"{{.alert {text}}}", ALERT)
 
@@ -182,8 +188,10 @@ class TestDocument:
             rtf_title=rtf.RTFTitle(text=["Title", alert("title")]),
             rtf_subline=rtf.RTFSubline(text=alert("subline")),
             rtf_column_header=rtf.RTFColumnHeader(text=[alert("column header")]),
-            rtf_footnote=rtf.RTFFootnote(text=["Note", alert("footnote")]),
-            rtf_source=rtf.RTFSource(text=alert("source")),
+            rtf_footnote=rtf.RTFFootnote(
+                text=["Note", alert("footnote")], as_table=as_table
+            ),
+            rtf_source=rtf.RTFSource(text=alert("source"), as_table=as_table),
         ).rtf_encode()
 
         for text in (
@@ -208,6 +216,24 @@ class TestDocument:
         )
         output = rtf.RTFDocument(df=pl.DataFrame({"a": ["x"]}), **kwargs).rtf_encode()
         assert color_of(output, "only") == RED
+
+    def test_unknown_color_name_is_left_unchanged(self):
+        text = "\\cf<nocolor> x"
+        output = rtf.RTFDocument(df=pl.DataFrame({"a": [text]})).rtf_encode()
+        assert text in output
+        assert "\\colortbl" not in output
+
+    def test_colors_are_collected_once(self, monkeypatch):
+        calls = []
+        collect = color_service.collect_document_colors
+        monkeypatch.setattr(
+            color_service,
+            "collect_document_colors",
+            lambda document: calls.append(document) or collect(document),
+        )
+        text = rtf.rich_text("{.alert x}", ALERT)
+        rtf.RTFDocument(df=pl.DataFrame({"a": [text]})).rtf_encode()
+        assert len(calls) == 1
 
     def test_colors_in_column_names(self):
         df = pl.DataFrame({rtf.rich_text("{.alert name}", ALERT): ["x"]})
@@ -278,6 +304,19 @@ class TestWidth:
         }
         text = rtf.rich_text("a {.all b {.strong c}} \\{d\\}", theme)
         assert strip_rich_text(text) == "a b c \\{d\\}"
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("{.strong a} {b}", "a {b}"),
+            ("{b {.strong a}}", "{b a}"),
+            ("{.strong {b} a}", "{b} a"),
+            ("{.strong \\{a\\}}", "\\{a\\}"),
+            ("{.strong a\\\\}", "a\\\\"),
+        ],
+    )
+    def test_strip_removes_only_braces_of_tags(self, text, expected):
+        assert strip_rich_text(rtf.rich_text(text)) == expected
 
     def test_strip_leaves_other_text_unchanged(self):
         text = "3.5{^\\dagger} \\mathbb{R}"

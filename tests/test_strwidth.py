@@ -1,10 +1,12 @@
 import pytest
+from PIL import ImageFont
 
 from rtflite.strwidth import (
     RTF_FONT_NAMES,
     RTF_FONT_NUMBERS,
     FontName,
     FontNumber,
+    get_line_count,
     get_string_width,
 )
 
@@ -164,3 +166,72 @@ def test_rtf_font_mappings():
     # Check bidirectional mapping consistency
     for name, number in RTF_FONT_NUMBERS.items():
         assert RTF_FONT_NAMES[number] == name
+
+
+def test_width_matches_r2rtf(r_snapshot):
+    # ```{r, string_width}
+    # text <- c("Application Site Erythema", "12.5 (3.2%)", "Upper respiratory tract")
+    # for (font in c(1, 4)) {
+    #   for (size in c(9, 12)) {
+    #     x <- structure(
+    #       text,
+    #       text_font = rep(font, 3), text_font_size = rep(size, 3),
+    #       text_indent_first = rep(0, 3)
+    #     )
+    #     width <- r2rtf:::rtf_strwidth(x)
+    #     cat(sprintf("%d,%d,%s,%.2f\n", font, size, text, width), sep = "")
+    #   }
+    # }
+    # ```
+    texts = ["Application Site Erythema", "12.5 (3.2%)", "Upper respiratory tract"]
+    lines = [
+        f"{font},{size},{text},{width:.2f}"
+        for font in (1, 4)
+        for size in (9, 12)
+        for text in texts
+        for width in [get_string_width(text, font=font, font_size=size)]
+    ]
+    r_snapshot.assert_match_text("\n".join(lines), name="string_width", ext=".csv")
+
+
+def test_width_does_not_depend_on_layout_engine(monkeypatch):
+    """Pillow uses a different default if its raqm library is not available."""
+    from rtflite import strwidth
+
+    truetype = ImageFont.truetype
+    engines = []
+
+    def record_engine(*args, **kwargs):
+        engines.append(kwargs.get("layout_engine"))
+        return truetype(*args, **kwargs)
+
+    strwidth._load_font.cache_clear()
+    monkeypatch.setattr(ImageFont, "truetype", record_engine)
+    get_string_width("abc")
+    assert engines == [ImageFont.Layout.BASIC]
+
+
+def test_physical_width_does_not_depend_on_dpi():
+    for unit in ("in", "mm"):
+        assert get_string_width("Hello", unit=unit, dpi=96) == get_string_width(
+            "Hello", unit=unit
+        )
+    inches = get_string_width("Hello")
+    assert get_string_width("Hello", unit="mm") == pytest.approx(inches * 25.4)
+    assert get_string_width("Hello", unit="px") == pytest.approx(inches * 72)
+    assert get_string_width("Hello", unit="px", dpi=96) == pytest.approx(inches * 96)
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\\line ", "\\line"])
+def test_line_breaks(line_break):
+    assert get_string_width(f"longest{line_break}1") == get_string_width("longest")
+    assert get_line_count(f"a{line_break}2{line_break}3", width=5) == 3
+
+
+def test_line_count():
+    assert get_line_count("", width=1) == 1
+    assert get_line_count("a", width=1) == 1
+    assert get_line_count("a " * 100, width=1) > 1
+    assert get_line_count("a " * 100 + "\nb", width=1) == (
+        get_line_count("a " * 100, width=1) + 1
+    )

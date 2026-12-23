@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..attributes import TableAttributes
 from ..fonts_mapping import FontName, FontNumber
-from ..strwidth import get_string_width
+from ..strwidth import get_line_count
 
 
 class RTFPagination(BaseModel):
@@ -135,19 +135,13 @@ class PageBreakCalculator(BaseModel):
 
                     # Calculate how many lines this text will need
                     # Use the actual font from table attributes with actual font size
-                    text_width = get_string_width(
+                    # If column is a spanning column, use total table width
+                    lines_needed = get_line_count(
                         cell_value,
+                        total_width if col_name in spanning_columns else col_width,
                         font=actual_font,
                         font_size=actual_font_size,  # type: ignore[arg-type]
                     )
-
-                    # Determine effective width for wrapping
-                    # If column is a spanning column, use total table width
-                    effective_width = (
-                        total_width if col_name in spanning_columns else col_width
-                    )
-
-                    lines_needed = max(1, int(text_width / effective_width) + 1)
                     max_lines_in_row = max(max_lines_in_row, lines_needed)
 
             # Account for cell height if specified in table attributes
@@ -318,14 +312,12 @@ class PageBreakCalculator(BaseModel):
                 if table_attrs:
                     pass
 
-                text_width = get_string_width(
+                lines_needed = get_line_count(
                     cell_value,
+                    col_width,
                     font=actual_font,  # type: ignore
                     font_size=actual_font_size,  # type: ignore
                 )
-
-                effective_width = col_width
-                lines_needed = max(1, int(text_width / effective_width) + 1)
                 max_lines_in_row = max(max_lines_in_row, lines_needed)
                 width_idx += 1
 
@@ -401,8 +393,7 @@ class PageBreakCalculator(BaseModel):
         font_size: int = 18,
     ) -> int:
         """Calculate how many rows a header will occupy."""
-        text_width = get_string_width(header_text, font=font, font_size=font_size)
-        return max(1, int(text_width / total_width) + 1)
+        return get_line_count(header_text, total_width, font=font, font_size=font_size)
 
     def _assign_pages(
         self,

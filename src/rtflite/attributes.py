@@ -2,10 +2,10 @@ import math
 from collections.abc import MutableSequence, Sequence
 from typing import Any
 
-import narwhals as nw
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from rtflite.dataframe import is_data_frame, to_polars
 from rtflite.row import (
     BORDER_CODES,
     FORMAT_CODES,
@@ -18,7 +18,7 @@ from rtflite.row import (
     Utils,
 )
 from rtflite.services.color_service import color_service
-from rtflite.strwidth import get_string_width
+from rtflite.strwidth import get_string_width, split_lines
 
 
 def _to_nested_list(v):
@@ -40,22 +40,8 @@ def _to_nested_list(v):
         else:
             raise TypeError("Invalid value type. Must be a list or tuple.")
 
-    # Use narwhals to handle any DataFrame type
-    if hasattr(v, "__dataframe__") or hasattr(
-        v, "columns"
-    ):  # Check if it's DataFrame-like
-        if isinstance(v, pl.DataFrame):
-            v = [list(row) for row in v.rows()]  # Convert tuples to lists
-        else:
-            try:
-                nw_df = nw.from_native(v)
-                v = [
-                    list(row) for row in nw_df.to_native(pl.DataFrame).rows()
-                ]  # Convert tuples to lists
-            except Exception:
-                # If narwhals can't handle it, try direct conversion
-                if isinstance(v, pl.DataFrame):
-                    v = [list(row) for row in v.rows()]  # Convert tuples to lists
+    if is_data_frame(v):
+        v = [list(row) for row in to_polars(v).rows()]
 
     # Convert numpy arrays or array-like objects to lists
     if hasattr(v, "__array__") and hasattr(v, "tolist"):
@@ -385,13 +371,13 @@ class TextAttributes(BaseModel):
         size_broadcast = BroadcastValue(value=self.text_font_size, dimension=dim)
         font_size = size_broadcast.iloc(row_idx, col_idx)
 
-        # Calculate total text width
-        total_width = get_string_width(
-            text=text, font=font_number, font_size=font_size, unit="in"
-        )
-
-        # Simple approximation: divide total width by available width and round up
-        return max(1, int(math.ceil(total_width / available_width)))
+        # Simple approximation: divide the width of each line by the available
+        # width and round up
+        widths = [
+            get_string_width(text=line, font=font_number, font_size=font_size)
+            for line in split_lines(text)
+        ]
+        return sum(max(1, math.ceil(width / available_width)) for width in widths)
 
 
 class TableAttributes(TextAttributes):

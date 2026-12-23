@@ -8,11 +8,6 @@ from PIL import Image
 
 from rtflite.encode import RTFDocument
 from rtflite.input import RTFBody, RTFColumnHeader, RTFFigure, RTFTitle
-from tests.conftest import (
-    skip_if_no_libreoffice,
-    skip_if_no_libreoffice_and_pypdf,
-    skip_if_no_libreoffice_and_python_docx,
-)
 
 
 def _normalize_extracted_text(text: str) -> str:
@@ -68,19 +63,19 @@ def sample_document() -> RTFDocument:
         pytest.param(
             "write_docx",
             "docx",
-            marks=skip_if_no_libreoffice_and_python_docx,
+            marks=pytest.mark.requires("libreoffice", "docx"),
             id="docx",
         ),
         pytest.param(
             "write_html",
             "html",
-            marks=skip_if_no_libreoffice,
+            marks=pytest.mark.requires("libreoffice"),
             id="html",
         ),
         pytest.param(
             "write_pdf",
             "pdf",
-            marks=skip_if_no_libreoffice_and_pypdf,
+            marks=pytest.mark.requires("libreoffice", "pypdf"),
             id="pdf",
         ),
     ],
@@ -129,7 +124,7 @@ def test_write_export_creates_output_with_expected_content(
     assert "beta" in extracted_text
 
 
-@skip_if_no_libreoffice
+@pytest.mark.requires("libreoffice")
 def test_write_html_retains_figure_images(tmp_path: Path):
     image_path = tmp_path / "figure.png"
     Image.new("RGB", (20, 20), "red").save(image_path)

@@ -432,6 +432,11 @@ class ColorService:
             used_colors = self.collect_document_colors(document)
         self._current_document_colors = used_colors
 
+    @property
+    def document_colors(self) -> Sequence[str] | None:
+        """Colors of the document being encoded, or None outside of encoding."""
+        return self._current_document_colors
+
     def clear_document_context(self):
         """Clear the document context."""
         self._current_document_colors = None

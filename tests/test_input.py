@@ -318,8 +318,8 @@ def test_rtf_footnote_as_table_boolean_storage():
     # Test that it has table borders when as_table=True
     assert footnote.border_left == [["single"]]
     assert footnote.border_right == [["single"]]
-    assert footnote.border_top == [["single"]]
-    assert footnote.border_bottom == [[""]]
+    assert footnote.border_top == [[""]]
+    assert footnote.border_bottom == [["single"]]
 
 
 def test_rtf_footnote_as_table_with_multiple_lines():
@@ -508,8 +508,8 @@ def test_rtf_as_table_border_inheritance():
     assert footnote_custom.border_left == [["double"]]
     assert footnote_custom.border_right == [["thick"]]
     # But defaults from as_table=True should still apply to unspecified borders
-    assert footnote_custom.border_top == [["single"]]
-    assert footnote_custom.border_bottom == [[""]]
+    assert footnote_custom.border_top == [[""]]
+    assert footnote_custom.border_bottom == [["single"]]
 
     # Test source with explicit borders
     source_custom = RTFSource(

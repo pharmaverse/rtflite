@@ -123,16 +123,18 @@ class RTFEncodingService:
         Args:
             document: RTF document to analyze for color usage (preferred)
             used_colors: Color names used in the document. If None and a
-                document is provided, colors are auto-detected.
+                document is provided, the colors of the document being encoded
+                are used, or auto-detected when no document is being encoded.
 
         Returns:
             RTF color table string (empty if no colors beyond black/"" are used)
         """
         if document is not None and used_colors is None:
-            # Auto-detect colors from document
             from ..services.color_service import color_service
 
-            used_colors = color_service.collect_document_colors(document)
+            used_colors = color_service.document_colors
+            if used_colors is None:
+                used_colors = color_service.collect_document_colors(document)
 
         return self.syntax.generate_color_table(used_colors)
 
@@ -243,7 +245,7 @@ class RTFEncodingService:
         rtf_attrs = footnote_config
 
         # Apply explicitly passed border style
-        if border_style:
+        if border_style is not None:
             # Create a copy with modified border
             rtf_attrs = rtf_attrs.model_copy()
             rtf_attrs.border_bottom = [[border_style]]
@@ -302,7 +304,7 @@ class RTFEncodingService:
         rtf_attrs = source_config
 
         # Apply explicitly passed border style
-        if border_style:
+        if border_style is not None:
             # Create a copy with modified border
             rtf_attrs = rtf_attrs.model_copy()
             rtf_attrs.border_bottom = [[border_style]]
@@ -455,7 +457,7 @@ class RTFEncodingService:
 
     def encode_column_header(
         self, df, rtf_attrs, page_col_width: float
-    ) -> Sequence[str] | None:
+    ) -> Sequence[str]:
         """Encode column header component with column width support.
 
         Args:
@@ -464,10 +466,10 @@ class RTFEncodingService:
             page_col_width: Page column width for calculations
 
         Returns:
-            List of RTF header strings
+            List of RTF header strings, empty if there is no header text
         """
         if rtf_attrs is None:
-            return None
+            return []
 
         # Convert text list to DataFrame for encoding if needed
         import polars as pl
@@ -485,7 +487,7 @@ class RTFEncodingService:
                 df_to_encode = pl.DataFrame([text], schema=schema, orient="row")
 
         if df_to_encode is None:
-            return None
+            return []
 
         dim = df_to_encode.shape
 

@@ -118,8 +118,9 @@ class TestDefaultsFactory:
 
         assert defaults["border_left"] == [["single"]]
         assert defaults["border_right"] == [["single"]]
-        assert defaults["border_top"] == [["single"]]
-        assert defaults["border_bottom"] == [[""]]
+        assert defaults["border_top"] == [[""]]
+        assert defaults["border_bottom"] == [["single"]]
+        assert defaults["text_hyphenation"] == [[False]]
 
     def test_get_border_defaults_as_table_false(self):
         """Test border defaults when as_table=False."""

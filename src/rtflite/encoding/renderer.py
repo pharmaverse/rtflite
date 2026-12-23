@@ -9,12 +9,7 @@ from ..rich_text import resolve_rich_text_colors
 from ..services import RTFEncodingService
 from ..services.document_service import RTFDocumentService
 from ..services.figure_service import RTFFigureService
-from ..type_guards import (
-    is_flat_header_list,
-    is_nested_header_list,
-    is_single_body,
-    is_single_header,
-)
+from ..type_guards import is_single_body, rendered_column_headers
 
 
 class PageRenderer:
@@ -192,29 +187,13 @@ class PageRenderer:
     def _render_column_headers(self, document: Any, page: PageContext) -> list[str]:
         # Similar logic to PaginatedStrategy.encode header section
 
-        header_elements = []
-        headers_to_process = []
+        header_elements: list[str] = []
 
-        if is_nested_header_list(document.rtf_column_header):
-            for section in document.rtf_column_header:
-                if section:
-                    headers_to_process.extend(section)
-        elif is_flat_header_list(document.rtf_column_header):
-            headers_to_process = document.rtf_column_header
-        elif is_single_header(document.rtf_column_header):
-            headers_to_process = [document.rtf_column_header]
-
-        for i, header in enumerate(headers_to_process):
-            if header is None:
-                continue
+        for i, header in enumerate(rendered_column_headers(document)):
             header_copy = deepcopy(header)
 
-            # Auto-populate header text from columns if missing and as_colheader is True
-            if (
-                header_copy.text is None
-                and is_single_body(document.rtf_body)
-                and document.rtf_body.as_colheader
-            ):
+            # Auto-populate header text from the column names if missing
+            if header_copy.text is None:
                 # Use processed page data columns
                 page_df = page.data
                 if isinstance(page_df, pl.DataFrame):
@@ -246,7 +225,7 @@ class PageRenderer:
             if (
                 page.is_first_page
                 and i == 0
-                and document.rtf_page.border_first
+                and document.rtf_page.border_first is not None
                 and header_copy.text is not None
             ):
                 if isinstance(header_copy.text, pl.DataFrame):
