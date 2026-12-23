@@ -37,30 +37,6 @@ def is_nested_header_list(
     return isinstance(header, list) and len(header) > 0 and isinstance(header[0], list)
 
 
-def rendered_column_headers(document: Any) -> list[RTFColumnHeader]:
-    """Get the column headers that produce a table row on each page.
-
-    A header without text is filled with the column names of the data. It is not
-    rendered if the body sets `as_colheader=False`.
-    """
-    headers = document.rtf_column_header
-    if not headers:
-        return []
-
-    if is_single_header(headers):
-        headers = [headers]
-    elif is_nested_header_list(headers):
-        headers = [header for section in headers for header in section or []]
-
-    body = document.rtf_body
-    fill_text = not is_single_body(body) or body.as_colheader
-    return [
-        header
-        for header in headers
-        if header is not None and (header.text or (header.text is None and fill_text))
-    ]
-
-
 def is_flat_header_list(
     header: Any,
 ) -> TypeGuard[list[RTFColumnHeader | None]]:

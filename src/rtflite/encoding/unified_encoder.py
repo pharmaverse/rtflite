@@ -6,12 +6,12 @@ import polars as pl
 
 from rtflite import RTFDocument
 
-from ..attributes import BroadcastValue
 from ..input import RTFBody
 from ..pagination.processor import PageFeatureProcessor
 from ..pagination.strategies import PageContext, PaginationContext, StrategyRegistry
 from ..pagination.strategies.defaults import DefaultPaginationStrategy
 from ..pagination.strategies.grouping import PageByStrategy, SublineStrategy
+from ..resolve import resolve_document, select_rows
 from ..row import Utils
 from ..services import RTFEncodingService
 from ..services.color_service import color_service
@@ -143,7 +143,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
         # Post-pagination fixup
         if is_single_body(rtf_body):
-            self._apply_data_post_processing(pages, processed_df, rtf_body)
+            self._apply_data_post_processing(
+                pages, processed_df, rtf_body, processed_attrs
+            )
 
         # E. Process & Render Pages
         section_rtf_chunks = []
@@ -165,6 +167,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
     def encode(self, document: Any) -> str:
         """Encode the document using the unified pipeline."""
+        document = resolve_document(document)
+
         # Color indices depend on the color table of the document being encoded
         color_service.set_document_context(document)
         try:
@@ -214,7 +218,13 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
         return result
 
-    def _apply_data_post_processing(self, pages, processed_df, rtf_body):
+    def _apply_data_post_processing(
+        self,
+        pages: list[PageContext],
+        processed_df: pl.DataFrame,
+        rtf_body: RTFBody,
+        processed_attrs: RTFBody,
+    ) -> None:
         """Sync page data with processed dataframe and handle group_by restoration."""
         # 1. Replace data slices
         # We assume the pagination strategy preserved the row order and counts
@@ -224,6 +234,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
         for page in pages:
             rows = page.data.height
             page.data = processed_df.slice(current_idx, rows)
+            page.table_attrs = select_rows(
+                processed_attrs, current_idx, current_idx + rows, processed_df.height
+            )
             current_idx += rows
 
         # 2. Re-implementation of group_by logic
@@ -251,24 +264,16 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
     def _encode_figure_only(self, document: RTFDocument):
         """Encode a figure-only document."""
-        from copy import deepcopy
-
         from ..figure import rtf_read_figure
 
-        if not document.rtf_figure or not document.rtf_figure.figures:
-            return ""
+        if document.rtf_figure is None:
+            raise ValueError("Either 'df' or 'rtf_figure' must be provided")
 
         figs, formats = rtf_read_figure(document.rtf_figure.figures)
         num = len(figs)
 
         # Pre-calculate shared elements
         title = self.encoding_service.encode_title(document.rtf_title, method="line")
-
-        # For figure-only documents, footnote should be as_table=False
-        footnote_component = document.rtf_footnote
-        if footnote_component is not None:
-            footnote_component = deepcopy(footnote_component)
-            footnote_component.as_table = False
 
         # Determine which elements should show on each page
         show_title_on_all = document.rtf_page.page_title == "all"
@@ -322,14 +327,14 @@ class UnifiedRTFEncoder(EncodingStrategy):
             parts.append(r"\par ")
 
             # Footnote based on page settings
-            if footnote_component is not None and (
+            if document.rtf_footnote is not None and (
                 show_footnote_on_all
                 or (document.rtf_page.page_footnote == "first" and is_first)
                 or (document.rtf_page.page_footnote == "last" and is_last)
             ):
                 footnote_content = "\n".join(
                     self.encoding_service.encode_footnote(
-                        footnote_component,
+                        document.rtf_footnote,
                         page_number=i + 1,
                         page_col_width=document.rtf_page.col_width,
                     )
@@ -368,32 +373,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
         Returns:
             Complete RTF string
         """
-
-        from ..type_guards import is_nested_header_list
-
-        # Calculate column counts for border management
-        if isinstance(document.df, list):
-            first_section_cols = document.df[0].shape[1] if document.df else 0
-        else:
-            first_section_cols = document.df.shape[1] if document.df is not None else 0
-
-        # Document structure components
-        # rtf_title is handled per section via temp_document and renderer
-        # so we don't need to pre-calculate it here.
-
-        # Handle page borders (use first section for dimensions)
-        # doc_border_top is not used in this scope
-        doc_border_bottom_list = BroadcastValue(
-            value=document.rtf_page.border_last, dimension=(1, first_section_cols)
-        ).to_list()
-        doc_border_bottom = (
-            doc_border_bottom_list[0] if doc_border_bottom_list else None
-        )
-
         # Encode sections
         all_section_content = []
-        is_nested_headers = is_nested_header_list(document.rtf_column_header)
-
         df_list = (
             document.df
             if isinstance(document.df, list)
@@ -412,94 +393,48 @@ class UnifiedRTFEncoder(EncodingStrategy):
         for i, (section_df, section_body) in enumerate(
             zip(df_list, body_list, strict=True)
         ):
-            # Determine column headers for this section
-            section_headers_obj = None
-            if is_nested_headers:
-                if isinstance(document.rtf_column_header, list) and i < len(
-                    document.rtf_column_header
-                ):
-                    section_headers_obj = document.rtf_column_header[i]
-            else:
-                # Flat format - only apply to first section
-                if i == 0:
-                    section_headers_obj = document.rtf_column_header
-
             # Create a temporary document for this section
             # We need to adjust page borders:
             # - border_first only applies to the first section
             # - border_last only applies to the last section
-            section_page = document.rtf_page.model_copy()
-            if i > 0:
-                section_page.border_first = None
-            if i < len(df_list) - 1:
-                section_page.border_last = None
+            is_last = i == len(df_list) - 1
+            section_page = document.rtf_page.model_copy(
+                update={
+                    "border_first": document.rtf_page.border_first if i == 0 else None,
+                    "border_last": document.rtf_page.border_last if is_last else None,
+                }
+            )
 
             # Handle component visibility across sections
-            # Use model_copy to avoid modifying original document components
-            section_title = (
-                document.rtf_title.model_copy() if document.rtf_title else None
-            )
-            section_footnote = (
-                document.rtf_footnote.model_copy() if document.rtf_footnote else None
-            )
-            section_source = (
-                document.rtf_source.model_copy() if document.rtf_source else None
-            )
-            section_subline = (
-                document.rtf_subline.model_copy() if document.rtf_subline else None
-            )
-            section_page_header = (
-                document.rtf_page_header.model_copy()
-                if document.rtf_page_header
-                else None
-            )
-            section_page_footer = (
-                document.rtf_page_footer.model_copy()
-                if document.rtf_page_footer
-                else None
-            )
+            section_title = document.rtf_title
+            section_subline = document.rtf_subline
+            section_footnote = document.rtf_footnote
+            section_source = document.rtf_source
 
             # Title: if "first", only show on first section
             # Also suppress if this section continues on the same page (new_page=False)
-            if i > 0:
-                should_suppress = not section_body.new_page
-
-                if (document.rtf_page.page_title == "first") or should_suppress:
-                    if section_title:
-                        section_title.text = None
-                    if section_subline:
-                        section_subline.text = None
-
-                # Suppress Page Header/Footer for continuous sections
-                if should_suppress:
-                    if section_page_header:
-                        section_page_header.text = None
-                    if section_page_footer:
-                        section_page_footer.text = None
+            if i > 0 and (
+                document.rtf_page.page_title == "first" or not section_body.new_page
+            ):
+                section_title = None
+                section_subline = None
 
             # Footnote/Source: if "last", only show on last section
-            # For continuous sections, suppress them unless it's the last one.
-            if i < len(df_list) - 1:
-                should_suppress = not body_list[
-                    i + 1
-                ].new_page  # Next section continues
-
-                if document.rtf_page.page_footnote == "last" and section_footnote:
-                    section_footnote.text = None
-                if document.rtf_page.page_source == "last" and section_source:
-                    section_source.text = None
+            if not is_last:
+                if document.rtf_page.page_footnote == "last":
+                    section_footnote = None
+                if document.rtf_page.page_source == "last":
+                    section_source = None
 
             # Use model_copy to safely create a new instance with updated fields
             temp_document = document.model_copy(
                 update={
                     "df": section_df,
                     "rtf_body": section_body,
-                    "rtf_column_header": section_headers_obj,
+                    "rtf_column_header": document.rtf_column_header[i],
                     "rtf_page": section_page,
                     "rtf_title": section_title,
                     "rtf_subline": section_subline,
-                    "rtf_page_header": section_page_header,
-                    "rtf_page_footer": section_page_footer,
                     "rtf_footnote": section_footnote,
                     "rtf_source": section_source,
                 }
@@ -510,22 +445,6 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 temp_document, section_df, section_body
             )
             all_section_content.extend(section_body_content)
-
-        # Handle bottom borders on last section
-        if document.rtf_footnote is not None and doc_border_bottom is not None:
-            document.rtf_footnote.border_bottom = BroadcastValue(
-                value=document.rtf_footnote.border_bottom, dimension=(1, 1)
-            ).update_row(0, [doc_border_bottom[0]])
-        else:
-            # Apply bottom border to last section's last row
-            if is_list_body(document.rtf_body) and isinstance(document.df, list):
-                last_section_body = document.rtf_body[-1]
-                last_section_dim = document.df[-1].shape
-                if last_section_dim[0] > 0 and doc_border_bottom is not None:
-                    last_section_body.border_bottom = BroadcastValue(
-                        value=last_section_body.border_bottom,
-                        dimension=last_section_dim,
-                    ).update_row(last_section_dim[0] - 1, doc_border_bottom)
 
         return "\n".join(
             [
@@ -549,37 +468,3 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 if item is not None
             ]
         )
-
-        # 3. Standard Pipeline
-        color_service.set_document_context(document)
-
-        page_rtf_chunks = self._encode_body_section(
-            document, document.df, document.rtf_body
-        )
-
-        # F. Assembly
-        result = "\n".join(
-            [
-                item
-                for item in [
-                    self.encoding_service.encode_document_start(),
-                    self.encoding_service.encode_font_table(),
-                    self.encoding_service.encode_color_table(document),
-                    "\n",
-                    self.encoding_service.encode_page_header(
-                        document.rtf_page_header, method="line"
-                    ),
-                    self.encoding_service.encode_page_footer(
-                        document.rtf_page_footer, method="line"
-                    ),
-                    self.encoding_service.encode_page_settings(document.rtf_page),
-                    "\n".join(page_rtf_chunks),
-                    "\n\n",
-                    "}",
-                ]
-                if item is not None
-            ]
-        )
-
-        color_service.clear_document_context()
-        return result

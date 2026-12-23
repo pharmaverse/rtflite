@@ -80,7 +80,7 @@ class RTFConstants:
         "l": "\\ql",  # Left
         "c": "\\qc",  # Center
         "r": "\\qr",  # Right
-        "d": "\\qd",  # Distributed
+        "d": "\\qj",  # Same as justified, like in r2rtf
         "j": "\\qj",  # Justified
     }
 
@@ -105,12 +105,21 @@ class RTFConstants:
         "triple": "\\brdrtriple",
         "wavy": "\\brdrwavy",
         "double-wavy": "\\brdrwavydb",
-        "striped": "\\brdrengrave",
+        "striped": "\\brdrdashdotstr",
         "embossed": "\\brdremboss",
         "engraved": "\\brdrengrave",
         "frame": "\\brdrframe",
         "": "",  # No border
     }
+
+    BORDER_STYLE_ALIASES: Final[Mapping[str, str]] = {
+        "dot": "dotted",
+        "dash": "dashed",
+        "small dash": "small-dash",
+        "dot dash": "dash-dotted",
+        "dot dot": "dash-dot-dotted",
+    }
+    """Border styles with a different name in r2rtf."""
 
     # === Vertical Alignment Codes ===
     VERTICAL_ALIGNMENT_CODES: Final[Mapping[str, str]] = {
@@ -121,6 +130,9 @@ class RTFConstants:
         "merge_rest": "\\clvertalc\\clvmrg",
         "": "",
     }
+
+    VERTICAL_ALIGNMENT_ALIASES: Final[Mapping[str, str]] = {"middle": "center"}
+    """Vertical alignments with a different name in r2rtf."""
 
     # === Character Conversion Mapping ===
     RTF_CHAR_MAPPING: Final[Mapping[str, str]] = {

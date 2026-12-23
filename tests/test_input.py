@@ -78,7 +78,7 @@ def test_rtf_encode_with_title():
         df=TestData.df1(),
         rtf_title=RTFTitle(text=["title 1", "title 2"], text_font_size=[1, 2]),
     )
-    assert rtf_doc.rtf_title.text_font_size == (1.0, 2.0)
+    assert rtf_doc.rtf_title.text_font_size == [1.0, 2.0]
 
     # Test that document encodes successfully with title
     rtf_output = rtf_doc.rtf_encode()
@@ -640,7 +640,7 @@ def test_rtf_footnote_and_source_multipage_mixed():
     # Create document with footnote as table and source as plain text
     doc_mixed = RTFDocument(
         df=df_large,
-        rtf_page=RTFPage(nrow=10),  # Force 3 pages
+        rtf_page=RTFPage(nrow=11),  # Force 3 pages with 8 rows of data
         rtf_body=RTFBody(),
         rtf_footnote=RTFFootnote(
             text=[
@@ -663,7 +663,7 @@ def test_rtf_footnote_and_source_multipage_mixed():
     # Create opposite configuration for comparison
     doc_mixed_opposite = RTFDocument(
         df=df_large,
-        rtf_page=RTFPage(nrow=10),
+        rtf_page=RTFPage(nrow=11),
         rtf_body=RTFBody(),
         rtf_footnote=RTFFootnote(
             text=[

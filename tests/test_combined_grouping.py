@@ -26,7 +26,6 @@ class TestCombinedGrouping:
             nrow=10,
             orientation="landscape",
         )
-        rtf_page._set_default()
 
         rtf_body = RTFBody(
             page_by=["study"],

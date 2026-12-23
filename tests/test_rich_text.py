@@ -285,7 +285,8 @@ class TestDocument:
         document = rtf.RTFDocument(
             df=pl.DataFrame({"a": [rtf.rich_text("{.alert x}", ALERT)]})
         )
-        document.rtf_body.text_format = ["invalid"]
+        document.rtf_body.text_format = "b"
+        document.rtf_body.text_format[0][0] = "invalid"
         with pytest.raises(ValueError):
             document.rtf_encode()
         assert color_service._current_document_colors is None

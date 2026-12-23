@@ -10,8 +10,52 @@
   Formatted text works in table cells, column headers, titles, footnotes, and
   all other text components (#41).
 
+- Column headers can be written as in r2rtf, for example
+  `RTFColumnHeader(text="A | B | C")`. A header with a different number of cells
+  than the table spans the width of the table (#245).
+- `text_space` and `text_font_size` accept fractional values such as `1.5` and
+  `9.5` (#244).
+- Border styles and vertical justification accept the names used by r2rtf, such
+  as `"dash"` and `"middle"` (#246).
+
+### Breaking changes
+
+These changes can cause errors in code that ran before, in most cases with
+output that was not as requested.
+
+- Unknown arguments, such as `RTFPage(orientaton="landscape")`, are errors, and
+  values are checked when they are assigned to a component. Before, unknown
+  arguments were ignored (#235).
+- Lists must have the right number of values: one, or one for each column, line of
+  text, or header cell. Tuples have one value for each row of the table. Before,
+  values were repeated or dropped (#244). The same applies to `col_rel_width`
+  (#245).
+- `RTFDocument` does not modify its components, so they can be used for several
+  documents. Resolved column widths are no longer visible in
+  `rtf_body.col_rel_width` (#245).
+- `text`, and the attributes of titles and other text components, are stored as
+  lists instead of tuples (#244).
+- `text_justification="d"` is the same as `"j"`, like in r2rtf (#246).
+
 ### Bug fixes
 
+- Report the name of the argument and the allowed values for invalid values,
+  instead of `AttributeError: __field_name__`. Negative margins, figure sizes that
+  are not positive, and `RTFFigure` without figures are errors (#234).
+- Fix attributes with one value for each row, which started again with the first
+  row on every page (#244).
+- Fix titles, footnotes, and sources with different attributes for each line of
+  text, which used the attributes of one line for all of them (#244).
+- Count the default column header as a row of the page, like other column headers
+  and like r2rtf. Documents with the default column header can have one row less on
+  each page (#241).
+- Fix `rtf_encode()` giving a different result when it is called again for a
+  document with several sections (#245).
+- Fix sublines, page headers, and page footers with
+  `text_indent_reference="table"`, which added space above and below the text
+  (#236).
+- Fix the `"striped"` border style, which was the same as `"engraved"`, and the
+  font family of Cambria in the font table (#246).
 - Fix pandas DataFrames, pyarrow Tables, and polars LazyFrames being rejected as
   input. Other data frames supported by narwhals work as well (#227).
 - Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first body row now
@@ -40,6 +84,7 @@
 - Add the `all` extra, which installs all optional dependencies (#251).
 - Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
+- Check the bodies of functions without type annotations with mypy (#251).
 
 ## rtflite 2.6.0
 

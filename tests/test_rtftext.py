@@ -17,10 +17,10 @@ class TestTextWidthAndLineCalculation:
             text_justification=["c"],
         )
 
-        assert title.text == ("Sample Title",)
-        assert title.text_font == (2,)
-        assert title.text_font_size == (14,)
-        assert title.text_justification == ("c",)
+        assert title.text == ["Sample Title"]
+        assert title.text_font == [2]
+        assert title.text_font_size == [14]
+        assert title.text_justification == ["c"]
 
     def test_direct_string_width_calculation(self):
         """Test direct string width calculation using get_string_width function"""

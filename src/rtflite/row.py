@@ -17,6 +17,11 @@ BORDER_CODES = RTFConstants.BORDER_CODES
 
 VERTICAL_ALIGNMENT_CODES = RTFConstants.VERTICAL_ALIGNMENT_CODES
 
+# Names used by r2rtf
+BORDER_STYLE_ALIASES = RTFConstants.BORDER_STYLE_ALIASES
+
+VERTICAL_ALIGNMENT_ALIASES = RTFConstants.VERTICAL_ALIGNMENT_ALIASES
+
 
 class Utils:
     @staticmethod
@@ -63,7 +68,7 @@ class TextContent(BaseModel):
 
     text: str = Field(..., description="The text content")
     font: int = Field(default=1, description="Font index")
-    size: int = Field(default=9, description="Font size")
+    size: float = Field(default=9, description="Font size in points")
     format: str | None = Field(
         default=None,
         description=(
@@ -79,7 +84,7 @@ class TextContent(BaseModel):
     indent_first: int = Field(default=0, description="First line indent")
     indent_left: int = Field(default=0, description="Left indent")
     indent_right: int = Field(default=0, description="Right indent")
-    space: int = Field(default=1, description="Line spacing")
+    space: float = Field(default=1, description="Line spacing")
     space_before: int = Field(
         default=RTFConstants.DEFAULT_SPACE_BEFORE, description="Space before paragraph"
     )
@@ -102,20 +107,16 @@ class TextContent(BaseModel):
             rtf.append("\\hyphpar0")
 
         # Spacing
+        if self.space != 1:
+            line_spacing = round(self.space * RTFConstants.LINE_SPACING_FACTOR)
+            rtf.append(f"\\sl{line_spacing}\\slmult1")
         rtf.append(f"\\sb{self.space_before}")
         rtf.append(f"\\sa{self.space_after}")
-        if self.space != 1:
-            rtf.append(
-                f"\\sl{int(self.space * RTFConstants.LINE_SPACING_FACTOR)}\\slmult1"
-            )
 
         # Indentation
-        indent_first = self.indent_first / RTFConstants.TWIPS_PER_INCH
-        indent_left = self.indent_left / RTFConstants.TWIPS_PER_INCH
-        indent_right = self.indent_right / RTFConstants.TWIPS_PER_INCH
-        rtf.append(f"\\fi{Utils._inch_to_twip(indent_first)}")
-        rtf.append(f"\\li{Utils._inch_to_twip(indent_left)}")
-        rtf.append(f"\\ri{Utils._inch_to_twip(indent_right)}")
+        rtf.append(f"\\fi{self.indent_first}")
+        rtf.append(f"\\li{self.indent_left}")
+        rtf.append(f"\\ri{self.indent_right}")
 
         # Justification
         if self.justification not in TEXT_JUSTIFICATION_CODES:
@@ -133,7 +134,7 @@ class TextContent(BaseModel):
         rtf = []
 
         # Size (RTF uses half-points)
-        rtf.append(f"\\fs{self.size * 2}")
+        rtf.append(f"\\fs{round(self.size * 2)}")
 
         # Font
         rtf.append(f"{{\\f{int(self.font - 1)}")

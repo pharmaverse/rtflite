@@ -6,19 +6,13 @@ All complex logic has been delegated to specialized services and strategies.
 
 import shutil
 import tempfile
-from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import polars as pl
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    PrivateAttr,
-    field_validator,
-    model_validator,
-)
+from pydantic import Field, ValidationInfo, field_validator, model_validator
 
+from .attributes import RTFComponent
 from .convert import LibreOfficeConverter
 from .dataframe import to_polars
 from .input import (
@@ -33,10 +27,10 @@ from .input import (
     RTFSubline,
     RTFTitle,
 )
-from .row import Utils
+from .resolve import resolve_document
 
 
-class RTFDocument(BaseModel):
+class RTFDocument(RTFComponent):
     """Main class for creating RTF documents with tables, text, and figures.
 
     RTFDocument is the central class for generating Rich Text Format (RTF) files
@@ -131,9 +125,6 @@ class RTFDocument(BaseModel):
         write_rtf(file_path): Write the RTF document to a file.
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-    _table_space: int = PrivateAttr(default=0)
-
     # Core data
     df: pl.DataFrame | list[pl.DataFrame] | None = Field(
         default=None,
@@ -163,7 +154,7 @@ class RTFDocument(BaseModel):
         default=None, description="Subject line text to appear below the title"
     )
     rtf_column_header: (
-        Sequence[RTFColumnHeader] | Sequence[Sequence[RTFColumnHeader | None]]
+        list[RTFColumnHeader] | list[list[RTFColumnHeader | None] | None]
     ) = Field(
         default_factory=lambda: [RTFColumnHeader()],
         description=(
@@ -193,41 +184,44 @@ class RTFDocument(BaseModel):
         default=None, description="Figure/image content to embed in the document"
     )
 
-    @field_validator("rtf_column_header", mode="before")
-    def convert_column_header_to_list(cls, v):
-        """Convert single RTFColumnHeader to list or handle nested list format"""
-        if v is not None and isinstance(v, RTFColumnHeader):
-            return [v]
-        return v
-
-    @field_validator("rtf_body", mode="before")
-    def normalize_rtf_body_sequence(cls, v):
-        """Convert non-list body sequences to lists before validation."""
-        if (
-            v is not None
-            and not isinstance(v, (RTFBody, list, str, bytes, bytearray))
-            and isinstance(v, Sequence)
-        ):
-            return list(v)
-        return v
-
-    @model_validator(mode="before")
+    @field_validator("df", mode="before")
     @classmethod
-    def validate_dataframe(cls, values):
-        """Convert DataFrame(s) to polars for internal processing."""
-        if "df" in values and values["df"] is not None:
-            df = values["df"]
-            if not isinstance(df, list):
-                return {**values, "df": to_polars(df)}
+    def convert_data_frame(cls, v):
+        """Convert data frames to polars for internal processing."""
+        if v is None:
+            return v
+        if not isinstance(v, (list, tuple)):
+            return to_polars(v)
 
-            converted_dfs = []
-            for i, single_df in enumerate(df):
-                try:
-                    converted_dfs.append(to_polars(single_df))
-                except ValueError as e:
-                    raise ValueError(f"Invalid `df` at index {i}: {e}") from e
-            return {**values, "df": converted_dfs}
-        return values
+        converted = []
+        for i, df in enumerate(v):
+            try:
+                converted.append(to_polars(df))
+            except ValueError as e:
+                raise ValueError(f"Invalid `df` at index {i}: {e}") from e
+        return converted
+
+    @field_validator("rtf_column_header", mode="before")
+    @classmethod
+    def convert_column_header_to_list(cls, v):
+        """Convert a single header and sequences of headers to lists."""
+        if isinstance(v, RTFColumnHeader):
+            return [v]
+        if isinstance(v, (list, tuple)):
+            return [list(item) if isinstance(item, tuple) else item for item in v]
+        return v
+
+    @field_validator("rtf_body")
+    @classmethod
+    def unwrap_single_body(cls, v, info: ValidationInfo):
+        """Convert a list with the body of a single data frame."""
+        if isinstance(info.data.get("df"), pl.DataFrame) and isinstance(v, list):
+            if len(v) != 1:
+                raise ValueError(
+                    "When df is a single DataFrame, rtf_body must be a single RTFBody"
+                )
+            return v[0]
+        return v
 
     @model_validator(mode="after")
     def validate_column_names(self):
@@ -275,12 +269,9 @@ class RTFDocument(BaseModel):
                 )
 
             # Validate rtf_column_header if it's nested list format
-            if (
-                isinstance(self.rtf_column_header, list)
-                and self.rtf_column_header
-                and isinstance(self.rtf_column_header[0], list)
-                and len(self.rtf_column_header) != len(self.df)
-            ):
+            if any(
+                isinstance(headers, list) for headers in self.rtf_column_header
+            ) and len(self.rtf_column_header) != len(self.df):
                 raise ValueError(
                     "rtf_column_header nested list length "
                     f"({len(self.rtf_column_header)}) must match df list "
@@ -295,16 +286,11 @@ class RTFDocument(BaseModel):
         else:
             if self.rtf_body is None:
                 raise ValueError("When df is a single DataFrame, rtf_body is required")
-            if isinstance(self.rtf_body, list):
-                if len(self.rtf_body) != 1:
-                    raise ValueError(
-                        "When df is a single DataFrame, rtf_body must be a "
-                        "single RTFBody"
-                    )
-                self.rtf_body = self.rtf_body[0]
             # Single section validation (existing logic)
             self._validate_section_columns(self.df, self.rtf_body, 0)
 
+        # Report arguments that do not match the data
+        resolve_document(self)
         return self
 
     def _validate_section_columns(self, df, body, section_index):
@@ -333,77 +319,8 @@ class RTFDocument(BaseModel):
                         f"`subline_by` column {column} not found in {section_label}"
                     )
 
-    def __init__(self, **data):
+    def __init__(self, **data: Any) -> None:
         super().__init__(**data)
-
-        # Set default column widths based on DataFrame dimensions when a
-        # DataFrame is provided.
-        if self.df is not None:
-            is_multi_section = isinstance(self.df, list)
-
-            if is_multi_section:
-                # Handle multi-section documents
-                for section_df, section_body in zip(
-                    self.df, self.rtf_body, strict=True
-                ):
-                    dim = section_df.shape
-                    if section_body.col_rel_width is None:
-                        section_body.col_rel_width = [1] * dim[1]
-                    elif len(section_body.col_rel_width) == 1 and dim[1] > 1:
-                        section_body.col_rel_width = section_body.col_rel_width * dim[1]
-
-                # Handle column headers for multi-section
-                if self.rtf_column_header and isinstance(
-                    self.rtf_column_header[0], list
-                ):
-                    # Nested list format: [[header1], [header2], [None]]
-                    for section_headers, section_body in zip(
-                        self.rtf_column_header, self.rtf_body, strict=True
-                    ):
-                        if section_headers:  # Skip if [None]
-                            for header in section_headers:
-                                if header and header.col_rel_width is None:
-                                    header.col_rel_width = (
-                                        section_body.col_rel_width.copy()
-                                    )
-                elif self.rtf_column_header:
-                    # Flat list format - apply to first section only
-                    for header in self.rtf_column_header:
-                        if header.col_rel_width is None:
-                            header.col_rel_width = self.rtf_body[0].col_rel_width.copy()
-            else:
-                # Handle single section documents (existing logic)
-                dim = self.df.shape
-                if self.rtf_body.col_rel_width is None:
-                    self.rtf_body.col_rel_width = [1] * dim[1]
-                elif len(self.rtf_body.col_rel_width) == 1 and dim[1] > 1:
-                    self.rtf_body.col_rel_width = self.rtf_body.col_rel_width * dim[1]
-
-                # Inherit col_rel_width from rtf_body to rtf_column_header if
-                # not specified
-                if self.rtf_column_header:
-                    for header in self.rtf_column_header:
-                        if header.col_rel_width is None:
-                            header.col_rel_width = self.rtf_body.col_rel_width.copy()
-
-        # Calculate table spacing for text components
-        self._table_space = int(
-            Utils._inch_to_twip(self.rtf_page.width - self.rtf_page.col_width) / 2
-        )
-
-        # Apply table spacing to text components if needed
-        self._apply_table_spacing()
-
-    def _apply_table_spacing(self):
-        """Apply table-based spacing to text components that reference the table."""
-        for component in [self.rtf_subline, self.rtf_page_header, self.rtf_page_footer]:
-            if component is not None and component.text_indent_reference == "table":
-                component.text_space_before = (
-                    self._table_space + component.text_space_before
-                )
-                component.text_space_after = (
-                    self._table_space + component.text_space_after
-                )
 
     def rtf_encode(self) -> str:
         """Generate the complete RTF document as a string.

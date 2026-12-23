@@ -1,15 +1,20 @@
+"""Attributes shared by the components of a document."""
+
 import math
-from collections.abc import MutableSequence, Sequence
-from typing import Any
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from typing import Annotated, Any
 
 import polars as pl
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from rtflite.dataframe import is_data_frame, to_polars
 from rtflite.row import (
     BORDER_CODES,
+    BORDER_STYLE_ALIASES,
     FORMAT_CODES,
+    ROW_JUSTIFICATION_CODES,
     TEXT_JUSTIFICATION_CODES,
+    VERTICAL_ALIGNMENT_ALIASES,
     VERTICAL_ALIGNMENT_CODES,
     Border,
     Cell,
@@ -17,213 +22,159 @@ from rtflite.row import (
     TextContent,
     Utils,
 )
-from rtflite.services.color_service import color_service
 from rtflite.strwidth import get_string_width, split_lines
+
+PositiveInt = Annotated[int, Field(gt=0)]
+PositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 def _to_nested_list(v):
+    """Convert a value to a list of rows.
+
+    A list has one value for each column, and a tuple one value for each row.
+    """
     if v is None:
         return None
 
     if isinstance(v, (int, str, float, bool)):
-        v = [[v]]
-
-    if isinstance(v, Sequence):
-        if isinstance(v, list) and any(
-            isinstance(item, (str, int, float, bool)) for item in v
-        ):
-            v = [v]
-        elif isinstance(v, list) and all(isinstance(item, list) for item in v):
-            v = v
-        elif isinstance(v, tuple):
-            v = [[item] for item in v]
-        else:
-            raise TypeError("Invalid value type. Must be a list or tuple.")
+        return [[v]]
 
     if is_data_frame(v):
-        v = [list(row) for row in to_polars(v).rows()]
+        return [list(row) for row in to_polars(v).rows()]
 
     # Convert numpy arrays or array-like objects to lists
     if hasattr(v, "__array__") and hasattr(v, "tolist"):
-        v = v.tolist()
+        return _to_nested_list(v.tolist())
 
-    return v
+    if not isinstance(v, (list, tuple)):
+        raise ValueError(
+            "Expected a single value, a list, a tuple, a nested list, or a data "
+            f"frame, got {type(v).__name__}"
+        )
+
+    if v and all(isinstance(row, (list, tuple)) for row in v):
+        lengths = {len(row) for row in v}
+        if len(lengths) > 1:
+            raise ValueError(
+                "All rows must have the same number of values, got rows with "
+                f"{' and '.join(map(str, sorted(lengths)))} values"
+            )
+        return [list(row) for row in v]
+
+    if isinstance(v, tuple):
+        return [[item] for item in v]
+    return [v] if v else []
 
 
-class TextAttributes(BaseModel):
+def to_line_values(v):
+    """Convert a value to a list with one value for each line of text."""
+    rows = _to_nested_list(v)
+    if not rows:
+        return rows
+    if len(rows) == 1:
+        return rows[0]
+    if len(rows[0]) != 1:
+        raise ValueError("Expected a single value or one value for each line of text")
+    return [row[0] for row in rows]
+
+
+def lookup_value(value: Sequence[Any] | None, row: int, column: int = 0) -> Any:
+    """Get the value of an attribute for a cell or a line of text."""
+    if not value:
+        return None
+    item = value[row % len(value)]
+    if isinstance(item, (list, tuple)):
+        return item[column % len(item)] if item else None
+    return item
+
+
+def _iter_values(value: Sequence[Any]) -> Iterator[Any]:
+    for item in value:
+        if isinstance(item, list):
+            yield from item
+        else:
+            yield item
+
+
+def _map_values(value: Sequence[Any], function: Callable[[Any], Any]) -> list[Any]:
+    return [
+        [function(item) for item in row] if isinstance(row, list) else function(row)
+        for row in value
+    ]
+
+
+def check_choice(
+    value: Any,
+    label: str,
+    choices: Iterable[Any],
+    aliases: Mapping[Any, Any] | None = None,
+) -> Any:
+    """Check a value and convert the spelling used by r2rtf, if it is different."""
+    value = (aliases or {}).get(value, value)
+    if value not in choices:
+        allowed = ", ".join(repr(choice) for choice in choices)
+        raise ValueError(f"Invalid {label}: {value!r}. Must be one of: {allowed}")
+    return value
+
+
+def _check_color(color: str, label: str) -> str:
+    # The other services depend on this module
+    from rtflite.services.color_service import color_service
+
+    # An empty string means no color
+    if color and not color_service.validate_color(color):
+        suggestions = color_service.get_color_suggestions(color, 3)
+        hint = f" Did you mean: {', '.join(suggestions)}?" if suggestions else ""
+        raise ValueError(f"Invalid {label}: '{color}'.{hint}")
+    return color
+
+
+class RTFComponent(BaseModel):
+    """Base class for documents and their components.
+
+    Unknown arguments are errors, and values are also checked when they are assigned.
+    """
+
+    model_config = ConfigDict(
+        arbitrary_types_allowed=True, extra="forbid", validate_assignment=True
+    )
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        previous = dict(self.__dict__)
+        try:
+            super().__setattr__(name, value)
+        except ValidationError:
+            # Validators of the model run after the value is assigned
+            self.__dict__.update(previous)
+            raise
+
+
+class TextAttributes(RTFComponent):
     """Base class for text-related attributes in RTF components"""
 
     text_font: list[int] | list[list[int]] | None = Field(
         default=None, description="Font number for text"
     )
-
-    @field_validator("text_font", mode="after")
-    def validate_text_font(cls, v):
-        if v is None:
-            return v
-
-        # Check if it's a nested list
-        if v and isinstance(v[0], list):
-            for row in v:
-                for font in row:
-                    if font not in Utils._font_type()["type"]:
-                        raise ValueError(f"Invalid font number: {font}")
-        else:
-            # Flat list
-            for font in v:
-                if font not in Utils._font_type()["type"]:
-                    raise ValueError(f"Invalid font number: {font}")
-        return v
-
     text_format: list[str] | list[list[str]] | None = Field(
         default=None,
         description="Text formatting (e.g. 'b' for 'bold', 'i' for'italic')",
     )
-
-    @field_validator("text_format", mode="after")
-    def validate_text_format(cls, v):
-        if v is None:
-            return v
-
-        # Check if it's a nested list
-        if v and isinstance(v[0], list):
-            for row in v:
-                for format in row:
-                    for fmt in format:
-                        if fmt not in FORMAT_CODES:
-                            raise ValueError(f"Invalid text format: {fmt}")
-        else:
-            # Flat list
-            for format in v:
-                for fmt in format:
-                    if fmt not in FORMAT_CODES:
-                        raise ValueError(f"Invalid text format: {fmt}")
-        return v
-
     text_font_size: list[float] | list[list[float]] | None = Field(
         default=None, description="Font size in points"
     )
-
-    @field_validator("text_font_size", mode="after")
-    def validate_text_font_size(cls, v):
-        if v is None:
-            return v
-
-        # Check if it's a nested list
-        if v and isinstance(v[0], list):
-            for row in v:
-                for size in row:
-                    if size <= 0:
-                        raise ValueError(f"Invalid font size: {size}")
-        else:
-            # Flat list
-            for size in v:
-                if size <= 0:
-                    raise ValueError(f"Invalid font size: {size}")
-        return v
-
     text_color: list[str] | list[list[str]] | None = Field(
         default=None, description="Text color name or RGB value"
     )
-
-    @field_validator("text_color", mode="after")
-    def validate_text_color(cls, v):
-        if v is None:
-            return v
-
-        # Check if it's a nested list
-        if v and isinstance(v[0], list):
-            for row in v:
-                for color in row:
-                    # Allow empty string for "no color"
-                    if color and not color_service.validate_color(color):
-                        suggestions = color_service.get_color_suggestions(color, 3)
-                        suggestion_text = (
-                            f" Did you mean: {', '.join(suggestions)}?"
-                            if suggestions
-                            else ""
-                        )
-                        raise ValueError(
-                            f"Invalid text color: '{color}'.{suggestion_text}"
-                        )
-        else:
-            # Flat list
-            for color in v:
-                # Allow empty string for "no color"
-                if color and not color_service.validate_color(color):
-                    suggestions = color_service.get_color_suggestions(color, 3)
-                    suggestion_text = (
-                        f" Did you mean: {', '.join(suggestions)}?"
-                        if suggestions
-                        else ""
-                    )
-                    raise ValueError(f"Invalid text color: '{color}'.{suggestion_text}")
-        return v
-
     text_background_color: list[str] | list[list[str]] | None = Field(
         default=None, description="Background color name or RGB value"
     )
-
-    @field_validator("text_background_color", mode="after")
-    def validate_text_background_color(cls, v):
-        if v is None:
-            return v
-
-        # Check if it's a nested list
-        if v and isinstance(v[0], list):
-            for row in v:
-                for color in row:
-                    # Allow empty string for "no color"
-                    if color and not color_service.validate_color(color):
-                        suggestions = color_service.get_color_suggestions(color, 3)
-                        suggestion_text = (
-                            f" Did you mean: {', '.join(suggestions)}?"
-                            if suggestions
-                            else ""
-                        )
-                        raise ValueError(
-                            "Invalid text background color: "
-                            f"'{color}'.{suggestion_text}"
-                        )
-        else:
-            # Flat list
-            for color in v:
-                # Allow empty string for "no color"
-                if color and not color_service.validate_color(color):
-                    suggestions = color_service.get_color_suggestions(color, 3)
-                    suggestion_text = (
-                        f" Did you mean: {', '.join(suggestions)}?"
-                        if suggestions
-                        else ""
-                    )
-                    raise ValueError(
-                        f"Invalid text background color: '{color}'.{suggestion_text}"
-                    )
-        return v
-
     text_justification: list[str] | list[list[str]] | None = Field(
         default=None,
-        description="Text alignment ('l'=left, 'c'=center, 'r'=right, 'j'=justify)",
+        description=(
+            "Text alignment ('l'=left, 'c'=center, 'r'=right, 'j'=justified, "
+            "'d'=distributed)"
+        ),
     )
-
-    @field_validator("text_justification", mode="after")
-    def validate_text_justification(cls, v):
-        if v is None:
-            return v
-
-        # Check if it's a nested list
-        if v and isinstance(v[0], list):
-            for row in v:
-                for justification in row:
-                    if justification not in TEXT_JUSTIFICATION_CODES:
-                        raise ValueError(f"Invalid text justification: {justification}")
-        else:
-            # Flat list
-            for justification in v:
-                if justification not in TEXT_JUSTIFICATION_CODES:
-                    raise ValueError(f"Invalid text justification: {justification}")
-        return v
-
     text_indent_first: list[int] | list[list[int]] | None = Field(
         default=None, description="First line indent in twips"
     )
@@ -233,7 +184,7 @@ class TextAttributes(BaseModel):
     text_indent_right: list[int] | list[list[int]] | None = Field(
         default=None, description="Right indent in twips"
     )
-    text_space: list[int] | list[list[int]] | None = Field(
+    text_space: list[float] | list[list[float]] | None = Field(
         default=None, description="Line spacing multiplier"
     )
     text_space_before: list[int] | list[list[int]] | None = Field(
@@ -248,6 +199,13 @@ class TextAttributes(BaseModel):
     text_convert: list[bool] | list[list[bool]] | None = Field(
         default=[True], description="Convert LaTeX commands to Unicode characters"
     )
+
+    @classmethod
+    def _normalize_shape(cls, v: Any) -> Any:
+        """Convert the values of an attribute to the shape used by the component."""
+        if isinstance(v, (int, str, float, bool)):
+            return [v]
+        return v
 
     @field_validator(
         "text_font",
@@ -266,76 +224,111 @@ class TextAttributes(BaseModel):
         "text_convert",
         mode="before",
     )
-    def convert_to_list(cls, v):
-        """Convert single values to lists before validation."""
-        if v is not None and isinstance(v, (int, str, float, bool)):
-            return [v]
+    @classmethod
+    def normalize_text_attribute(cls, v):
+        return cls._normalize_shape(v)
+
+    @field_validator("text_font")
+    @classmethod
+    def validate_text_font(cls, v):
+        for font in _iter_values(v or []):
+            check_choice(font, "font number", Utils._font_type()["type"])
         return v
 
-    def _encode_text(self, text: Sequence[str], method: str) -> str | list[str]:
-        """Convert the RTF title into RTF syntax using the Text class."""
+    @field_validator("text_format")
+    @classmethod
+    def validate_text_format(cls, v):
+        for text_format in _iter_values(v or []):
+            for code in text_format:
+                check_choice(code, "text format", FORMAT_CODES)
+        return v
 
-        dim = [len(text), 1]
+    @field_validator("text_font_size")
+    @classmethod
+    def validate_text_font_size(cls, v):
+        for size in _iter_values(v or []):
+            if not 0 < size < math.inf:
+                raise ValueError(f"Invalid font size: {size}. Must be greater than 0")
+        return v
 
-        def get_broadcast_value(attr_name, row_idx, col_idx=0):
-            """Get broadcast value for an attribute at specified indices."""
-            attr_value = getattr(self, attr_name)
-            return BroadcastValue(value=attr_value, dimension=dim).iloc(
-                row_idx, col_idx
-            )
-
-        text_components = []
-        for i in range(dim[0]):
-            text_components.append(
-                TextContent(
-                    text=str(text[i]),
-                    font=get_broadcast_value("text_font", i),
-                    size=get_broadcast_value("text_font_size", i),
-                    format=get_broadcast_value("text_format", i),
-                    color=get_broadcast_value("text_color", i),
-                    background_color=get_broadcast_value("text_background_color", i),
-                    justification=get_broadcast_value("text_justification", i),
-                    indent_first=get_broadcast_value("text_indent_first", i),
-                    indent_left=get_broadcast_value("text_indent_left", i),
-                    indent_right=get_broadcast_value("text_indent_right", i),
-                    space=get_broadcast_value("text_space", i),
-                    space_before=get_broadcast_value("text_space_before", i),
-                    space_after=get_broadcast_value("text_space_after", i),
-                    convert=get_broadcast_value("text_convert", i),
-                    hyphenation=get_broadcast_value("text_hyphenation", i),
+    @field_validator("text_space")
+    @classmethod
+    def validate_text_space(cls, v):
+        for space in _iter_values(v or []):
+            if not 0 < space < math.inf:
+                raise ValueError(
+                    f"Invalid line spacing: {space}. Must be greater than 0"
                 )
-            )
+        return v
+
+    @field_validator("text_color")
+    @classmethod
+    def validate_text_color(cls, v):
+        for color in _iter_values(v or []):
+            _check_color(color, "text color")
+        return v
+
+    @field_validator("text_background_color")
+    @classmethod
+    def validate_text_background_color(cls, v):
+        for color in _iter_values(v or []):
+            _check_color(color, "text background color")
+        return v
+
+    @field_validator("text_justification")
+    @classmethod
+    def validate_text_justification(cls, v):
+        for justification in _iter_values(v or []):
+            check_choice(justification, "text justification", TEXT_JUSTIFICATION_CODES)
+        return v
+
+    def _text_content(self, text: str, row: int, column: int = 0) -> TextContent:
+        """Create the content of a cell or a line with its attributes."""
+        attributes = {
+            "font": self.text_font,
+            "size": self.text_font_size,
+            "format": self.text_format,
+            "color": self.text_color,
+            "background_color": self.text_background_color,
+            "justification": self.text_justification,
+            "indent_first": self.text_indent_first,
+            "indent_left": self.text_indent_left,
+            "indent_right": self.text_indent_right,
+            "space": self.text_space,
+            "space_before": self.text_space_before,
+            "space_after": self.text_space_after,
+            "convert": self.text_convert,
+            "hyphenation": self.text_hyphenation,
+        }
+        values = {
+            name: lookup_value(attribute, row, column)
+            for name, attribute in attributes.items()
+        }
+        return TextContent(
+            text=text, **{k: value for k, value in values.items() if value is not None}
+        )
+
+    def _encode_text(self, text: Sequence[str], method: str) -> str | list[str]:
+        """Convert lines of text into RTF syntax.
+
+        Args:
+            text: Lines of text.
+            method: "paragraph" for a list with one paragraph for each line, or
+                "line" for a single paragraph with line breaks. If the lines have
+                different paragraph formatting, "line" writes separate paragraphs.
+        """
+        lines = [self._text_content(str(line), i) for i, line in enumerate(text)]
 
         if method == "paragraph":
-            return [
-                text_component._as_rtf(method="paragraph")
-                for text_component in text_components
-            ]
+            return [line._as_rtf(method="paragraph") for line in lines]
 
         if method == "line":
-            line = "\\line".join(
-                [
-                    text_component._as_rtf(method="plain")
-                    for text_component in text_components
-                ]
-            )
-            return TextContent(
-                text=str(line),
-                font=get_broadcast_value("text_font", i),
-                size=get_broadcast_value("text_font_size", i),
-                format=get_broadcast_value("text_format", i),
-                color=get_broadcast_value("text_color", i),
-                background_color=get_broadcast_value("text_background_color", i),
-                justification=get_broadcast_value("text_justification", i),
-                indent_first=get_broadcast_value("text_indent_first", i),
-                indent_left=get_broadcast_value("text_indent_left", i),
-                indent_right=get_broadcast_value("text_indent_right", i),
-                space=get_broadcast_value("text_space", i),
-                space_before=get_broadcast_value("text_space_before", i),
-                space_after=get_broadcast_value("text_space_after", i),
-                convert=get_broadcast_value("text_convert", i),
-                hyphenation=get_broadcast_value("text_hyphenation", i),
-            )._as_rtf(method="paragraph_format")
+            formatting = [line._get_paragraph_formatting() for line in lines]
+            if len(set(formatting)) > 1:
+                return "".join(line._as_rtf(method="paragraph") for line in lines)
+
+            content = "\\line".join(line._as_rtf(method="plain") for line in lines)
+            return f"{{\\pard{formatting[0]}{content}\\par}}"
 
         raise ValueError(f"Invalid method: {method}")
 
@@ -357,33 +350,31 @@ class TextAttributes(BaseModel):
         if not text or available_width <= 0:
             return 1
 
-        # Create a dummy dimension for broadcast lookup
-        dim = (max(1, row_idx + 1), max(1, col_idx + 1))
-
-        # Get font attributes using broadcast logic - raise error if None
         if self.text_font is None:
             raise ValueError("text_font must be set to calculate lines")
-        font_broadcast = BroadcastValue(value=self.text_font, dimension=dim)
-        font_number = font_broadcast.iloc(row_idx, col_idx)
-
         if self.text_font_size is None:
             raise ValueError("text_font_size must be set to calculate lines")
-        size_broadcast = BroadcastValue(value=self.text_font_size, dimension=dim)
-        font_size = size_broadcast.iloc(row_idx, col_idx)
+        font = lookup_value(self.text_font, row_idx, col_idx)
+        font_size = lookup_value(self.text_font_size, row_idx, col_idx)
 
         # Simple approximation: divide the width of each line by the available
         # width and round up
         widths = [
-            get_string_width(text=line, font=font_number, font_size=font_size)
+            get_string_width(text=line, font=font, font_size=font_size)
             for line in split_lines(text)
         ]
         return sum(max(1, math.ceil(width / available_width)) for width in widths)
 
 
 class TableAttributes(TextAttributes):
-    """Base class for table-related attributes in RTF components"""
+    """Base class for table-related attributes in RTF components
 
-    col_rel_width: list[float] | None = Field(
+    An attribute can be a single value, a list with one value for each column, a tuple
+    with one value for each row, or a nested list or data frame with one value for each
+    cell.
+    """
+
+    col_rel_width: list[PositiveFloat] | None = Field(
         default=None, description="Relative widths of table columns"
     )
 
@@ -421,75 +412,35 @@ class TableAttributes(TextAttributes):
     border_color_last: list[list[str]] = Field(
         default=[[""]], description="Last row border color"
     )
-
-    @field_validator(
-        "border_color_left",
-        "border_color_right",
-        "border_color_top",
-        "border_color_bottom",
-        "border_color_first",
-        "border_color_last",
-        mode="after",
-    )
-    def validate_border_colors(cls, v):
-        if v is None:
-            return v
-
-        for row in v:
-            for color in row:
-                # Allow empty string for no color
-                if color and not color_service.validate_color(color):
-                    suggestions = color_service.get_color_suggestions(color, 3)
-                    suggestion_text = (
-                        f" Did you mean: {', '.join(suggestions)}?"
-                        if suggestions
-                        else ""
-                    )
-                    raise ValueError(
-                        f"Invalid border color: '{color}'.{suggestion_text}"
-                    )
-        return v
-
-    border_width: list[list[int]] = Field(
+    border_width: list[list[PositiveInt]] = Field(
         default=[[15]], description="Border width in twips"
     )
-    cell_height: list[list[float]] = Field(
+    cell_height: list[list[PositiveFloat]] = Field(
         default=[[0.15]], description="Cell height in inches"
     )
     cell_justification: list[list[str]] = Field(
         default=[["l"]],
-        description=(
-            "Cell horizontal alignment ('l'=left, 'c'=center, 'r'=right, 'j'=justify)"
-        ),
+        description="Table row alignment ('l'=left, 'c'=center, 'r'=right)",
     )
-
     cell_vertical_justification: list[list[str]] = Field(
         default=[["center"]],
-        description="Cell vertical alignment ('top', 'center', 'bottom')",
+        description=(
+            "Cell vertical alignment ('top', 'center', 'bottom', 'merge_first', "
+            "'merge_rest')"
+        ),
     )
-
-    @field_validator("cell_vertical_justification", mode="after")
-    def validate_cell_vertical_justification(cls, v):
-        if v is None:
-            return v
-
-        for row in v:
-            for justification in row:
-                if justification not in VERTICAL_ALIGNMENT_CODES:
-                    raise ValueError(
-                        f"Invalid cell vertical justification: {justification}"
-                    )
-        return v
-
-    cell_nrow: list[list[int]] = Field(
+    cell_nrow: list[list[PositiveInt]] = Field(
         default=[[1]], description="Number of rows per cell"
     )
 
+    @classmethod
+    def _normalize_shape(cls, v: Any) -> Any:
+        return _to_nested_list(v)
+
     @field_validator("col_rel_width", mode="before")
+    @classmethod
     def convert_col_rel_width_to_list(cls, v):
-        if v is not None and isinstance(v, (int, str, float, bool)):
-            return [v]
-        return v
+        return to_line_values(v)
 
     @field_validator(
         "border_left",
@@ -509,55 +460,11 @@ class TableAttributes(TextAttributes):
         "cell_justification",
         "cell_vertical_justification",
         "cell_nrow",
-        "text_font",
-        "text_format",
-        "text_font_size",
-        "text_color",
-        "text_background_color",
-        "text_justification",
-        "text_indent_first",
-        "text_indent_left",
-        "text_indent_right",
-        "text_space",
-        "text_space_before",
-        "text_space_after",
-        "text_hyphenation",
-        "text_convert",
         mode="before",
     )
-    def convert_to_nested_list(cls, v):
-        return _to_nested_list(v)
-
-    @field_validator(
-        "col_rel_width", "border_width", "cell_height", "cell_nrow", mode="after"
-    )
-    def validate_positive_value(cls, v):
-        if v is not None:
-            # Check if any value is <= 0
-            if isinstance(v[0], (list, tuple)):
-                # 2D array
-                if any(val <= 0 for row in v for val in row):
-                    raise ValueError(
-                        f"{cls.__field_name__.capitalize()} must be positive"
-                    )
-            else:
-                # 1D array
-                if any(val <= 0 for val in v):
-                    raise ValueError(
-                        f"{cls.__field_name__.capitalize()} must be positive"
-                    )
-        return v
-
-    @field_validator("cell_justification", mode="after")
-    def validate_cell_justification(cls, v):
-        if v is None:
-            return v
-
-        for row in v:
-            for justification in row:
-                if justification not in TEXT_JUSTIFICATION_CODES:
-                    raise ValueError(f"Invalid cell justification: {justification}")
-        return v
+    @classmethod
+    def normalize_cell_attribute(cls, v):
+        return cls._normalize_shape(v)
 
     @field_validator(
         "border_left",
@@ -566,146 +473,111 @@ class TableAttributes(TextAttributes):
         "border_bottom",
         "border_first",
         "border_last",
-        mode="after",
     )
+    @classmethod
     def validate_border(cls, v):
-        """Validate that all border styles are valid."""
-        if v is None:
-            return v
+        return _map_values(
+            v,
+            lambda style: check_choice(
+                style, "border style", BORDER_CODES, BORDER_STYLE_ALIASES
+            ),
+        )
 
-        for row in v:
-            for border in row:
-                if border not in BORDER_CODES:
-                    field_name = cls.__field_name__.capitalize()
-                    raise ValueError(
-                        f"{field_name} with invalid border style: {border}"
-                    )
-
+    @field_validator(
+        "border_color_left",
+        "border_color_right",
+        "border_color_top",
+        "border_color_bottom",
+        "border_color_first",
+        "border_color_last",
+    )
+    @classmethod
+    def validate_border_colors(cls, v):
+        for color in _iter_values(v):
+            _check_color(color, "border color")
         return v
 
-    def _get_section_attributes(self, indices) -> dict:
-        """Helper method to collect all attributes for a section"""
-        # Get all attributes that start with text_, col_, border_, or cell_
-        attrs = {}
-        for attr in dir(self):
-            if not (
-                attr.startswith("text_")
-                or attr.startswith("col_")
-                or attr.startswith("border_")
-                or attr.startswith("cell_")
-            ):
-                continue
+    @field_validator("cell_justification")
+    @classmethod
+    def validate_cell_justification(cls, v):
+        for justification in _iter_values(v):
+            check_choice(justification, "cell justification", ROW_JUSTIFICATION_CODES)
+        return v
 
-            try:
-                attr_value = getattr(self, attr)
-            except AttributeError:
-                continue
+    @field_validator("cell_vertical_justification")
+    @classmethod
+    def validate_cell_vertical_justification(cls, v):
+        return _map_values(
+            v,
+            lambda justification: check_choice(
+                justification,
+                "cell vertical justification",
+                VERTICAL_ALIGNMENT_CODES,
+                VERTICAL_ALIGNMENT_ALIASES,
+            ),
+        )
 
-            if not callable(attr_value):
-                attrs[attr] = attr_value
+    def _encode_cell(
+        self,
+        text: str,
+        width: float,
+        row: int,
+        column: int,
+        border_right: bool = True,
+    ) -> Cell:
+        """Create a table cell with the attributes at a position."""
 
-        # Broadcast attributes to section indices, excluding None values
-        return {
-            attr: [
-                BroadcastValue(value=val, dimension=None).iloc(row, col)
-                for row, col in indices
-            ]
-            for attr, val in attrs.items()
-            if val is not None
-        }
+        def border(value: list[list[str]]) -> Border:
+            return Border(style=lookup_value(value, row, column) or "")
+
+        return Cell(
+            text=self._text_content(text, row, column),
+            width=width,
+            border_left=border(self.border_left),
+            border_right=border(self.border_right) if border_right else None,
+            border_top=border(self.border_top),
+            border_bottom=border(self.border_bottom),
+            vertical_justification=lookup_value(
+                self.cell_vertical_justification, row, column
+            ),
+        )
 
     def _encode(
         self, df: pl.DataFrame, col_widths: Sequence[float], row_offset: int = 0
-    ) -> MutableSequence[str]:
-        dim = df.shape
+    ) -> list[str]:
+        """Convert rows of data into RTF syntax.
 
-        def get_broadcast_value(attr_name, row_idx, col_idx=0):
-            """Get broadcast value for an attribute at specified indices."""
-            attr_value = getattr(self, attr_name)
-            return BroadcastValue(value=attr_value, dimension=dim).iloc(
-                row_idx + row_offset, col_idx
-            )
-
-        if self.cell_nrow is None:
-            self.cell_nrow = [[0.0 for _ in range(dim[1])] for _ in range(dim[0])]
-
-            for i in range(dim[0]):
-                for j in range(dim[1]):
-                    text = str(BroadcastValue(value=df, dimension=dim).iloc(i, j))
-                    col_width = BroadcastValue(value=col_widths, dimension=dim).iloc(
-                        i, j
-                    )
-
-                    # Enhanced: Use calculate_lines method for better text wrapping
-                    self.cell_nrow[i][j] = self.calculate_lines(
-                        text=text,
-                        available_width=col_width,
-                        row_idx=i + row_offset,
-                        col_idx=j,
-                    )
-
-        rows: MutableSequence[str] = []
-        for i in range(dim[0]):
-            row = df.row(i)
-            cells = []
-
-            for j in range(dim[1]):
-                if j == dim[1] - 1:
-                    border_right = Border(
-                        style=BroadcastValue(
-                            value=self.border_right, dimension=dim
-                        ).iloc(i, j)
-                    )
-                else:
-                    border_right = None
-
-                # Handle null values - display as empty string instead of "None"
-                raw_value = row[j]
-                cell_value = "" if raw_value is None else str(raw_value)
-
-                cell = Cell(
-                    text=TextContent(
-                        text=cell_value,
-                        font=get_broadcast_value("text_font", i, j),
-                        size=get_broadcast_value("text_font_size", i, j),
-                        format=get_broadcast_value("text_format", i, j),
-                        color=get_broadcast_value("text_color", i, j),
-                        background_color=get_broadcast_value(
-                            "text_background_color", i, j
-                        ),
-                        justification=get_broadcast_value("text_justification", i, j),
-                        indent_first=get_broadcast_value("text_indent_first", i, j),
-                        indent_left=get_broadcast_value("text_indent_left", i, j),
-                        indent_right=get_broadcast_value("text_indent_right", i, j),
-                        space=get_broadcast_value("text_space", i, j),
-                        space_before=get_broadcast_value("text_space_before", i, j),
-                        space_after=get_broadcast_value("text_space_after", i, j),
-                        convert=get_broadcast_value("text_convert", i, j),
-                        hyphenation=get_broadcast_value("text_hyphenation", i, j),
-                    ),
+        Args:
+            df: Data with one column for each table column.
+            col_widths: Position of the right edge of each column in inches.
+            row_offset: Row of the attributes that belongs to the first data row.
+        """
+        rows: list[str] = []
+        for i, values in enumerate(df.iter_rows(), start=row_offset):
+            cells = [
+                self._encode_cell(
+                    # Null values are displayed as empty cells
+                    text="" if value is None else str(value),
                     width=col_widths[j],
-                    border_left=Border(style=get_broadcast_value("border_left", i, j)),
-                    border_right=border_right,
-                    border_top=Border(style=get_broadcast_value("border_top", i, j)),
-                    border_bottom=Border(
-                        style=get_broadcast_value("border_bottom", i, j)
-                    ),
-                    vertical_justification=get_broadcast_value(
-                        "cell_vertical_justification", i, j
-                    ),
+                    row=i,
+                    column=j,
+                    border_right=j == df.width - 1,
                 )
-                cells.append(cell)
-            rtf_row = Row(
+                for j, value in enumerate(values)
+            ]
+            row = Row(
                 row_cells=cells,
-                justification=get_broadcast_value("cell_justification", i, 0),
-                height=get_broadcast_value("cell_height", i, 0),
+                justification=lookup_value(self.cell_justification, i),
+                height=lookup_value(self.cell_height, i),
             )
-            rows.extend(rtf_row._as_rtf())
+            rows.extend(row._as_rtf())
 
         return rows
 
 
 class BroadcastValue(BaseModel):
+    """Expand a value to the dimensions of a table."""
+
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
     value: Any = Field(
@@ -718,21 +590,17 @@ class BroadcastValue(BaseModel):
     )
 
     @field_validator("value", mode="before")
+    @classmethod
     def convert_value(cls, v):
         return _to_nested_list(v)
 
     @field_validator("dimension")
+    @classmethod
     def validate_dimension(cls, v):
         if v is None:
             return v
 
-        if not isinstance(v, tuple) or len(v) != 2:
-            raise TypeError("dimension must be a tuple of (rows, columns)")
-
         rows, cols = v
-        if not isinstance(rows, int) or not isinstance(cols, int):
-            raise TypeError("dimension values must be integers")
-
         if rows < 0 or cols <= 0:
             raise ValueError("rows must be non-negative and cols must be positive")
 

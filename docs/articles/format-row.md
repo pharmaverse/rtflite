@@ -62,6 +62,11 @@ converter.convert(
 
 <embed src="pdf/row-border-styles.pdf" style="width:100%; height:400px" type="application/pdf">
 
+The border names of r2rtf are accepted too: `"dot"`, `"dash"`, `"small dash"`,
+`"dot dash"`, and `"dot dot"` are the same as `"dotted"`, `"dashed"`,
+`"small-dash"`, `"dash-dotted"`, and `"dash-dot-dotted"`. Similarly,
+`cell_vertical_justification="middle"` is the same as `"center"`.
+
 ## Column widths
 
 Control relative column widths using `col_rel_width`:

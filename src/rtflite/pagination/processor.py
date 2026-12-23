@@ -1,8 +1,6 @@
-from copy import deepcopy
 from typing import Any
 
-from ..attributes import BroadcastValue
-from ..type_guards import rendered_column_headers
+from ..attributes import BroadcastValue, lookup_value
 from .strategies.base import PageContext
 
 
@@ -30,24 +28,19 @@ class PageFeatureProcessor:
     def _apply_pagination_borders(self, document, page: PageContext) -> Any:
         """Apply proper borders for paginated context following r2rtf design."""
 
-        # Start with a deep copy of the page's table attributes (processed/sliced)
-        # or document's body attributes if not available
-        base_attrs = page.table_attrs or document.rtf_body
-        page_attrs = deepcopy(base_attrs)
+        # Attributes of the rows on the page, or of the whole body if not available
+        attrs = page.table_attrs or document.rtf_body
 
-        page_shape = (page.data.height, page.data.width)
-        if page.data.height == 0:
-            return page_attrs
+        n_rows, n_cols = page.data.shape
+        if n_rows == 0:
+            return attrs
 
-        # `border_first` and `border_last` are applied to single rows below
-        page_attrs.border_first = None
-        page_attrs.border_last = None
-
-        # Ensure border_top and border_bottom are properly sized for this page
-        if not page_attrs.border_top:
-            page_attrs.border_top = [[""]]
-        if not page_attrs.border_bottom:
-            page_attrs.border_bottom = [[""]]
+        # Expand the borders to one value for each cell of the page
+        border_top, border_bottom = (
+            BroadcastValue(value=border or [[""]], dimension=(n_rows, n_cols)).to_list()
+            for border in (attrs.border_top, attrs.border_bottom)
+        )
+        assert border_top is not None and border_bottom is not None
 
         # Top border: the page border goes on the first row of the table, which is
         # a column header if there is one.
@@ -55,35 +48,33 @@ class PageFeatureProcessor:
         if (
             page.is_first_page
             and page_border_first is not None
-            and not rendered_column_headers(document)
+            and not document.rtf_column_header
         ):
-            self._apply_border_to_row(
-                page_attrs, 0, "top", [[page_border_first]], page_shape
-            )
-        elif base_attrs.border_first:
-            self._apply_border_to_row(
-                page_attrs, 0, "top", base_attrs.border_first, page_shape
-            )
+            border_top[0] = [page_border_first] * n_cols
+        elif attrs.border_first:
+            border_top[0] = [
+                lookup_value(attrs.border_first, 0, column) for column in range(n_cols)
+            ]
 
         # Bottom border: every page ends with the body border. The page border goes
         # on the last row of the table, which can be a footnote or source.
-        last_row = page.data.height - 1
-        if base_attrs.border_last:
-            self._apply_border_to_row(
-                page_attrs, last_row, "bottom", base_attrs.border_last, page_shape
-            )
+        if attrs.border_last:
+            border_bottom[-1] = [
+                lookup_value(attrs.border_last, n_rows - 1, column)
+                for column in range(n_cols)
+            ]
 
         page_border_last = document.rtf_page.border_last
         if page.is_last_page and page_border_last is not None:
             component = self._last_table_component(document, page)
             if component is None:
-                self._apply_border_to_row(
-                    page_attrs, last_row, "bottom", [[page_border_last]], page_shape
-                )
+                border_bottom[-1] = [page_border_last] * n_cols
             else:
                 page.component_borders[component] = page_border_last
 
-        return page_attrs
+        return attrs.model_copy(
+            update={"border_top": border_top, "border_bottom": border_bottom}
+        )
 
     def _last_table_component(self, document, page: PageContext) -> str | None:
         """Get the component below the body that ends the table, if there is one."""
@@ -99,44 +90,3 @@ class PageFeatureProcessor:
             ):
                 return name
         return None
-
-    def _apply_border_to_row(
-        self,
-        page_attrs,
-        row_idx: int,
-        border_side: str,
-        border_style: list[list[str]],
-        page_shape: tuple[int, int],
-    ) -> None:
-        """Apply border styles, one for each column, to a row of the page."""
-        styles = BroadcastValue(value=border_style, dimension=None)
-        for col_idx in range(page_shape[1]):
-            self._apply_border_to_cell(
-                page_attrs,
-                row_idx,
-                col_idx,
-                border_side,
-                styles.iloc(0, col_idx),
-                page_shape,
-            )
-
-    def _apply_border_to_cell(
-        self,
-        page_attrs,
-        row_idx: int,
-        col_idx: int,
-        border_side: str,
-        border_style: str,
-        page_shape: tuple,
-    ):
-        """Apply specified border style to a specific cell using BroadcastValue"""
-        border_attr = f"border_{border_side}"
-
-        if not hasattr(page_attrs, border_attr):
-            return page_attrs
-
-        current_borders = getattr(page_attrs, border_attr)
-        border_broadcast = BroadcastValue(value=current_borders, dimension=page_shape)
-        border_broadcast.update_cell(row_idx, col_idx, border_style)
-        setattr(page_attrs, border_attr, border_broadcast.value)
-        return page_attrs

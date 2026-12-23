@@ -1,7 +1,6 @@
 """RTF syntax generation utilities."""
 
-from collections.abc import Mapping, Sequence
-from typing import Any
+from collections.abc import Sequence
 
 from ..core.constants import RTFConstants
 
@@ -109,65 +108,3 @@ class RTFSyntaxGenerator:
     def generate_line_break() -> str:
         """Generate RTF line break."""
         return "\\line"
-
-
-class RTFDocumentAssembler:
-    """Assembles complete RTF documents from components."""
-
-    def __init__(self):
-        self.syntax = RTFSyntaxGenerator()
-
-    def assemble_document(self, components: Mapping[str, Any]) -> str:
-        """Assemble a complete RTF document from components.
-
-        Args:
-            components: Dictionary containing document components
-
-        Returns:
-            Complete RTF document string
-        """
-        parts = []
-
-        # Document start
-        parts.append(self.syntax.generate_document_start())
-
-        # Font table
-        if "fonts" in components:
-            parts.append(self.syntax.generate_font_table(components["fonts"]))
-
-        # Page settings
-        if "page_settings" in components:
-            settings = components["page_settings"]
-            parts.append(
-                self.syntax.generate_page_settings(
-                    settings["width"],
-                    settings["height"],
-                    settings["margins"],
-                    settings.get("orientation", "portrait"),
-                )
-            )
-
-        # Content sections
-        content_sections = [
-            "page_header",
-            "page_footer",
-            "title",
-            "subline",
-            "column_headers",
-            "body",
-            "footnotes",
-            "sources",
-        ]
-
-        for section in content_sections:
-            if section in components and components[section]:
-                if isinstance(components[section], list):
-                    parts.extend(components[section])
-                else:
-                    parts.append(components[section])
-
-        # Document end
-        parts.append(self.syntax.generate_document_end())
-
-        # Join with newlines, filtering out None/empty values
-        return "\n".join(str(part) for part in parts if part)

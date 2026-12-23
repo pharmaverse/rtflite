@@ -23,12 +23,6 @@ class TestRTFFigureService:
         result = RTFFigureService.encode_figure(None)
         assert result == ""
 
-    def test_encode_figure_no_figures(self):
-        """Test that RTFFigure with no figures returns empty string."""
-        rtf_figure = RTFFigure(figures=None)
-        result = RTFFigureService.encode_figure(rtf_figure)
-        assert result == ""
-
     @patch("rtflite.services.figure_service.rtf_read_figure")
     @patch("pathlib.Path.exists")
     def test_encode_single_png_figure(self, mock_exists, mock_read_figure):

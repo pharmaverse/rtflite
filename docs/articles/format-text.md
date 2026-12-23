@@ -53,10 +53,21 @@ df_formats = pl.DataFrame(
 print(df_formats)
 ```
 
-Apply text formatting using a column-based approach:
+Every formatting argument of `RTFBody` accepts:
 
-!!! tip
-    Use tuples `()` to specify per-row attributes.
+| Value | Example | Applies to |
+|---|---|---|
+| A single value | `"b"` | All cells |
+| A list | `["b", "", "i"]` | One value for each column |
+| A tuple | `("b", "", "i")` | One value for each row |
+| A nested list or a data frame | `[["b", ""], ["", "i"]]` | One value for each cell |
+
+Titles, sublines, footnotes, and sources accept a single value, or a list with
+one value for each line of text. Column headers accept a single value, or a list
+with one value for each header cell. If the number of values does not match,
+`RTFDocument` raises an error with the name of the argument.
+
+For example, use a tuple to format each row:
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 # Apply text formatting by row
