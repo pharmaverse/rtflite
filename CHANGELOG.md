@@ -12,10 +12,28 @@
 
 ### Bug fixes
 
+- Fix pandas DataFrames, pyarrow Tables, and polars LazyFrames being rejected as
+  input. Other data frames supported by narwhals work as well (#227).
+- Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first body row now
+  has the top border of the table when there is no column header (#228).
+- Fix `rtflite.__version__`, which was `"0.0.1"` for every release (#226).
+- Match r2rtf for footnotes and sources rendered as a table: the line above them
+  is the bottom border of the last body row, they have a bottom border on every
+  page, and hyphenation is off (#250).
 - Fix text and background colors in multi-section and figure-only documents,
   which used indices that did not match the document color table (#41).
 - Fix LaTeX symbols being dropped when directly followed by a superscript or
   subscript group, such as `\chi{^2}` (#41).
+
+### Maintenance
+
+- Compare border styles, hyphenation, and cell widths in the tests with r2rtf
+  output, which were ignored before (#250).
+- Run the code of all documentation articles as tests, run the tests that need
+  LibreOffice on pull requests, and check the code format (#251).
+- Add the `all` extra, which installs all optional dependencies (#251).
+- Require narwhals 1.23.0 or later (#227).
+- Add templates for issues and pull requests (#251).
 
 ## rtflite 2.6.0
 

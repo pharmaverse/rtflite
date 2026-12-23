@@ -186,53 +186,6 @@ def assert_rtf_equals_without_fonts(
     assert rtf_no_fonts == expected_no_fonts, message
 
 
-def normalize_rtf_borders(rtf_text: str) -> str:
-    """Normalize RTF border differences for semantic comparison.
-
-    RTF allows borders to be specified as:
-    - \\clbrdrt\\brdrw15 (width only, default single style)
-    - \\clbrdrt\\brdrs\\brdrw15 (explicit single style + width)
-    - \\clbrdrt\\brdrdb\\brdrw15 (explicit double style + width)
-
-    For testing purposes, normalize all border styles to single for comparison.
-
-    Args:
-        rtf_text: RTF text to normalize
-
-    Returns:
-        RTF text with normalized border commands
-    """
-
-    # Pattern to match border commands like \clbrdrt\brdrw15
-    # where style is implied (default single)
-    pattern1 = r"(\\cl(?:brdrl|brdrt|brdrr|brdrb))\\brdrw(\d+)"
-
-    def replacer1(match):
-        border_side = match.group(1)
-        width = match.group(2)
-        # Add explicit single style
-        return f"{border_side}\\brdrs\\brdrw{width}"
-
-    # Pattern to match border commands with explicit styles (single, double, etc.)
-    # and normalize them all to single style for comparison
-    pattern2 = (
-        r"(\\cl(?:brdrl|brdrt|brdrr|brdrb))"
-        r"\\brdr(?:s|db|th|sh|dot|dash|hair|inset|outset|triple)"
-        r"\\brdrw(\d+)"
-    )
-
-    def replacer2(match):
-        border_side = match.group(1)
-        width = match.group(2)
-        # Normalize all styles to single style
-        return f"{border_side}\\brdrs\\brdrw{width}"
-
-    # Apply normalizations
-    result = re.sub(pattern1, replacer1, rtf_text)
-    result = re.sub(pattern2, replacer2, result)
-    return result
-
-
 def assert_rtf_equals_structural(rtf_output: str, expected: str, test_name: str = ""):
     """Compare RTF outputs after structural normalization.
 
@@ -258,84 +211,28 @@ def assert_rtf_equals_structural(rtf_output: str, expected: str, test_name: str 
     assert rtf_normalized == expected_normalized, message
 
 
-def normalize_rtf_hyphenation(rtf_text: str) -> str:
-    """Normalize hyphenation differences between rtflite and r2rtf.
-
-    r2rtf outputs \\hyphpar0 while rtflite outputs \\hyphpar
-    This makes them semantically equivalent.
-    """
-    import re
-
-    # Convert \hyphpar0 to \hyphpar for consistency
-    rtf_text = re.sub(r"\\hyphpar0\\", r"\\hyphpar\\", rtf_text)
-    return rtf_text
-
-
-def normalize_column_widths(rtf_content: str) -> str:
-    """Normalize column widths to handle small rounding differences.
-
-    RTF column widths can vary by 1-2 units due to floating point precision
-    differences between R and Python. This function normalizes these small
-    differences that don't affect the visual output.
-
-    Args:
-        rtf_content: RTF content string
-
-    Returns:
-        Normalized RTF content
-    """
-    import re
-
-    def normalize_cellx(match):
-        value = int(match.group(1))
-        # Round to nearest 10 to handle small differences
-        normalized = round(value / 10) * 10
-        return f"\\cellx{normalized}"
-
-    # Normalize \cellx values
-    return re.sub(r"\\cellx(\d+)", normalize_cellx, rtf_content)
-
-
 def normalize_rtf_semantic(rtf_text: str) -> str:
-    """Normalize RTF output for semantic snapshot comparisons.
+    """Normalize RTF output for comparison with an r2rtf snapshot.
 
-    This handles:
-    - Font table removal
-    - Page break and page setup ordering differences
-    - Whitespace normalization
-    - Border style semantic equivalence
-    - Hyphenation normalization
-    - Column width rounding differences
+    Only differences that do not depend on the content of the document are ignored:
+    the font table, the order of page setup commands, and whitespace. Everything
+    else must be equal, including border styles, hyphenation, and cell widths.
     """
-    normalized = normalize_rtf_structure(rtf_text)
-    normalized = normalize_rtf_borders(normalized)
-    normalized = normalize_rtf_hyphenation(normalized)
-    normalized = normalize_column_widths(normalized)
-    return normalized
+    return normalize_rtf_structure(rtf_text)
 
 
 def assert_rtf_equals_semantic(rtf_output: str, expected: str, test_name: str = ""):
-    """Compare RTF outputs after semantic normalization.
-
-    This handles all structural differences plus border style normalization:
-    - Font table removal
-    - Page break and page setup ordering differences
-    - Whitespace normalization
-    - Border style semantic equivalence (\\brdrw15 vs \\brdrs\\brdrw15)
-    - Structural RTF command grouping
-    - Column width rounding differences
+    """Compare RTF output with an r2rtf snapshot after `normalize_rtf_semantic()`.
 
     Args:
         rtf_output: RTF output from rtflite
         expected: Expected RTF output from r2rtf
         test_name: Optional test name for better error messages
     """
-    rtf_normalized = normalize_rtf_semantic(rtf_output)
-    expected_normalized = normalize_rtf_semantic(expected)
-
-    # Add test name to assertion message if provided
     message = "RTF content should match after semantic normalization"
     if test_name:
         message = f"{test_name}: {message}"
 
-    assert rtf_normalized == expected_normalized, message
+    assert normalize_rtf_semantic(rtf_output) == normalize_rtf_semantic(expected), (
+        message
+    )

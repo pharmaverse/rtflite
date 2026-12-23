@@ -2,10 +2,10 @@ import math
 from collections.abc import MutableSequence, Sequence
 from typing import Any
 
-import narwhals as nw
 import polars as pl
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from rtflite.dataframe import is_data_frame, to_polars
 from rtflite.row import (
     BORDER_CODES,
     FORMAT_CODES,
@@ -40,22 +40,8 @@ def _to_nested_list(v):
         else:
             raise TypeError("Invalid value type. Must be a list or tuple.")
 
-    # Use narwhals to handle any DataFrame type
-    if hasattr(v, "__dataframe__") or hasattr(
-        v, "columns"
-    ):  # Check if it's DataFrame-like
-        if isinstance(v, pl.DataFrame):
-            v = [list(row) for row in v.rows()]  # Convert tuples to lists
-        else:
-            try:
-                nw_df = nw.from_native(v)
-                v = [
-                    list(row) for row in nw_df.to_native(pl.DataFrame).rows()
-                ]  # Convert tuples to lists
-            except Exception:
-                # If narwhals can't handle it, try direct conversion
-                if isinstance(v, pl.DataFrame):
-                    v = [list(row) for row in v.rows()]  # Convert tuples to lists
+    if is_data_frame(v):
+        v = [list(row) for row in to_polars(v).rows()]
 
     # Convert numpy arrays or array-like objects to lists
     if hasattr(v, "__array__") and hasattr(v, "tolist"):

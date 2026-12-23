@@ -1,7 +1,6 @@
 import pytest
 
 from rtflite import assemble_docx, assemble_rtf, concatenate_docx
-from tests.conftest import skip_if_no_python_docx
 
 
 @pytest.fixture
@@ -117,7 +116,7 @@ def test_assemble_rtf_empty_list(tmp_path):
     assert not output_file.exists()
 
 
-@skip_if_no_python_docx
+@pytest.mark.requires("docx")
 def test_assemble_docx(sample_rtf_files, tmp_path):
     import docx
 
@@ -131,7 +130,7 @@ def test_assemble_docx(sample_rtf_files, tmp_path):
     assert any("Table " in p.text for p in doc.paragraphs)
 
 
-@skip_if_no_python_docx
+@pytest.mark.requires("docx")
 def test_assemble_docx_landscape(sample_rtf_files, tmp_path):
     import docx
     from docx.enum.section import WD_ORIENT
@@ -147,13 +146,13 @@ def test_assemble_docx_landscape(sample_rtf_files, tmp_path):
     assert doc.sections[1].orientation == WD_ORIENT.LANDSCAPE
 
 
-@skip_if_no_python_docx
+@pytest.mark.requires("docx")
 def test_assemble_docx_missing_file():
     with pytest.raises(FileNotFoundError):
         assemble_docx(["non_existent.rtf"], "output.docx")
 
 
-@skip_if_no_python_docx
+@pytest.mark.requires("docx")
 def test_concatenate_docx(sample_docx_files, tmp_path):
     import docx
     from docx.enum.section import WD_ORIENT
@@ -177,7 +176,7 @@ def test_concatenate_docx(sample_docx_files, tmp_path):
     assert "Landscape content" in combined_text
 
 
-@skip_if_no_python_docx
+@pytest.mark.requires("docx")
 def test_concatenate_docx_validates_landscape_length(sample_docx_files, tmp_path):
     output_file = tmp_path / "should-not-exist.docx"
     with pytest.raises(ValueError):
@@ -188,13 +187,13 @@ def test_concatenate_docx_validates_landscape_length(sample_docx_files, tmp_path
         )
 
 
-@skip_if_no_python_docx
+@pytest.mark.requires("docx")
 def test_concatenate_docx_empty_list(tmp_path):
     with pytest.raises(ValueError, match="Input files list cannot be empty"):
         concatenate_docx([], tmp_path / "out.docx")
 
 
-@skip_if_no_python_docx
+@pytest.mark.requires("docx")
 def test_concatenate_docx_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         concatenate_docx([tmp_path / "missing.docx"], tmp_path / "out.docx")

@@ -20,6 +20,7 @@ from pydantic import (
 )
 
 from .convert import LibreOfficeConverter
+from .dataframe import to_polars
 from .input import (
     RTFBody,
     RTFColumnHeader,
@@ -99,8 +100,10 @@ class RTFDocument(BaseModel):
 
     Attributes:
         df: Data to display in the table. Can be a single DataFrame or list of
-            DataFrames for multi-section documents. Accepts pandas or polars
-            DataFrames (automatically converted to polars internally).
+            DataFrames for multi-section documents. Accepts polars and pandas
+            DataFrames, pyarrow Tables, and other data frames supported by
+            narwhals. They are converted to polars internally: lazy frames are
+            collected and a pandas index is dropped.
 
         rtf_page: Page configuration including size, orientation, margins, and
             pagination settings.
@@ -137,7 +140,8 @@ class RTFDocument(BaseModel):
         description=(
             "The DataFrame(s) containing the data for the RTF document. "
             "Accepts single DataFrame or list of DataFrames for "
-            "multi-section documents. Accepts pandas or polars DataFrame, "
+            "multi-section documents. Accepts polars and pandas DataFrames, "
+            "pyarrow Tables, and other data frames supported by narwhals, "
             "internally converted to polars. Optional when using figure-only "
             "documents."
         ),
@@ -213,39 +217,16 @@ class RTFDocument(BaseModel):
         """Convert DataFrame(s) to polars for internal processing."""
         if "df" in values and values["df"] is not None:
             df = values["df"]
-            import narwhals as nw
-            import polars as pl
-
-            # Handle single DataFrame
             if not isinstance(df, list):
-                if isinstance(df, pl.DataFrame):
-                    pass  # Already polars
-                else:
-                    # Use narwhals to handle any DataFrame type
-                    try:
-                        nw_df = nw.from_native(df)
-                        values["df"] = nw_df.to_native(pl.DataFrame)
-                    except Exception as e:
-                        raise ValueError(
-                            f"DataFrame must be a valid DataFrame: {str(e)}"
-                        ) from e
-            # Handle list of DataFrames
-            else:
-                converted_dfs = []
-                for i, single_df in enumerate(df):
-                    if isinstance(single_df, pl.DataFrame):
-                        converted_dfs.append(single_df)
-                    else:
-                        try:
-                            # Use narwhals to handle any DataFrame type
-                            nw_df = nw.from_native(single_df)
-                            converted_dfs.append(nw_df.to_native(pl.DataFrame))
-                        except Exception as e:
-                            raise ValueError(
-                                f"DataFrame at index {i} must be a valid "
-                                f"DataFrame: {str(e)}"
-                            ) from e
-                values["df"] = converted_dfs
+                return {**values, "df": to_polars(df)}
+
+            converted_dfs = []
+            for i, single_df in enumerate(df):
+                try:
+                    converted_dfs.append(to_polars(single_df))
+                except ValueError as e:
+                    raise ValueError(f"Invalid `df` at index {i}: {e}") from e
+            return {**values, "df": converted_dfs}
         return values
 
     @model_validator(mode="after")

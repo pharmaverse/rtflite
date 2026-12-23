@@ -39,7 +39,7 @@ _FORMAT_CONTROLS = "|".join(
 SPAN_START = re.compile(
     rf"\{{(?:{_FORMAT_CONTROLS}|\\fs?\d+|\\chshdng0|\\(?:cf|chcbpat|cb)<[a-z]+\d*>)+ "
 )
-_UNESCAPED_BRACE = re.compile(r"(?<!\\)[{}]")
+_SPAN_TOKEN = re.compile(rf"\\[\\{{}}]|(?P<span>{SPAN_START.pattern})|[{{}}]")
 
 
 class RichTextStyle(BaseModel):
@@ -49,7 +49,10 @@ class RichTextStyle(BaseModel):
 
     font: FontNumber | None = Field(default=None, description="Font number (1-10)")
     font_size: float | None = Field(
-        default=None, gt=0, description="Font size in points"
+        default=None,
+        ge=0.5,  # RTF stores sizes in half points
+        allow_inf_nan=False,
+        description="Font size in points",
     )
     format: str | None = Field(
         default=None,
@@ -60,6 +63,13 @@ class RichTextStyle(BaseModel):
     )
     color: str | None = Field(default=None, description="Text color")
     background_color: str | None = Field(default=None, description="Background color")
+
+    @field_validator("font", mode="before")
+    def validate_font(cls, v):
+        # `True == 1`, so a boolean would otherwise be accepted as font number 1
+        if isinstance(v, bool):
+            raise ValueError("Font number must be an integer, not a boolean")
+        return v
 
     @field_validator("format")
     def validate_format(cls, v):
@@ -188,10 +198,16 @@ def rich_text(text: str, theme: Mapping[str, Mapping[str, Any]] | None = None) -
 
 
 def resolve_rich_text_colors(text: str) -> str:
-    """Replace color references with indices into the document color table."""
+    """Replace color references with indices into the document color table.
+
+    Text that only looks like a reference, because its name is not a color, is
+    left unchanged.
+    """
     from .services.color_service import color_service
 
     def replace_reference(match: re.Match[str]) -> str:
+        if not color_service.validate_color(match["color"]):
+            return match.group()
         index = color_service.get_rtf_color_index(match["color"])
         return f"\\{match['control']}{index}"
 
@@ -200,11 +216,28 @@ def resolve_rich_text_colors(text: str) -> str:
 
 def find_rich_text_colors(text: str) -> set[str]:
     """Get the names of all colors referenced in text."""
-    return {match["color"] for match in _COLOR_REFERENCE.finditer(text)}
+    from .services.color_service import color_service
+
+    return {
+        match["color"]
+        for match in _COLOR_REFERENCE.finditer(text)
+        if color_service.validate_color(match["color"])
+    }
 
 
 def strip_rich_text(text: str) -> str:
     """Remove rich text formatting so that only visible text is measured."""
-    if not SPAN_START.search(text):
-        return text
-    return _UNESCAPED_BRACE.sub("", SPAN_START.sub("", text))
+    is_span: list[bool] = []  # One entry for every group that is open
+
+    def remove_span(match: re.Match[str]) -> str:
+        token = match.group()
+        if match["span"]:
+            is_span.append(True)
+            return ""
+        if token == "{":
+            is_span.append(False)
+        elif token == "}" and is_span and is_span.pop():
+            return ""
+        return token
+
+    return _SPAN_TOKEN.sub(remove_span, text)

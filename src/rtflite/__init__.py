@@ -1,5 +1,7 @@
 """rtflite: A Python library for creating RTF documents."""
 
+from importlib.metadata import PackageNotFoundError, version
+
 from .assemble import assemble_docx, assemble_rtf, concatenate_docx
 from .attributes import TableAttributes
 from .convert import LibreOfficeConverter
@@ -23,7 +25,10 @@ from .pagination import PageBreakCalculator, RTFPagination
 from .rich_text import rich_text
 from .strwidth import get_string_width
 
-__version__ = "0.0.1"
+try:
+    __version__ = version("rtflite")
+except PackageNotFoundError:  # Running from a source tree that is not installed
+    __version__ = "0+unknown"
 
 __all__ = [
     "RTFDocument",

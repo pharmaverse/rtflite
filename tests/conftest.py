@@ -1,6 +1,14 @@
-"""Shared optional dependency checks for pytest."""
+"""Shared optional dependency checks for pytest.
 
+Tests that need an optional dependency are skipped when it is missing. With the
+environment variable `RTFLITE_REQUIRE_OPTIONAL=1`, which is set by one CI job, a
+missing dependency is an error instead, so that no test is skipped unnoticed.
+"""
+
+import importlib.util
+import os
 import tempfile
+from functools import cache
 from pathlib import Path
 
 import pytest
@@ -8,25 +16,13 @@ import pytest
 from rtflite.convert import LibreOfficeConverter
 from rtflite.dictionary.libreoffice import MIN_VERSION
 
-
-def has_python_docx() -> bool:
-    """Return True when python-docx is installed."""
-    try:
-        import docx  # noqa: F401
-    except ImportError:
-        return False
-    return True
+REQUIRE_OPTIONAL = os.environ.get("RTFLITE_REQUIRE_OPTIONAL") == "1"
+LIBREOFFICE_REASON = (
+    f"LibreOffice (>= {MIN_VERSION}) not found on system or cannot convert files"
+)
 
 
-def has_pypdf() -> bool:
-    """Return True when pypdf is installed."""
-    try:
-        import pypdf  # noqa: F401
-    except ImportError:
-        return False
-    return True
-
-
+@cache
 def has_libreoffice() -> bool:
     """Return True when LibreOffice is available and can convert documents."""
     try:
@@ -55,31 +51,36 @@ def has_libreoffice() -> bool:
     return True
 
 
-PYTHON_DOCX_INSTALLED = has_python_docx()
-PYTHON_DOCX_REASON = "python-docx is required for DOCX assembly tests"
-PYPDF_INSTALLED = has_pypdf()
-PYPDF_REASON = "pypdf is required for PDF content extraction tests"
-LIBREOFFICE_INSTALLED = has_libreoffice()
-LIBREOFFICE_REASON = (
-    f"LibreOffice (>= {MIN_VERSION}) not found on system or cannot convert files"
-)
+def missing_dependency(reason: str) -> None:
+    """Skip the current test, or fail it if optional dependencies are required."""
+    if REQUIRE_OPTIONAL:
+        pytest.fail(f"RTFLITE_REQUIRE_OPTIONAL is set: {reason}", pytrace=False)
+    pytest.skip(reason)
 
-skip_if_no_python_docx = pytest.mark.skipif(
-    not PYTHON_DOCX_INSTALLED,
-    reason=PYTHON_DOCX_REASON,
-)
 
-skip_if_no_libreoffice = pytest.mark.skipif(
-    not LIBREOFFICE_INSTALLED,
-    reason=LIBREOFFICE_REASON,
-)
+def require_module(name: str) -> None:
+    """Skip or fail the current test if a module is not installed."""
+    if importlib.util.find_spec(name) is None:
+        missing_dependency(f"{name} is not installed")
 
-skip_if_no_libreoffice_and_python_docx = pytest.mark.skipif(
-    not (LIBREOFFICE_INSTALLED and PYTHON_DOCX_INSTALLED),
-    reason=(f"LibreOffice (>= {MIN_VERSION}) and python-docx are required"),
-)
 
-skip_if_no_libreoffice_and_pypdf = pytest.mark.skipif(
-    not (LIBREOFFICE_INSTALLED and PYPDF_INSTALLED),
-    reason=(f"LibreOffice (>= {MIN_VERSION}) and pypdf are required"),
-)
+def require_libreoffice() -> None:
+    """Skip or fail the current test if LibreOffice cannot convert files."""
+    if not has_libreoffice():
+        missing_dependency(LIBREOFFICE_REASON)
+
+
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "requires(*names): modules, or 'libreoffice', that the test depends on",
+    )
+
+
+def pytest_runtest_setup(item):
+    for marker in item.iter_markers("requires"):
+        for name in marker.args:
+            if name == "libreoffice":
+                require_libreoffice()
+            else:
+                require_module(name)

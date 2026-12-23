@@ -22,4 +22,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install ruff
       - name: Run Ruff
-        run: ruff check --output-format=github .
+        run: |
+          ruff check --output-format=github .
+          ruff format --check .

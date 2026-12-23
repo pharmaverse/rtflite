@@ -10,7 +10,7 @@
 - **Input schemas**: `src/rtflite/input.py` and related modules define Pydantic models (`RTFBody`, `RTFFigure`, `RTFPage`, etc.) that describe incoming table/figure data.
 - **Composition logic**: Modules such as `encode.py`, `pagination/`, `row.py`, `attributes.py`, and `services/` transform structured data into final RTF output. They make heavy use of Pydantic validators, typed helper classes, and string-building utilities.
 - **Font and color utilities**: `fonts/`, `fonts_mapping.py`, `text_convert.py`, `text_conversion/`, and `services/color_service.py` manage font metrics, color lookup, and text normalization.
-- **Conversion helpers**: `convert.py` provides integration with LibreOffice for PDF conversion, while shell/python scripts in `scripts/` (e.g., `check_rtf.sh`, `verify_ascii.py`) support validation workflows.
+- **Conversion helpers**: `convert.py` provides integration with LibreOffice for PDF conversion, while scripts in `scripts/` (e.g., `verify_ascii.py`) support validation workflows.
 - **Documentation**: `docs/` hosts the Zensical site. Markdown articles may execute Python snippets via `markdown-exec` during site builds.
 
 ## Development workflow expectations

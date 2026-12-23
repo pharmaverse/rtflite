@@ -6,7 +6,6 @@ from zipfile import ZipFile
 import pytest
 
 from rtflite.convert import LibreOfficeConverter
-from tests.conftest import skip_if_no_libreoffice
 
 
 @pytest.fixture
@@ -49,7 +48,7 @@ def output_dir(tmp_path) -> Path:
     return out_dir
 
 
-pytestmark = skip_if_no_libreoffice
+pytestmark = pytest.mark.requires("libreoffice")
 
 
 class TestLibreOfficeConverter:

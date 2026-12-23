@@ -7,7 +7,7 @@ authors = [
     { name = "Nan Xiao", email = "me@nanx.me" },
 ]
 dependencies = [
-    "narwhals>=1.0.0",
+    "narwhals>=1.23.0",
     "pillow>=8.0.0",
     "polars>=1.0.0",
     "pydantic>=2.0.0",
@@ -37,6 +37,7 @@ classifiers = [
 [project.optional-dependencies]
 docx = ["python-docx>=1.0.0"]
 pdf = ["pypdf>=5.0.0"]
+all = ["rtflite[docx,pdf]"]
 
 [project.urls]
 Homepage = "https://pharmaverse.github.io/rtflite/"
@@ -48,6 +49,9 @@ Changelog = "https://github.com/pharmaverse/rtflite/blob/main/CHANGELOG.md"
 [build-system]
 requires = ["uv_build>=0.12.10,<0.13.0"]
 build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.uv]
 exclude-newer = "1 week"
@@ -106,6 +110,8 @@ dev = [
     "matplotlib>=3.10.5",
     "mkdocstrings-python>=1.12.2",
     "mypy>=1.17.1",
+    "pandas>=2.2.3",
+    "pyarrow>=18.0.0",
     "pytest>=8.3.3",
     "pytest-cov>=6.0.0",
     "pytest-r-snapshot>=0.1.0",
@@ -131,5 +137,5 @@ select = [
 
 [tool.mypy]
 [[tool.mypy.overrides]]
-module = ["docx", "docx.*", "pypdf", "pypdf.*"]
+module = ["docx", "docx.*", "pandas", "pyarrow", "pypdf", "pypdf.*"]
 ignore_missing_imports = true

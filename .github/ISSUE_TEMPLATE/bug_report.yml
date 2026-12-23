@@ -1,0 +1,46 @@
+name: Bug report
+description: Report wrong output, an error, or a difference from r2rtf
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: rtflite version
+      description: Output of `python -c "import rtflite; print(rtflite.__version__)"`
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.14 on Windows 11
+  - type: textarea
+    id: example
+    attributes:
+      label: Reproducible example
+      description: >-
+        A short script that can be copied and run. Use made-up data, never data from
+        a study.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: The error message or the relevant part of the RTF output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: r2rtf
+    attributes:
+      label: r2rtf comparison
+      description: >-
+        If r2rtf gives a different result, the R code, its output, and the r2rtf
+        version.
