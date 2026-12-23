@@ -32,6 +32,8 @@ input_files = [
 
 ## Assemble into RTF
 
+Each file is a section of the output that starts on a new page. It keeps its page size, orientation, margins, page header, page footer, and colors. Page number fields count the pages of the combined file.
+
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 assemble_rtf(input_files, "combined-rtf.rtf")
 ```

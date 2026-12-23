@@ -9,6 +9,7 @@ from .core.config import RTFConfiguration
 from .core.constants import RTFConstants
 from .encode import RTFDocument
 from .encoding import RTFEncodingEngine
+from .figure import rtf_read_figure
 from .input import (
     RTFBody,
     RTFColumnHeader,
@@ -50,6 +51,7 @@ __all__ = [
     "PageBreakCalculator",
     "get_string_width",
     "rich_text",
+    "rtf_read_figure",
     "LibreOfficeConverter",
     "assemble_rtf",
     "assemble_docx",

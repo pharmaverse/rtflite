@@ -251,3 +251,26 @@ converter.convert(
 ```
 
 <embed src="pdf/text-indentation.pdf" style="width:100%; height:400px" type="application/pdf">
+
+## Numbers, dates, and missing values
+
+Values that are not text are converted with these rules:
+
+| Value | Text in the table |
+|---|---|
+| Floating-point number | Up to 15 significant digits without zeros at the end, for example `3` for `3.0`, and `0.3` for `0.1 + 0.2` |
+| Date with a time | `2024-01-15 09:30:00`, or `2024-01-15` if the time is midnight |
+| Missing value or NaN | An empty cell |
+| Other values | The result of `str()`, for example `True` or `2024-01-15` |
+
+The numbers of a column can have different numbers of digits. Convert them to text before you create the document if they need the same number of digits:
+
+```python
+import polars as pl
+
+df = pl.DataFrame({"mean": [3.0, 2.25, None]})
+df = df.with_columns(
+    pl.col("mean").map_elements("{:.2f}".format, return_dtype=pl.String)
+)
+# 3.00, 2.25, and an empty cell
+```

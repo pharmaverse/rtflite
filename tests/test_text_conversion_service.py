@@ -5,6 +5,8 @@ This module tests the text conversion service that handles LaTeX to Unicode conv
 
 from unittest.mock import patch
 
+import pytest
+
 from rtflite.services.text_conversion_service import TextConversionService
 
 
@@ -91,8 +93,7 @@ class TestTextConversionService:
         result = self.service._convert_single_text("plain text")
         assert result == "plain text"
 
-    @patch("builtins.print")
-    def test_convert_single_text_error_handling(self, mock_print):
+    def test_convert_single_text_error_handling(self):
         """Test error handling in _convert_single_text."""
         # Mock the converter to raise an exception
         with patch.object(
@@ -100,14 +101,11 @@ class TestTextConversionService:
             "convert_latex_to_unicode",
             side_effect=Exception("Test error"),
         ):
-            result = self.service._convert_single_text("\\alpha")
+            with pytest.warns(UserWarning, match="not converted because of an error"):
+                result = self.service._convert_single_text("\\alpha")
 
             # Should return original text on error
             assert result == "\\alpha"
-
-            # Should print warning
-            mock_print.assert_called_once()
-            assert "Warning: Text conversion failed" in str(mock_print.call_args)
 
     def test_convert_text_list(self):
         """Test _convert_text_list method directly."""

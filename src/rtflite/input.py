@@ -511,9 +511,23 @@ class RTFTableTextComponent(TableAttributes):
 
     def __init__(self, **data: Any) -> None:
         # The other defaults depend on `as_table`
+        given = {name for name, value in data.items() if value is not None}
         data.setdefault("as_table", type(self).model_fields["as_table"].default)
         defaults = self._get_component_table_defaults(data["as_table"] is True)
         super().__init__(**_with_defaults(defaults, data))
+        self.model_fields_set.intersection_update(given)
+
+    def _as_figure_text(self) -> "RTFTableTextComponent":
+        """Get the component for a document with figures, which has no table."""
+        if not self.as_table:
+            return self
+        if "as_table" in self.model_fields_set:
+            raise ValueError(
+                f"{type(self).__name__} cannot have as_table=True in a document with "
+                "figures"
+            )
+        values = {name: getattr(self, name) for name in self.model_fields_set}
+        return type(self)(**values, as_table=False)
 
     def _get_component_table_defaults(self, as_table: bool) -> dict[str, Any]:
         """Get defaults with component-specific overrides."""
@@ -944,10 +958,6 @@ class RTFFigure(RTFComponent):
     fig_align: Literal["left", "center", "right"] = Field(
         default="center",
         description="Horizontal alignment of figures ('left', 'center', 'right')",
-    )
-    fig_pos: Literal["before", "after"] = Field(
-        default="after",
-        description="Position relative to table content ('before' or 'after')",
     )
 
     @field_validator("figures", "fig_height", "fig_width", mode="before")

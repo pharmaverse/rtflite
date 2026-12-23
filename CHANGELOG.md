@@ -22,6 +22,11 @@
 - Add `text_indent_reference` to `RTFFootnote` and `RTFSource`. The value
   `"page_margin"` is the name used by r2rtf, and `"page"` still works (#236).
 - `RTFPage(use_color=True)` writes the table with all colors of r2rtf (#237).
+- `write_rtf()`, `write_docx()`, `write_html()`, `write_pdf()`, and the functions that
+  combine files return the path of the file. The functions that combine files accept
+  a single path and `Path` objects, and create missing directories (#238, #249).
+- Footnotes and sources do not need `as_table=False` in documents with figures (#249).
+- Export `rtf_read_figure()` (#249).
 
 ### Breaking changes
 
@@ -52,6 +57,8 @@ output that was not as requested.
 - `page_by`, `subline_by`, and `group_by` cannot have the same column. The rows of
   each `page_by` and `subline_by` group must be together, and their values cannot be
   missing. Use `"-----"` for `page_by` groups without a label (#242).
+- `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
+- Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
 
 ### Changes in output
 
@@ -79,6 +86,11 @@ These changes match the output of r2rtf for the same arguments.
 - `new_page=True` displays the `page_by` value above each group and removes the column
   from the table, as without `new_page`. `pageby_header=False` omits the labels, not
   the column header, if a group continues on a new page (#239).
+- Floating-point numbers have up to 15 significant digits and no zeros at the end, for
+  example `3` instead of `3.0`. Dates with the time midnight have no time, and NaN is
+  an empty cell. Convert numbers to text for a fixed number of digits (#248).
+- `write_rtf()` writes a line break at the end of the file, and the functions that
+  write files do not print the path (#249).
 
 ### Bug fixes
 
@@ -88,6 +100,8 @@ These changes match the output of r2rtf for the same arguments.
   backgrounds, which were not displayed (#237).
 - Fix `subline_by` with `page_by` starting a new page for each `page_by` group, and
   `subline_by` labels with symbols (#243).
+- Fix `assemble_rtf()` changing colors, orientations, and page headers. Each file is a
+  section with its own page setup, and the color and font tables are combined (#238).
 - Fix `group_by` with `page_by` or `subline_by`. Values are displayed again in each
   `page_by` group, and can be repeated in different groups. Fix missing values, which
   were part of the group above, and nested `page_by` labels that were not displayed

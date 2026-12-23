@@ -1,5 +1,10 @@
+import re
+from pathlib import Path
+
+import polars as pl
 import pytest
 
+import rtflite as rtf
 from rtflite import assemble_docx, assemble_rtf, concatenate_docx
 
 
@@ -101,8 +106,9 @@ def test_assemble_rtf(sample_rtf_files, tmp_path):
     assert "Content of file 1" in content
     assert "Content of file 2" in content
 
-    # Check for page break
-    assert r"\page" in content
+    # Each file is a section
+    assert content.count(r"\sectd") == 2
+    assert content.count(r"\sect}") == 1
 
 
 def test_assemble_rtf_missing_file():
@@ -112,8 +118,161 @@ def test_assemble_rtf_missing_file():
 
 def test_assemble_rtf_empty_list(tmp_path):
     output_file = tmp_path / "output.rtf"
-    assemble_rtf([], str(output_file))
+    with pytest.raises(ValueError, match="cannot be empty"):
+        assemble_rtf([], str(output_file))
     assert not output_file.exists()
+
+
+def write_table(path, title, color=None, orientation="portrait", header=None, **kwargs):
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["x"]}),
+        rtf_page=rtf.RTFPage(orientation=orientation),
+        rtf_page_header=None if header is None else rtf.RTFPageHeader(text=header),
+        rtf_title=rtf.RTFTitle(text=title, text_color=color),
+        **kwargs,
+    )
+    path.write_text(document.rtf_encode(), encoding="utf-8")
+    return path
+
+
+def get_sections(path) -> list[str]:
+    return re.split(r"\\sectd", path.read_text(encoding="utf-8"))[1:]
+
+
+class TestAssembleRtf:
+    def test_colors(self, tmp_path):
+        files = [
+            write_table(tmp_path / "1.rtf", "Title 1", "red"),
+            write_table(tmp_path / "2.rtf", "Title 2", "blue"),
+            write_table(tmp_path / "3.rtf", "Title 3"),
+            write_table(tmp_path / "4.rtf", "Title 4", "red"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf").read_text()
+        (table,) = re.findall(r"\{\\colortbl(.*?)\}", output, re.DOTALL)
+        assert [color.strip() for color in table.split(";")] == [
+            "",
+            "\\red255\\green0\\blue0",
+            "\\red0\\green0\\blue255",
+            "",
+        ]
+        assert re.findall(r"\{\\f0(\S*) Title (\d)\}", output) == [
+            ("\\cf1", "1"),
+            ("\\cf2", "2"),
+            ("", "3"),
+            ("\\cf1", "4"),
+        ]
+
+    def test_colors_of_cells(self, tmp_path):
+        body = rtf.RTFBody(border_color_left="blue", text_background_color="green")
+        files = [
+            write_table(tmp_path / "1.rtf", "Title 1", "red"),
+            write_table(tmp_path / "2.rtf", "Title 2", rtf_body=body),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf").read_text()
+        (table,) = re.findall(r"\{\\colortbl(.*?)\}", output, re.DOTALL)
+        colors = [color.strip() for color in table.split(";")]
+        for word, color in (
+            ("brdrcf", "\\red0\\green0\\blue255"),
+            ("clcbpat", "\\red0\\green255\\blue0"),
+        ):
+            (number,) = set(re.findall(rf"\\{word}(\d+)", output))
+            assert colors[int(number)] == color
+
+    def test_fonts(self, tmp_path):
+        paths = [tmp_path / "1.rtf", tmp_path / "2.rtf"]
+        paths[0].write_text(
+            r"{\rtf1{\fonttbl{\f0 Arial;}{\f1 Times;}}\f1 One \\f1\par}"
+        )
+        paths[1].write_text(
+            r"{\rtf1{\fonttbl{\f0 Times;}{\f1 Courier;}}\f0 A \f1 B\par}"
+        )
+        output = assemble_rtf(paths, tmp_path / "output.rtf").read_text()
+        assert re.findall(r"\{\\f(\d) (\w+);\}", output) == [
+            ("0", "Arial"),
+            ("1", "Times"),
+            ("2", "Courier"),
+        ]
+        assert r"\f1 One \\f1\par" in output
+        assert r"\f1 A \f2 B\par" in output
+
+    def test_page_setup_of_each_section(self, tmp_path):
+        files = [
+            write_table(tmp_path / "1.rtf", "Title 1", header="Header 1"),
+            write_table(
+                tmp_path / "2.rtf",
+                "Title 2",
+                orientation="landscape",
+                header="Header 2",
+            ),
+            write_table(tmp_path / "3.rtf", "Title 3"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf")
+        sections = get_sections(output)
+        sizes = [
+            re.match(r"\\pgwsxn(\d+)\\pghsxn(\d+)(\\lndscpsxn)?", section).groups()
+            for section in sections
+        ]
+        assert sizes == [
+            ("12240", "15840", None),
+            ("15840", "12240", "\\lndscpsxn"),
+            ("12240", "15840", None),
+        ]
+        assert not any("\\paperw" in section for section in sections)
+        # The third file has no header, and must not repeat the one of the second file
+        assert ["Header 1" in section for section in sections] == [True, False, False]
+        assert ["Header 2" in section for section in sections] == [False, True, False]
+        assert "{\\header\\pard\\par}" in sections[2]
+
+    def test_assembled_file_as_input(self, tmp_path):
+        files = [
+            write_table(tmp_path / "1.rtf", "Title 1", "red"),
+            write_table(tmp_path / "2.rtf", "Title 2", "blue", "landscape"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf")
+        again = assemble_rtf([files[1], output], tmp_path / "again.rtf")
+        content = again.read_text()
+        assert content.count("{\\fonttbl") == content.count("{\\colortbl") == 1
+        assert re.findall(r"Title \d", content) == ["Title 2", "Title 1", "Title 2"]
+        assert [
+            "\\lndscpsxn" in section
+            for section in get_sections(again)
+            if "Title" in section
+        ] == [True, False, True]
+
+    def test_files_of_r2rtf(self, tmp_path):
+        snapshots = Path(__file__).parent / "__r_snapshots__" / "test_r2rtf_parity"
+        files = sorted(snapshots.glob("*.rtf"))
+        content = assemble_rtf(files, tmp_path / "output.rtf").read_text("utf-8")
+        assert content.count("\\sect}") == len(files) - 1
+        assert content.count("{") == content.count("}")
+        texts = [path.read_text("utf-8") for path in files]
+        n_rows = sum(text.count("\\intbl\\row") for text in texts)
+        assert content.count("\\intbl\\row") == n_rows
+
+    def test_single_path_and_new_directory(self, tmp_path):
+        file = write_table(tmp_path / "1.rtf", "Title 1")
+        output = tmp_path / "new" / "output.rtf"
+        assert assemble_rtf(str(file), str(output)) == output
+        assert "Title 1" in output.read_text()
+
+    @pytest.mark.parametrize("content", ["", "text", "{\\rtf1 text"])
+    def test_file_without_rtf(self, content, tmp_path):
+        path = tmp_path / "1.rtf"
+        path.write_text(content)
+        with pytest.raises(ValueError, match=r"1\.rtf' is not a valid RTF file"):
+            assemble_rtf(path, tmp_path / "output.rtf")
+
+    @pytest.mark.requires("libreoffice")
+    def test_pages_in_word_processor(self, tmp_path):
+        converter = rtf.LibreOfficeConverter()
+        files = [
+            write_table(tmp_path / "1.rtf", "Title 1"),
+            write_table(tmp_path / "2.rtf", "Title 2", orientation="landscape"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf")
+        pdf = converter.convert(output, tmp_path, "pdf").read_bytes()
+        sizes = re.findall(rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", pdf)
+        assert sizes[:2] == [(b"612", b"792"), (b"792", b"612")]
 
 
 @pytest.mark.requires("docx")
@@ -188,6 +347,12 @@ def test_concatenate_docx_validates_landscape_length(sample_docx_files, tmp_path
 
 
 @pytest.mark.requires("docx")
+def test_concatenate_docx_single_path(sample_docx_files, tmp_path):
+    output = tmp_path / "output.docx"
+    assert concatenate_docx(str(sample_docx_files[0]), output) == output
+    assert output.exists()
+
+
 def test_concatenate_docx_empty_list(tmp_path):
     with pytest.raises(ValueError, match="Input files list cannot be empty"):
         concatenate_docx([], tmp_path / "out.docx")

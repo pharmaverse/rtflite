@@ -128,7 +128,6 @@ class TestInvalidValues:
         ("fig_width", 0),
         ("fig_height", [5, -1]),
         ("fig_align", "top"),
-        ("fig_pos", "below"),
         ("figures", None),
         ("figures", []),
     ],

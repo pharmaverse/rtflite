@@ -236,23 +236,9 @@ class RTFDocument(RTFComponent):
                 "tables or figures in a single document."
             )
 
-        # When RTFFigure is used, enforce as_table=False for footnotes and sources
-        if self.rtf_figure is not None:
-            if self.rtf_footnote is not None and getattr(
-                self.rtf_footnote, "as_table", True
-            ):
-                raise ValueError(
-                    "When using RTFFigure, RTFFootnote must have as_table=False"
-                )
-            if self.rtf_source is not None and getattr(
-                self.rtf_source, "as_table", False
-            ):
-                raise ValueError(
-                    "When using RTFFigure, RTFSource must have as_table=False"
-                )
-
         # Skip column validation if no DataFrame provided (figure-only documents)
         if self.df is None:
+            resolve_document(self)
             return self
 
         # Multi-section validation
@@ -346,38 +332,36 @@ class RTFDocument(RTFComponent):
         engine = RTFEncodingEngine()
         return engine.encode_document(self)
 
-    def write_rtf(self, file_path: str | Path) -> None:
+    def write_rtf(self, file_path: str | Path) -> Path:
         """Write the RTF document to a file.
 
         Generates the complete RTF document and writes it to the specified file path.
-        The file is written in UTF-8 encoding and will have the `.rtf` extension.
+        The file is written in UTF-8 encoding.
 
         Args:
             file_path: Path where the RTF file should be saved.
                 Accepts string or Path input. Can be absolute or relative.
                 Directories are created if they do not already exist.
 
+        Returns:
+            Path of the RTF file.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
             doc.write_rtf("output/report.rtf")
             ```
-
-        Note:
-            The method prints the file path to stdout for confirmation.
         """
-        target_path = Path(file_path).expanduser()
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-        print(target_path)
-        rtf_code = self.rtf_encode()
-        target_path.write_text(rtf_code, encoding="utf-8")
+        target_path = _get_target_path(file_path)
+        target_path.write_text(self.rtf_encode() + "\n", encoding="utf-8")
+        return target_path
 
     def write_docx(
         self,
         file_path: str | Path,
         *,
         converter: LibreOfficeConverter | None = None,
-    ) -> None:
+    ) -> Path:
         """Write the document as a DOCX file.
 
         Writes the document to a temporary RTF file first, and then converts
@@ -397,6 +381,9 @@ class RTFDocument(RTFComponent):
                 starts a new LibreOffice process in headless mode; the process is
                 not kept alive between conversions.
 
+        Returns:
+            Path of the DOCX file.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
@@ -408,44 +395,15 @@ class RTFDocument(RTFComponent):
             converter = LibreOfficeConverter(executable_path="/custom/path/to/soffice")
             doc.write_docx("output/report.docx", converter=converter)
             ```
-
-        Note:
-            The method prints the file path to stdout for confirmation.
         """
-        target_path = Path(file_path).expanduser()
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-
-        if converter is None:
-            converter = LibreOfficeConverter()
-        with tempfile.TemporaryDirectory() as tmpdir:
-            rtf_path = Path(tmpdir) / f"{target_path.stem}.rtf"
-            rtf_code = self.rtf_encode()
-            rtf_path.write_text(rtf_code, encoding="utf-8")
-
-            with tempfile.TemporaryDirectory() as convert_tmpdir:
-                converted = converter.convert(
-                    input_files=rtf_path,
-                    output_dir=Path(convert_tmpdir),
-                    format="docx",
-                    overwrite=True,
-                )
-                if not isinstance(converted, Path):
-                    raise TypeError(
-                        "LibreOffice conversion returned an unexpected output for a "
-                        "single input file; expected `Path`, got object of type "
-                        f"{type(converted)!r} with value {converted!r}."
-                    )
-                docx_path = converted
-                shutil.move(str(docx_path), target_path)
-
-        print(target_path)
+        return self._write_converted(file_path, "docx", converter)
 
     def write_html(
         self,
         file_path: str | Path,
         *,
         converter: LibreOfficeConverter | None = None,
-    ) -> None:
+    ) -> Path:
         """Write the document as an HTML file.
 
         Writes the document to a temporary RTF file first, and then converts
@@ -465,6 +423,9 @@ class RTFDocument(RTFComponent):
                 starts a new LibreOffice process in headless mode; the process is
                 not kept alive between conversions.
 
+        Returns:
+            Path of the HTML file.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
@@ -476,46 +437,14 @@ class RTFDocument(RTFComponent):
             embedded resources. These are saved alongside the requested output
             path and must be kept with the HTML file.
         """
-        target_path = Path(file_path).expanduser()
-        target_path.parent.mkdir(parents=True, exist_ok=True)
-
-        if converter is None:
-            converter = LibreOfficeConverter()
-        with tempfile.TemporaryDirectory() as tmpdir:
-            rtf_path = Path(tmpdir) / f"{target_path.stem}.rtf"
-            rtf_code = self.rtf_encode()
-            rtf_path.write_text(rtf_code, encoding="utf-8")
-
-            with tempfile.TemporaryDirectory() as convert_tmpdir:
-                converted = converter.convert(
-                    input_files=rtf_path,
-                    output_dir=Path(convert_tmpdir),
-                    format="html",
-                    overwrite=True,
-                )
-                if not isinstance(converted, Path):
-                    raise TypeError(
-                        "LibreOffice conversion returned an unexpected output for a "
-                        "single input file; expected `Path`, got object of type "
-                        f"{type(converted)!r} with value {converted!r}."
-                    )
-                html_path = converted
-                shutil.move(str(html_path), target_path)
-                for resource in Path(convert_tmpdir).iterdir():
-                    destination = target_path.parent / resource.name
-                    if resource.is_dir():
-                        shutil.copytree(resource, destination, dirs_exist_ok=True)
-                    else:
-                        shutil.move(str(resource), destination)
-
-        print(target_path)
+        return self._write_converted(file_path, "html", converter)
 
     def write_pdf(
         self,
         file_path: str | Path,
         *,
         converter: LibreOfficeConverter | None = None,
-    ) -> None:
+    ) -> Path:
         """Write the document as a PDF file.
 
         Writes the document to a temporary RTF file first, and then converts
@@ -535,36 +464,58 @@ class RTFDocument(RTFComponent):
                 starts a new LibreOffice process in headless mode; the process is
                 not kept alive between conversions.
 
+        Returns:
+            Path of the PDF file.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
             doc.write_pdf("output/report.pdf")
             ```
         """
-        target_path = Path(file_path).expanduser()
-        target_path.parent.mkdir(parents=True, exist_ok=True)
+        return self._write_converted(file_path, "pdf", converter)
 
+    def _write_converted(
+        self,
+        file_path: str | Path,
+        format: str,
+        converter: LibreOfficeConverter | None,
+    ) -> Path:
+        """Convert the document with LibreOffice, and write all resulting files."""
+        target_path = _get_target_path(file_path)
         if converter is None:
             converter = LibreOfficeConverter()
-        with tempfile.TemporaryDirectory() as tmpdir:
-            rtf_path = Path(tmpdir) / f"{target_path.stem}.rtf"
-            rtf_code = self.rtf_encode()
-            rtf_path.write_text(rtf_code, encoding="utf-8")
 
-            with tempfile.TemporaryDirectory() as convert_tmpdir:
-                converted = converter.convert(
-                    input_files=rtf_path,
-                    output_dir=Path(convert_tmpdir),
-                    format="pdf",
-                    overwrite=True,
+        with (
+            tempfile.TemporaryDirectory() as rtf_dir,
+            tempfile.TemporaryDirectory() as output_dir,
+        ):
+            rtf_path = Path(rtf_dir) / f"{target_path.stem}.rtf"
+            converted = converter.convert(
+                input_files=self.write_rtf(rtf_path),
+                output_dir=Path(output_dir),
+                format=format,
+                overwrite=True,
+            )
+            if not isinstance(converted, Path):
+                raise TypeError(
+                    "LibreOffice conversion returned an unexpected output for a "
+                    "single input file; expected `Path`, got object of type "
+                    f"{type(converted)!r} with value {converted!r}."
                 )
-                if not isinstance(converted, Path):
-                    raise TypeError(
-                        "LibreOffice conversion returned an unexpected output for a "
-                        "single input file; expected `Path`, got object of type "
-                        f"{type(converted)!r} with value {converted!r}."
-                    )
-                pdf_path = converted
-                shutil.move(str(pdf_path), target_path)
+            shutil.move(str(converted), target_path)
 
-        print(target_path)
+            # An HTML file can have images in separate files
+            for resource in Path(output_dir).iterdir():
+                destination = target_path.parent / resource.name
+                if resource.is_dir():
+                    shutil.copytree(resource, destination, dirs_exist_ok=True)
+                else:
+                    shutil.move(str(resource), destination)
+        return target_path
+
+
+def _get_target_path(file_path: str | Path) -> Path:
+    path = Path(file_path).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
