@@ -3,9 +3,9 @@
 import os
 import re
 from collections.abc import Iterable, Iterator, Sequence
-from copy import deepcopy
+from itertools import count
 from pathlib import Path
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .attributes import from_numpy
 from .paths import get_output_path
@@ -319,6 +319,8 @@ def assemble_docx(
 ) -> Path:
     """Combine multiple RTF files into a single DOCX file.
 
+    Each file starts on a new page, with the page size of the file.
+
     Args:
         input_files: Path or list of paths to input RTF files.
         output_file: Path of the output file with the extension `.docx`. Directories
@@ -339,7 +341,7 @@ def assemble_docx(
     """
     try:
         import docx  # type: ignore
-        from docx.enum.section import WD_ORIENT  # type: ignore
+        from docx.shared import Twips  # type: ignore
     except ImportError as e:
         raise ImportError(
             "python-docx is required for assemble_docx. "
@@ -355,20 +357,10 @@ def assemble_docx(
     for i, (input_file, is_landscape) in enumerate(
         zip(paths, landscape_list, strict=True)
     ):
-        # Set orientation for the current section
         section = doc.sections[-1]
-        if is_landscape:
-            section.orientation = WD_ORIENT.LANDSCAPE
-            w, h = section.page_width, section.page_height
-            if w is not None and h is not None and w < h:  # If currently portrait
-                section.page_width = h
-                section.page_height = w
-        else:
-            section.orientation = WD_ORIENT.PORTRAIT
-            w, h = section.page_width, section.page_height
-            if w is not None and h is not None and w > h:  # If currently landscape
-                section.page_width = h
-                section.page_height = w
+        width, height = _get_page_size(input_file)
+        section.page_width, section.page_height = Twips(width), Twips(height)
+        _set_section_orientation(section, is_landscape)
 
         # Absolute path needed for fields
         abs_path = os.path.abspath(input_file)
@@ -395,6 +387,15 @@ def assemble_docx(
     output_path = get_output_path(output_file, "docx")
     doc.save(str(output_path))
     return output_path
+
+
+def _get_page_size(path: Path) -> tuple[int, int]:
+    """Get the width and height of the pages of an RTF file in twips."""
+    text = path.read_text(encoding="utf-8", errors="replace")
+    # The size of the document or of its first section. Letter is the default.
+    sizes = re.findall(r"(?<!\\)\\(?:paper|pg)([wh])(?:sxn)?([1-9]\d*)", text)
+    size = {"w": 12240, "h": 15840} | {name: int(x) for name, x in reversed(sizes)}
+    return size["w"], size["h"]
 
 
 def _add_field(paragraph, field_code):
@@ -444,7 +445,9 @@ def concatenate_docx(
 
     This helper is useful when `RTFDocument.write_docx` already produced DOCX
     files and you need to stitch them together into a single document that can
-    be distributed without refreshing fields in Microsoft Word.
+    be distributed without refreshing fields in Microsoft Word. Each file starts on a
+    new page, and keeps its pictures, page headers, page footers, page size, and
+    margins. Styles are the ones of the first file.
 
     Args:
         input_files: Ordered collection of DOCX file paths to combine. The
@@ -453,7 +456,8 @@ def concatenate_docx(
         output_file: Path of the combined file with the extension `.docx`.
         landscape: Whether each appended section should be landscape. Accepts
             a single boolean applied to every section or a list/tuple matching
-            ``input_files``.
+            ``input_files``. Defaults to False, also for files with landscape pages.
+            It is not used for a file that has portrait and landscape pages.
 
     Returns:
         Path of the output file.
@@ -461,15 +465,15 @@ def concatenate_docx(
     Raises:
         ImportError: If ``python-docx`` is not installed.
         ValueError: If ``input_files`` is empty, if ``output_file`` has another
-            extension, or if the ``landscape`` list length does not match
-            ``input_files``.
+            extension, if the ``landscape`` list length does not match
+            ``input_files``, or if a file has content that cannot be copied, such as
+            footnotes of Word.
         TypeError: If a value of ``landscape`` is not True or False.
         FileNotFoundError: If any input file is missing.
         IsADirectoryError: If ``output_file`` is an existing directory.
     """
     try:
         from docx import Document  # type: ignore
-        from docx.enum.section import WD_SECTION  # type: ignore
     except ImportError as exc:
         raise ImportError(
             "python-docx is required for concatenate_docx. "
@@ -480,12 +484,25 @@ def concatenate_docx(
     orientation_flags = _coerce_landscape_flags(landscape, len(paths))
 
     combined_doc = Document(str(paths[0]))
-    _set_section_orientation(combined_doc.sections[0], orientation_flags[0])
+    for i, (path, is_landscape) in enumerate(
+        zip(paths, orientation_flags, strict=True)
+    ):
+        document = combined_doc if i == 0 else Document(str(path))
+        document.element.body.get_or_add_sectPr()
+        # A file with pages in both directions keeps them
+        directions = {
+            (section.page_width or 0) > (section.page_height or 0)
+            for section in document.sections
+        }
+        if len(directions) == 1:
+            for section in document.sections:
+                _set_section_orientation(section, is_landscape)
+        if i > 0:
+            _append_document(combined_doc, document, path)
 
-    for source_path, is_landscape in zip(paths[1:], orientation_flags[1:], strict=True):
-        combined_doc.add_section(WD_SECTION.NEW_PAGE)
-        _set_section_orientation(combined_doc.sections[-1], is_landscape)
-        _append_document_body(combined_doc, Document(str(source_path)))
+    # The numbers of the pictures must be unique
+    for number, properties in enumerate(combined_doc.element.xpath("//wp:docPr")):
+        properties.set("id", str(number + 1))
 
     output_path = get_output_path(output_file, "docx")
     combined_doc.save(str(output_path))
@@ -525,9 +542,153 @@ def _set_section_orientation(section: "Section", landscape: bool) -> None:
         section.page_width, section.page_height = height, width
 
 
-def _append_document_body(target: "DocxDocument", source: "DocxDocument") -> None:
-    """Copy body content from ``source`` into ``target`` without section props."""
+# Content with its own part of the file, which is not copied
+_NOT_COPIED = {
+    "footnotes": "//w:footnoteReference",
+    "endnotes": "//w:endnoteReference",
+    "comments": "//w:commentReference",
+    "lists": "//w:numPr/w:numId[@w:val != '0']",
+}
+# Namespace of attributes that refer to other parts
+_REFERENCE = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+
+
+class _PartCopies:
+    """Copies of the parts of a DOCX file in another file, such as pictures."""
+
+    def __init__(self, package: Any) -> None:
+        self.package = package
+        self.names = {str(part.partname).lower() for part in package.iter_parts()}
+        self.copies: dict[Any, Any] = {}
+
+    def copy_references(self, element: Any, source: Any, target: Any) -> None:
+        """Copy the parts that an element refers to, and change its references.
+
+        Raises:
+            ValueError: If the element refers to a part that does not exist.
+        """
+        for node in element.iter():
+            for name, number in list(node.attrib.items()):
+                if not name.startswith(_REFERENCE) or not number:
+                    continue
+                if number not in source.rels:
+                    raise ValueError(f"the file refers to the missing part {number!r}")
+                relationship = source.rels[number]
+                node.set(
+                    name,
+                    target.relate_to(
+                        self._get_target(relationship),
+                        relationship.reltype,
+                        relationship.is_external,
+                    ),
+                )
+
+    def _get_target(self, relationship: Any) -> Any:
+        """Get the copy of a part, or an external address."""
+        if relationship.is_external:
+            return relationship.target_ref
+
+        from docx.opc.packuri import PackURI  # type: ignore
+        from docx.opc.part import PartFactory  # type: ignore
+
+        part = relationship.target_part
+        if part not in self.copies:
+            stem, extension = os.path.splitext(str(part.partname))
+            stem = stem.rstrip("0123456789")
+            name = next(
+                name
+                for number in count(1)
+                if (name := f"{stem}{number}{extension}").lower() not in self.names
+            )
+            self.names.add(name.lower())
+            copy: Any = PartFactory(
+                PackURI(name),
+                part.content_type,
+                relationship.reltype,
+                part.blob,
+                self.package,
+            )
+            self.copies[part] = copy
+            # For example, a picture in a page header
+            for child in part.rels.values():
+                copy.load_rel(
+                    child.reltype,
+                    self._get_target(child),
+                    child.rId,
+                    child.is_external,
+                )
+        return self.copies[part]
+
+
+def _append_document(
+    target: "DocxDocument", source: "DocxDocument", path: Path
+) -> None:
+    """Add a document as new sections with their own content and page setup."""
+    from docx.enum.section import WD_SECTION  # type: ignore
+
+    if found := [name for name, x in _NOT_COPIED.items() if source.element.xpath(x)]:
+        raise ValueError(
+            f"Cannot add '{path}', because it has {' and '.join(found)}, which are not "
+            "supported by `concatenate_docx()`"
+        )
+    if (
+        source.settings.odd_and_even_pages_header_footer
+        != target.settings.odd_and_even_pages_header_footer
+    ):
+        raise ValueError(
+            f"Cannot add '{path}', because only some of the files have different page "
+            "headers and footers on odd and even pages"
+        )
+
+    n_sections = len(target.sections)
+    body = target.element.body
+    _end_last_section(body)
+    parts = _PartCopies(target.part.package)
     for element in list(source.element.body):
-        if element.tag.endswith("}sectPr"):
-            continue
-        target.element.body.append(deepcopy(element))
+        try:
+            parts.copy_references(element, source.part, target.part)
+        except ValueError as e:
+            raise ValueError(f"Cannot add '{path}', because {e}") from e
+        body.append(element)
+
+    # A section without a page header has the header of the section before it
+    before = target.sections[:n_sections]
+    section = target.sections[n_sections]
+    section.start_type = WD_SECTION.NEW_PAGE
+    for page in ("", "first_page_", "even_page_"):
+        for name in (f"{page}header", f"{page}footer"):
+            header = getattr(section, name)
+            if header.is_linked_to_previous and not all(
+                getattr(x, name).is_linked_to_previous for x in before
+            ):
+                header.is_linked_to_previous = False
+                _set_minimum_height(header.paragraphs[0]._p)
+
+
+def _end_last_section(body: Any) -> None:
+    """Move the properties of the last section from the body to its last paragraph."""
+    from docx.oxml.ns import qn  # type: ignore
+
+    properties = body.get_or_add_sectPr()
+    body.remove(properties)
+    has_paragraph = len(body) and body[-1].tag == qn("w:p")
+    if has_paragraph and not body[-1].xpath("./w:pPr/w:sectPr"):
+        paragraph = body[-1]
+    else:
+        paragraph = body.add_p()
+        _set_minimum_height(paragraph)
+    paragraph.set_sectPr(properties)
+
+
+def _set_minimum_height(paragraph: Any) -> None:
+    """Set the height of an empty paragraph to 1 point, because a page can be full."""
+    from docx.oxml.ns import qn  # type: ignore
+
+    spacing = paragraph.get_or_add_pPr().get_or_add_spacing()
+    for name, value in (
+        ("before", "0"),
+        ("after", "0"),
+        ("line", "20"),
+        ("lineRule", "exact"),
+    ):
+        spacing.set(qn(f"w:{name}"), value)

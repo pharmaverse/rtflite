@@ -186,6 +186,10 @@ These changes match the output of r2rtf for the same arguments.
 - Fix `assemble_rtf()` for files that start with a table, without a title. In
   LibreOffice, they were on the same page as the file before them, or had its page size
   (#328).
+- Fix `concatenate_docx()`. The second and later files had the pictures, page headers,
+  page footers, page size, and margins of the first file, and could have wrong or empty
+  pages. Content that cannot be copied, such as footnotes of Word, is an error (#343).
+- `assemble_docx()` uses the page size of each file, instead of Letter for all of them.
 - Fix `group_by` with `page_by` or `subline_by`. Values are displayed again in each
   `page_by` group, and can be repeated in different groups. Fix missing values, which
   were part of the group above, and nested `page_by` labels that were not displayed

@@ -160,8 +160,14 @@ landscape_doc.write_docx("landscape-ae.docx")
 ### Concatenate two portrait DOCX files
 
 Use `concatenate_docx` to start from the first DOCX (avoids a blank leading
-page) and add a new section per file so each starts on its own page with the
-correct orientation.
+page) and add a new section per file so each starts on its own page.
+Each file keeps its text, pictures, page header, page footer, page size, and
+margins. The page direction is the one of the argument `landscape`, unless a
+file has portrait and landscape pages. Page numbers continue from the file before.
+
+The function is for files of `write_docx`. In files of other programs, styles are the
+ones of the first file, and footnotes, endnotes, comments, and lists without a list
+style in the second or a later file are an error.
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 portrait_files = [
