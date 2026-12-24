@@ -182,7 +182,9 @@ These changes match the output of r2rtf for the same arguments.
 - Fix wrong colors in documents that are encoded in several threads at the same time
   (#364).
 - Black text has the color black. Before, it had the automatic color of the program that
-  displays the file, which can be white on a dark background (#366).
+  displays the file, which can be white on a dark background. In `assemble_rtf()`, black
+  text of a file of r2rtf without a color table has the automatic color, and not a color
+  of another file (#366).
 - Fix colors by number in text, such as `{\cf552 High}`, which had no color table. The
   displayed text `\\f10` does not add the font SimSun anymore (#367).
 - Text such as `\cf<red>` is displayed, and only the result of `rich_text()` has colors
