@@ -240,6 +240,9 @@ These changes match the output of r2rtf for the same arguments.
   one. The empty page header or footer of this file has a height of 1 point. Before, it had
   12 points, so a nearly full page became two pages, for example with a title on one page
   and its figure on the next page (#411).
+- Fix `assemble_rtf()` for files that were opened and saved in LibreOffice. The second and
+  later files start on a new page with their own page header. Before, their tables were
+  below the table of the file before them (#412).
 - Fix `concatenate_docx()`. The second and later files had the pictures, page headers,
   page footers, page size, and margins of the first file, and could have wrong or empty
   pages. Content that cannot be copied, such as footnotes of Word, is an error (#343).

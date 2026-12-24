@@ -129,3 +129,33 @@ def test_page_numbers(r_snapshot, tmp_path):
 
     output = rtf.assemble_rtf(files, tmp_path / "output.rtf")
     assert_same_sections(r_snapshot, output, "assembled_page_numbers")
+
+
+def test_saved_files(r_snapshot, tmp_path):
+    # ```{r, assembled_saved_files}
+    # library(r2rtf)
+    # # The code of LibreOffice for a table, and for a section without page break
+    # table <- "\\trowd\\trqc\\cellx100\\pard\\intbl\\cf1 a\\cell\\row"
+    # text <- c(
+    #   "{\\rtf1\\ansi", "\\deff0\\deflang1033", "{\\fonttbl{\\f0\\froman Times;}}",
+    #   "{\\colortbl;\\red255\\green0\\blue0;}",
+    #   "\\deftab720\\sectd\\sbknone\\pgndec{\\*\\ftnsep\\chftnsep}",
+    #   table, "\\sect\\sectd\\sbknone", table, "}"
+    # )
+    # file <- tempfile(fileext = ".rtf")
+    # writeLines(text, file)
+    # output <- tempfile(fileext = ".rtf")
+    # assemble_rtf(c(file, file), output)
+    # cat(readLines(output), sep = "\n")
+    # ```
+    table = r"\trowd\trqc\cellx100\pard\intbl\cf1 a\cell\row"
+    lines = [
+        *(r"{\rtf1\ansi", r"\deff0\deflang1033", r"{\fonttbl{\f0\froman Times;}}"),
+        r"{\colortbl;\red255\green0\blue0;}",
+        r"\deftab720\sectd\sbknone\pgndec{\*\ftnsep\chftnsep}",
+        *(table, r"\sect\sectd\sbknone", table, "}"),
+    ]
+    path = tmp_path / "saved.rtf"
+    path.write_text("\n".join(lines))
+    output = rtf.assemble_rtf([path, path], tmp_path / "output.rtf")
+    assert_same_sections(r_snapshot, output, "assembled_saved_files")

@@ -63,10 +63,16 @@ _CONTROLLED = re.compile(
     + r")(-?\d+)?(?![a-zA-Z0-9])( ?)"
 )
 
-# The first table row of a section, and what can be before it: escaped characters, and
-# page headers and footers, which have their own paragraphs
+# The type of a section that does not start on the next page. Escaped characters are
+# matched too, and are not replaced
+_SECTION_TYPE = re.compile(r"(\\[^a-zA-Z])|\\sbk(?:none|col|even|odd)(?![a-zA-Z]) ?")
+
+# The first table row of a section, and what can be before it: escaped characters, page
+# headers and footers, which have their own paragraphs, and groups that are not
+# displayed. The groups with `\*` of fields and pictures are a part of displayed text
 _TABLE_START = re.compile(
-    r"\\[^a-zA-Z]|\{\\(?:header|footer)[lrf]?(?![a-zA-Z])|\\trowd(?![a-zA-Z])"
+    r"\\[^a-zA-Z]|\{\\(?:header|footer)[lrf]?(?![a-zA-Z])"
+    r"|\{\\\*\\(?!fldinst|shppict)|\\trowd(?![a-zA-Z])"
 )
 
 
@@ -135,13 +141,17 @@ def assemble_rtf(
     sections: list[str] = []
     for file, (font_numbers, color_numbers) in zip(files, numbers, strict=True):
         text = _update_section(file, font_numbers, color_numbers, has_all_colors)
+        # An assembled file has several sections. The other ones keep their type
+        end = _find_control_word(text, "sect")
+        first_section, other_sections = text[:end], text[end:]
         if sections:
-            text = _add_paragraphs_before_table(text)
+            # A word processor can write a type for the start of a file
+            first_section = _SECTION_TYPE.sub(r"\1", first_section)
+            first_section = _add_paragraphs_before_table(first_section)
 
-        # A section without a page header has the header of the section before it. An
-        # assembled file has several sections. The empty one is as small as the paragraph
-        # with the section break, because a page can be full.
-        first_section = text[: _find_control_word(text, "sect")]
+        # A section without a page header has the header of the section before it. The
+        # empty one is as small as the paragraph with the section break, because a page
+        # can be full.
         empty = "".join(
             f"{{\\{name}\\pard\\fs2\\par}}\n"
             for name in destinations
@@ -152,7 +162,8 @@ def assemble_rtf(
             for name in ("header", "footer")
             if name in destinations or f"{{\\{name}" in text
         ]
-        sections.append(f"\\sectd{_get_section_settings(file)}\n{empty}{text}")
+        settings = _get_section_settings(file)
+        sections.append(f"\\sectd{settings}\n{empty}{first_section}{other_sections}")
 
     first = files[0]
     page_settings = "".join(

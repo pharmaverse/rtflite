@@ -1,10 +1,11 @@
 {
   "r2rtf": "1.4.0",
   "r2rtf_repository": "elong0527/r2rtf",
-  "r2rtf_commit": "a805b1608d472c5813b2b5c2ad181d938a933b2e",
+  "r2rtf_commit": "a34de9946d19956615d9ea79281745cede54fd9f",
   "R": "4.3.3",
   "r_code": {
     "test_assemble_parity/assembled_page_numbers": "4261ae550739e552",
+    "test_assemble_parity/assembled_saved_files": "3f3f9cb4a2c86a3d",
     "test_assemble_parity/assembled_tables_and_figure": "2844ebd67c408d36",
     "test_dataframe/values": "a54ee0ad616e7e71",
     "test_figure_parity/figure_alignment": "c300afeb78aaf7e9",
