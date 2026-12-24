@@ -125,7 +125,7 @@ Numbers and lists have the same meaning, with these differences:
 These differences are intended:
 
 - **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Large numbers are `100000`, not `1e+05`. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
-- **Colors.** The color table has only the colors of the document. Use `RTFPage(use_color=True)` for all colors of r2rtf.
+- **Colors.** The color table has only the colors of the document. It has all colors of r2rtf with `RTFPage(use_color=True)`, or if a text has the number of a color, such as `{\cf552 High}`.
 - **Page breaks.** A page break can be at another row if a text almost fills its lines, because the measured width of some characters is different. rtflite measures symbols such as `≥` and Greek letters with the font, and r2rtf uses the width of the letter n. r2rtf also measures Calibri with the width of Times New Roman, and Georgia and Cambria with the width of Arial. See [Pagination](pagination.md).
 - **Empty column header.** `RTFColumnHeader(text="")` displays no header. `rtf_colheader("")` displays the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
 - **Several tables.** A document has one title, subline, footnote, and source for all of its tables, and `RTFPage` defines the pages that display them. In r2rtf, each table can have a title and subline, and only `page_title = "all"`, `page_footnote = "last"`, and `page_source = "last"` are supported.

@@ -4,7 +4,9 @@ This service provides comprehensive color validation, lookup, and RTF generation
 capabilities using the full 657-color table from r2rtf.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 import polars as pl
@@ -15,6 +17,15 @@ from rtflite.dictionary.color_table import (
     name_to_type,
 )
 from rtflite.rich_text import find_rich_text_colors
+from rtflite.rtf.syntax import has_control_word
+
+# Colors of the document being encoded, with their indices in its color table. Documents
+# can be encoded in several threads at the same time, and each has its own value.
+_document_colors: ContextVar[Mapping[str, int] | None] = ContextVar(
+    "document_colors", default=None
+)
+# Control words with a number that refers to the color table
+_COLOR_WORDS = r"(?:cf|cb|chcbpat|chcfpat|highlight)0*[1-9]"
 
 
 class ColorValidationError(ValueError):
@@ -31,9 +42,6 @@ class ColorService:
         self._name_to_type = name_to_type
         self._name_to_rgb = name_to_rgb
         self._name_to_rtf = name_to_rtf
-        # Colors of the document being encoded, with their indices in its color table
-        self._current_document_colors: Sequence[str] | None = None
-        self._current_color_indices: Mapping[str, int] | None = None
 
     def validate_color(self, color: str) -> bool:
         """Validate if a color name exists in the color table.
@@ -206,14 +214,14 @@ class ColorService:
             RTF color table definition string, or empty string if no color table needed
         """
         if used_colors is None:
-            # All colors, with the same indices as in r2rtf
-            colors = sorted(self._name_to_type, key=self._name_to_type.__getitem__)
-            start = "{\\colortbl\n;"
-        elif self.needs_color_table(used_colors):
-            colors = list(self._get_color_indices(used_colors))
-            start = "{\\colortbl;"
-        else:
+            used_colors = list(self._name_to_type)
+        elif not self.needs_color_table(used_colors):
             return ""
+
+        colors = list(self._get_color_indices(used_colors))
+        # The table with all colors is the one of r2rtf
+        is_complete = len(colors) == self.get_color_count()
+        start = "{\\colortbl\n;" if is_complete else "{\\colortbl;"
 
         # The first entry is empty. It is the default color with index 0.
         return "\n".join([start, *(self._name_to_rtf[name] for name in colors), "}"])
@@ -240,21 +248,23 @@ class ColorService:
 
         Returns:
             Sequential color index in the RTF table (1-based for dense tables,
-            original index for full tables). It is 0, the default color, if the color
-            is not in the table.
+            original index for full tables), or 0, the default color, without a color
+
+        Raises:
+            ColorValidationError: If the color is not in the table
         """
         if not color:
             return 0
 
+        # The colors of the document being encoded, or all colors
+        indices = _document_colors.get()
         if used_colors is not None:
-            return self._get_color_indices(used_colors).get(color, 0)
-
-        # Use the document context if available
-        if self._current_color_indices is not None:
-            return self._current_color_indices.get(color, 0)
-
-        # Use original r2rtf index if no specific color list (full table)
-        return 0 if color == "black" else self.get_color_index(color)
+            indices = self._get_color_indices(used_colors)
+        if indices is None:
+            return self.get_color_index(color)
+        if color not in indices:
+            raise ColorValidationError(f"Color '{color}' is not in the color table")
+        return indices[color]
 
     def get_all_color_names(self) -> Sequence[str]:
         """Get list of all available color names.
@@ -275,30 +285,35 @@ class ColorService:
     def collect_document_colors(self, document) -> Sequence[str]:
         """Collect the colors that a document needs in its color table.
 
-        Black text is not included, because it is the default color. Black borders and
-        backgrounds are included.
+        Black is a color like all others. It is not the default color, which can be
+        white on a dark background.
 
         Args:
             document: RTF document object
 
         Returns:
-            List of unique color names used in the document
+            List of unique color names used in the document. It has all colors if the
+            page sets `use_color=True`, or if a text has a control word with the number
+            of a color, such as `\\cf552`, which is its index in the table of all colors
         """
+        all_colors = list(self._name_to_type)
+        if document.rtf_page.use_color:
+            return all_colors
+
         used_colors: set[str] = set()
 
-        # Helper function to extract colors from nested lists
-        def extract_colors_from_attribute(attr, default_color=""):
-            if isinstance(attr, str):
-                if attr and attr != default_color:
-                    used_colors.add(attr)
-            elif isinstance(attr, (list, tuple)):
-                for item in attr:
-                    extract_colors_from_attribute(item, default_color)
+        # Helper function to get the values of nested lists, where "" is no color
+        def get_values(attr) -> set[str]:
+            if isinstance(attr, (list, tuple)):
+                return {value for item in attr for value in get_values(item)}
+            return {attr or ""}
 
         # Helper function to extract colors from rich text in text content
         def extract_colors_from_text(text):
             if isinstance(text, str):
                 used_colors.update(find_rich_text_colors(text))
+                if has_control_word(text, _COLOR_WORDS):
+                    used_colors.update(all_colors)
             elif isinstance(text, pl.DataFrame):
                 extract_colors_from_text(text.columns)
                 for column in text.iter_columns():
@@ -319,12 +334,15 @@ class ColorService:
                 # Footnotes and sources only have borders if they are a table
                 has_borders = getattr(component, "as_table", True)
                 for name in type(component).model_fields:
-                    if name == "text_color":
-                        extract_colors_from_attribute(component.text_color, "black")
-                    elif "_color" in name and (
+                    if "_color" in name and (
                         has_borders or not name.startswith("border_")
                     ):
-                        extract_colors_from_attribute(getattr(component, name))
+                        used_colors.update(get_values(getattr(component, name)))
+                # Text on a background is black if it has no color
+                if get_values(getattr(component, "text_background_color", "")) - {
+                    ""
+                } and "" in get_values(component.text_color):
+                    used_colors.add("black")
                 extract_colors_from_text(getattr(component, "text", None))
 
         extract_colors_from_text(document.df)
@@ -341,36 +359,27 @@ class ColorService:
                 document.rtf_source,
             ]
         )
-        return list(used_colors)
+        return list(used_colors - {""})
 
-    def set_document_context(
-        self, document=None, used_colors: Sequence[str] | None = None
-    ):
-        """Set the document context for color index resolution.
+    @contextmanager
+    def document_context(self, document) -> Iterator[None]:
+        """Use the color table of a document for the indices of colors.
 
         Args:
-            document: RTF document to analyze for colors
-            used_colors: Explicit list of colors used in document
+            document: RTF document that is encoded in this context
         """
-        if document is not None and used_colors is None:
-            if document.rtf_page.use_color:
-                used_colors = list(self._name_to_type)
-            else:
-                used_colors = self.collect_document_colors(document)
-        self._current_document_colors = used_colors
-        self._current_color_indices = (
-            None if used_colors is None else self._get_color_indices(used_colors)
-        )
+        colors = self._get_color_indices(self.collect_document_colors(document))
+        token = _document_colors.set(colors)
+        try:
+            yield
+        finally:
+            _document_colors.reset(token)
 
     @property
     def document_colors(self) -> Sequence[str] | None:
         """Colors of the document being encoded, or None outside of encoding."""
-        return self._current_document_colors
-
-    def clear_document_context(self):
-        """Clear the document context."""
-        self._current_document_colors = None
-        self._current_color_indices = None
+        colors = _document_colors.get()
+        return None if colors is None else list(colors)
 
     def get_color_info(self, color: str) -> Mapping[str, Any]:
         """Get comprehensive information about a color.

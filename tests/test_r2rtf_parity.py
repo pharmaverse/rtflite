@@ -939,6 +939,100 @@ def test_colors_and_formats(r_snapshot):
     assert_parity(r_snapshot, document, "colors_and_formats")
 
 
+def test_black_text(r_snapshot):
+    # ```{r, black_text}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2"), b = c("x", "y")) |>
+    #   rtf_title("Title", text_color = "black") |>
+    #   rtf_colheader("A | B", text_background_color = "gray90") |>
+    #   rtf_body(
+    #     text_color = c("", "black", "red", ""),
+    #     text_background_color = matrix(c("black", "navy", "", ""), 2),
+    #     border_color_left = "black"
+    #   ) |>
+    #   rtf_footnote("Footnote", text_color = "white", text_background_color = "red") |>
+    #   rtf_source("Source", text_background_color = "yellow") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"], "b": ["x", "y"]}),
+        rtf_title=rtf.RTFTitle(text="Title", text_color="black"),
+        rtf_column_header=rtf.RTFColumnHeader(
+            text=["A", "B"], text_background_color="gray90"
+        ),
+        rtf_body=rtf.RTFBody(
+            text_color=[["", "black"], ["red", ""]],
+            text_background_color=[["black", ""], ["navy", ""]],
+            border_color_left="black",
+        ),
+        rtf_footnote=rtf.RTFFootnote(
+            text="Footnote", text_color="white", text_background_color="red"
+        ),
+        rtf_source=rtf.RTFSource(text="Source", text_background_color="yellow"),
+    )
+    assert_parity(r_snapshot, document, "black_text", resolve=True)
+
+
+def test_color_control_words_in_text(r_snapshot):
+    # ```{r, color_control_words_in_text}
+    # library(r2rtf)
+    # data.frame(
+    #   a = "{\\cf552 High}", b = "{\\highlight7 Low}", c = "Use \\\\f10 and \\\\cf552"
+    # ) |>
+    #   rtf_body(text_color = c("blue", "black", "")) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    texts = ["{\\cf552 High}", "{\\highlight7 Low}", "Use \\\\f10 and \\\\cf552"]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame([texts], schema=["a", "b", "c"], orient="row"),
+        rtf_body=rtf.RTFBody(text_color=[["blue", "black", ""]]),
+    )
+    assert_parity(r_snapshot, document, "color_control_words_in_text")
+
+
+def test_displayed_control_words(r_snapshot):
+    # ```{r, displayed_control_words}
+    # library(r2rtf)
+    # text <- c("Use \\\\f10 and \\\\cf552", "{\\cf0 a}", "Use \\cf<red> for red")
+    # data.frame(a = text) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    texts = ["Use \\\\f10 and \\\\cf552", "{\\cf0 a}", "Use \\cf<red> for red"]
+    document = rtf.RTFDocument(df=pl.DataFrame({"a": texts}))
+    assert "colortbl" not in document.rtf_encode()
+    assert_parity(r_snapshot, document, "displayed_control_words")
+
+
+def test_black_background_of_rich_text(r_snapshot):
+    # ```{r, black_background_of_rich_text}
+    # library(r2rtf)
+    # theme <- list(.k = list(color = "white", background_color = "black"))
+    # data.frame(a = rtf_rich_text("a {.k b}", theme = theme)) |>
+    #   rtf_page(use_color = TRUE) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    theme = {".k": {"color": "white", "background_color": "black"}}
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": [rtf.rich_text("a {.k b}", theme=theme)]}),
+        rtf_page=rtf.RTFPage(use_color=True),
+    )
+    assert_parity(r_snapshot, document, "black_background_of_rich_text")
+
+
 def test_simsun(r_snapshot):
     # ```{r, simsun}
     # library(r2rtf)

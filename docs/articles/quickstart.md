@@ -100,7 +100,8 @@ A minimal example below illustrates how to combine components to create an RTF t
 
 - `RTFBody()` defines table body layout.
 - `RTFDocument()` transfers table layout information into RTF syntax.
-- `write_rtf()` saves encoded RTF into a `.rtf` file.
+- `write_rtf()` saves encoded RTF into a `.rtf` file. Different documents can be
+  written in several threads at the same time.
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 # Create simple RTF document

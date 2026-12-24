@@ -4,9 +4,9 @@
 can be used anywhere rtflite accepts text. Each group only sets the properties
 defined by its style, so everything else is inherited from the surrounding text.
 
-Colors are written as references by name (`\\cf<red>`) because the index of a color
-is only known once the color table of the document has been assembled. References
-are replaced with indices when the text is encoded.
+Colors are written as references by name (`{\\cf<red> text}`) because the index of a
+color is only known once the color table of the document has been assembled. References
+at the start of a group are replaced with indices when the text is encoded.
 """
 
 from __future__ import annotations
@@ -55,6 +55,7 @@ _SPAN_START = (
     rf"\{{(?:(?:{_FORMAT_CONTROLS}|\\fs?\d+|{re.escape(_NO_FORMAT)}"
     r"|\\(?:cf|cb|chcbpat|chshdng|highlight)(?:\d+|<[a-z]+\d*>))(?![a-zA-Z0-9]) ?)+"
 )
+COLOR_SPAN = re.compile(_SPAN_START)
 _SPAN_TOKEN = re.compile(rf"\\[\\{{}}]|(?P<span>{_SPAN_START})|[{{}}]")
 
 
@@ -86,6 +87,12 @@ class RichTextStyle(BaseModel):
         if isinstance(v, bool):
             raise ValueError("Font number must be an integer, not a boolean")
         return v
+
+    @field_validator("font_size", mode="before")
+    def validate_font_size(cls, v):
+        from .attributes import check_number
+
+        return v if v is None else check_number(v)
 
     @field_validator("format")
     def validate_format(cls, v):
@@ -122,12 +129,7 @@ class RichTextStyle(BaseModel):
         if self.color:
             rtf.append(f"\\cf<{self.color}>")
 
-        if self.background_color:
-            # "black" resolves to index 0, which means "no fill" for a background.
-            # "gray0" is the same RGB value with its own color table entry.
-            color = (
-                "gray0" if self.background_color == "black" else self.background_color
-            )
+        if color := self.background_color:
             rtf.append(f"\\chshdng0\\chcbpat<{color}>\\cb<{color}>")
 
         return "".join(rtf)
@@ -249,32 +251,35 @@ def _replace_tags(text: Any, controls: Mapping[str, str]) -> str | None:
     return result
 
 
-def resolve_rich_text_colors(text: str) -> str:
-    """Replace color references with indices into the document color table.
+def match_color_reference(text: str, position: int) -> tuple[str, int] | None:
+    """Get the control word for a reference to a color, and the end of the reference.
 
-    Text that only looks like a reference, because its name is not a color, is
-    left unchanged.
+    Args:
+        text: Text with a reference at the position, such as `\\cf<red>`.
+        position: Start of the reference.
+
+    Returns:
+        The control word with the index in the color table of the document, or None if
+        there is no reference with the name of a color.
     """
     from .services.color_service import color_service
 
-    def replace_reference(match: re.Match[str]) -> str:
-        if not color_service.validate_color(match["color"]):
-            return match.group()
-        index = color_service.get_rtf_color_index(match["color"])
-        return f"\\{match['control']}{index}"
-
-    return _COLOR_REFERENCE.sub(replace_reference, text)
+    match = _COLOR_REFERENCE.match(text, position)
+    if match is None or not color_service.validate_color(match["color"]):
+        return None
+    index = color_service.get_rtf_color_index(match["color"])
+    return f"\\{match['control']}{index}", match.end()
 
 
 def find_rich_text_colors(text: str) -> set[str]:
-    """Get the names of colors referenced in text that are not the default color."""
+    """Get the names of colors referenced in the result of `rich_text()`."""
     from .services.color_service import color_service
 
     return {
-        match["color"]
-        for match in _COLOR_REFERENCE.finditer(text)
-        if color_service.validate_color(match["color"])
-        and (match["control"], match["color"]) != ("cf", "black")
+        color
+        for token in _SPAN_TOKEN.finditer(text)
+        for _, color in _COLOR_REFERENCE.findall(token["span"] or "")
+        if color_service.validate_color(color)
     }
 
 

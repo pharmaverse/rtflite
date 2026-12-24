@@ -235,10 +235,29 @@ class TestColors:
         for code in expected:
             assert code in output
 
-    def test_black_text_uses_the_default_color(self):
-        output = encode(rtf_body=rtf.RTFBody(text_color="black"))
-        assert "\\colortbl" not in output
-        assert "{\\f0\\cf0 x}" in output
+    @pytest.mark.parametrize("use_color", [False, True])
+    def test_black_is_in_the_color_table(self, use_color):
+        """The default color can be white on a dark background."""
+
+        def get_colors(word: str, **kwargs) -> list[str]:
+            output = encode(
+                rtf_page=rtf.RTFPage(use_color=use_color),
+                rtf_body=rtf.RTFBody(as_colheader=False, **kwargs),
+            )
+            table = output.split("{\\colortbl")[1].split("}")[0]
+            colors = table.replace("\n", "").split(";")
+            return [colors[int(x)] for x in re.findall(rf"\\{word}(\d+)", output)]
+
+        black, red = "\\red0\\green0\\blue0", "\\red255\\green0\\blue0"
+        navy = "\\red0\\green0\\blue128"
+        assert get_colors("cf", text_color="black") == [black, black]
+        assert get_colors("cf", text_color=["black", "red"]) == [black, red]
+        assert get_colors("brdrcf", border_color_left="black") == [black, black]
+        for name, color in (("black", black), ("navy", navy)):
+            assert get_colors("cf", text_background_color=name) == [black, black]
+            assert get_colors("chcbpat", text_background_color=name) == [color, color]
+        colors = {"text_color": "red", "text_background_color": ["", "navy"]}
+        assert get_colors("cf", **colors) == [red, red]
 
     def test_use_color_writes_all_colors(self):
         page = rtf.RTFPage(use_color=True)
@@ -247,6 +266,27 @@ class TestColors:
             assert output.count("\\red") == color_service.get_color_count()
         assert "{\\f0\\cf552 1}" in output
         assert "{\\f0\\cf24 x}" in output
+
+    @pytest.mark.parametrize("word", ["cf", "cb", "chcbpat", "chcfpat", "highlight"])
+    def test_color_by_number_in_text(self, word):
+        """A number is the position in the table with all colors."""
+        for text, has_table in (
+            (f"{{\\{word}552 a}}", True),
+            (f"a {{\\b\\{word}07 b}}", True),
+            (f"{{\\{word}0 a}}", False),
+            (f"\\\\{word}552 a", False),
+            (f"\\\\\\{word}552 a", True),
+        ):
+            for kwargs in (
+                {"df": pl.DataFrame({"x": [text]})},
+                {"df": pl.DataFrame({text: ["a"]})},
+                {"rtf_title": rtf.RTFTitle(text=text)},
+                {"rtf_footnote": rtf.RTFFootnote(text=["a", text])},
+            ):
+                output = encode(**kwargs)
+                assert text in output
+                n_colors = color_service.get_color_count() if has_table else 0
+                assert output.count("\\red") == n_colors
 
     def test_colors_of_first_and_last_row(self):
         # Rows without a color for the first or last row keep their color

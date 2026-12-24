@@ -138,13 +138,9 @@ class RTFEncodingService:
                 are used, or auto-detected when no document is being encoded.
 
         Returns:
-            RTF color table string (empty if only the default color is used)
+            RTF color table string (empty if the document has no colors)
         """
-        if (
-            document is not None
-            and used_colors is None
-            and not document.rtf_page.use_color
-        ):
+        if document is not None and used_colors is None:
             from ..services.color_service import color_service
 
             used_colors = color_service.document_colors

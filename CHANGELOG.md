@@ -179,6 +179,15 @@ These changes match the output of r2rtf for the same arguments.
   as `\pagenumber` in page headers, which were displayed or removed (#232).
 - Fix `border_width` and `border_color_*`, which had no effect, and black
   backgrounds, which were not displayed (#237).
+- Fix wrong colors in documents that are encoded in several threads at the same time
+  (#364).
+- Black text has the color black. Before, it had the automatic color of the program that
+  displays the file, which can be white on a dark background (#366).
+- Fix colors by number in text, such as `{\cf552 High}`, which had no color table. The
+  displayed text `\\f10` does not add the font SimSun anymore (#367).
+- Text such as `\cf<red>` is displayed, and only the result of `rich_text()` has colors
+  by name. A `font_size` of a theme that is not a number, such as `"9"`, is an error
+  (#373).
 - Fix `subline_by` with `page_by` starting a new page for each `page_by` group, and
   `subline_by` labels with symbols (#243).
 - Fix `assemble_rtf()` changing colors, orientations, and page headers. Each file is a

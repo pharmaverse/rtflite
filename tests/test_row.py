@@ -18,7 +18,8 @@ def test_inch_to_twip():
 
 def test_get_color_index():
     # Test existing colors with new comprehensive color table indices
-    assert Utils._get_color_index("black") == 0  # Black is default color (index 0)
+    assert Utils._get_color_index("") == 0  # Default color
+    assert Utils._get_color_index("black") == 24
     assert Utils._get_color_index("red") == 552
     assert Utils._get_color_index("blue") == 26
 
@@ -27,8 +28,8 @@ def test_get_color_index():
     assert Utils._get_color_index("white") == 1
     assert Utils._get_color_index("lightgray") == 416
 
-    # Test non-existent color (should return 0 for default/black)
-    assert Utils._get_color_index("nonexistent") == 0
+    with pytest.raises(ValueError, match="Invalid color name 'nonexistent'"):
+        Utils._get_color_index("nonexistent")
 
 
 # Test Text class
