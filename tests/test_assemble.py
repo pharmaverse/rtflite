@@ -373,7 +373,7 @@ class TestAssembleRtf:
         paragraphs = "{\\pard\\fs2\\par}\n" * n_paragraphs
         first, second = output.split("\\sect}")
         assert f"\\sectd\\sbknone{content}{row}" in first
-        assert f"\\sectd{content}{paragraphs}{row}" in second
+        assert f"\\sectd\\sbkpage{content}{paragraphs}{row}" in second
 
     @pytest.mark.requires("libreoffice")
     def test_saved_files_in_libreoffice(self, tmp_path):
