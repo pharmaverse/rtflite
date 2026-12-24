@@ -209,6 +209,7 @@ def test_width_does_not_depend_on_layout_engine(monkeypatch):
         return truetype(*args, **kwargs)
 
     strwidth._load_font.cache_clear()
+    strwidth._get_character_width.cache_clear()
     monkeypatch.setattr(ImageFont, "truetype", record_engine)
     get_string_width("abc")
     assert engines == [ImageFont.Layout.BASIC]
@@ -245,6 +246,36 @@ def test_text_of_courier_new_fills_a_line():
     text = "abcd " * 23 + "abcde"
     assert get_string_width(text, 9, 9) == pytest.approx(9)
     assert get_line_count(text, width=9, font=9, font_size=9) == 1
+
+
+@pytest.mark.parametrize("font", [1, 4])
+def test_width_is_the_sum_of_characters(font):
+    """Word does not use kerning by default."""
+    text = "AVATAR To Wa"
+    assert get_string_width(text, font) == pytest.approx(
+        sum(get_string_width(character, font) for character in text)
+    )
+
+
+def test_width_of_bold_and_italic_text():
+    # Units of 1/1000 em, which are the same in r2rtf
+    for font, text_format, width in [
+        (1, "", 444), (1, "b", 500), (1, "i", 500), (1, "bi", 500), (1, "u^", 444),
+        (4, "", 556), (4, "b", 556), (4, "i", 556), (4, "bi", 556),
+    ]:  # fmt: skip
+        measured = get_string_width("a", font, 72, text_format=text_format)
+        assert measured == pytest.approx(width / 1000, abs=1e-3)
+    assert get_string_width("f", 4, 72, text_format="b") > get_string_width("f", 4, 72)
+    # There are no files for other fonts
+    assert get_string_width("f", 6, text_format="b") == get_string_width("f", 6)
+    with pytest.raises(ValueError, match="Unsupported text format: x"):
+        get_string_width("a", text_format="bx")
+
+
+@pytest.mark.parametrize("font", [0, 12, 1.0, "Comic Sans"])
+def test_font_that_does_not_exist(font):
+    with pytest.raises(ValueError, match="Unsupported font"):
+        get_string_width("a", font)
 
 
 def test_line_count():

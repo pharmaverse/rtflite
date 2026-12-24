@@ -484,6 +484,7 @@ def _count_cell_lines(
         font=get("text_font", default=1),
         font_size=get("text_font_size", default=font_size),
         indent=get("text_indent_first", default=0) / RTFConstants.TWIPS_PER_INCH,
+        text_format=get("text_format", default=""),
     )
 
 
@@ -553,9 +554,9 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
     n_lines = 0
     for i, value in enumerate(component.text):
         text = _get_text(value, lookup_value(component.text_convert, i))
-        font, font_size = (
+        font, font_size, text_format = (
             lookup_value(getattr(component, name), i)
-            for name in ("text_font", "text_font_size")
+            for name in ("text_font", "text_font_size", "text_format")
         )
         first, left, right = (
             (lookup_value(getattr(component, f"text_indent_{name}"), i) or 0)
@@ -566,13 +567,17 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
         if hasattr(component, "as_table"):
             space -= left + right
             if component.as_table:
-                n_lines += get_line_count(text, space, font, font_size, first)
+                n_lines += get_line_count(
+                    text, space, font, font_size, first, text_format or ""
+                )
                 continue
             if lookup_value(component.text_justification, i) in ("l", "r"):
                 space -= indent
         n_lines += sum(
             max(1, math.ceil(line_width / space)) if space > 0 else 1
-            for line_width in get_line_widths(text, font, font_size, first)
+            for _, line_width in get_line_widths(
+                text, font, font_size, first, text_format or ""
+            )
         )
     return n_lines
 

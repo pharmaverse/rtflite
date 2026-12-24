@@ -2,6 +2,7 @@
 
 import re
 from random import Random
+from typing import Any
 
 import polars as pl
 import pytest
@@ -509,6 +510,69 @@ class TestSeveralTables:
             rtf_body=[rtf.RTFBody(page_by="g"), rtf.RTFBody()],
         )
         assert count_lines(document) == [8, 5]
+
+
+class TestTextFormat:
+    """The width of bold text gives the number of lines."""
+
+    # Fills one line in regular text, and two lines in bold text
+    TEXT = " ".join(["kkk"] * 27)
+
+    @pytest.mark.parametrize(
+        "component",
+        [
+            "rtf_title",
+            "rtf_subline",
+            "rtf_column_header",
+            "rtf_footnote",
+            "rtf_source",
+            "footnote not in a table",
+            "body",
+            "page_by",
+            "subline_by",
+        ],
+    )
+    def test_page_breaks(self, component):
+        assert self.count_pages(component, self.TEXT, "") == 1
+        assert self.count_pages(component, self.TEXT, "b") == 2
+        rich_text = rtf.rich_text(f"{{.strong {self.TEXT}}}")
+        assert self.count_pages(component, rich_text, "") == 2
+
+    def count_pages(self, component: str, text: str, text_format: str) -> int:
+        """Count the pages of a table with 5 rows, a text, and `nrow=6`."""
+        df = pl.DataFrame({"x": range(5)})
+        body: dict[str, Any] = {}
+        arguments: dict[str, Any] = {"rtf_column_header": []}
+        attributes: dict[str, Any] = {"text_format": text_format, "text_font_size": 9}
+        if component == "body":
+            df = pl.DataFrame({"x": [text, *"12345"]})
+            body = attributes
+        elif component in ("page_by", "subline_by"):
+            df = df.select(pl.lit(text).alias("g"), "x")
+            body = {component: "g", "text_format": [text_format, ""]}
+            if component == "page_by":
+                # A line of each page is reserved for labels that are repeated
+                df = df.head(4)
+        elif component == "footnote not in a table":
+            arguments["rtf_footnote"] = rtf.RTFFootnote(
+                text=text, as_table=False, **attributes
+            )
+        else:
+            name = component.removeprefix("rtf_").title().replace("_", "")
+            value = getattr(rtf, f"RTF{name}")(text=text, **attributes)
+            arguments[component] = [value] if component.endswith("header") else value
+        document = rtf.RTFDocument(
+            df=df,
+            rtf_page=rtf.RTFPage(nrow=6),
+            rtf_body=rtf.RTFBody(**body),
+            **arguments,
+        )
+        return document.rtf_encode().count("\\page{") + 1
+
+    def test_calculate_lines(self):
+        for text_format, n_lines in [("", 1), ("b", 2)]:
+            title = rtf.RTFTitle(text_format=text_format, text_font_size=9)
+            assert title.calculate_lines(self.TEXT, 6.05) == n_lines
 
 
 class TestGroups:

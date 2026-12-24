@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING, Any, overload
+from typing import TYPE_CHECKING, Any, NamedTuple, get_args, overload
 
 import narwhals as nw
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -277,19 +277,52 @@ def find_rich_text_colors(text: str) -> set[str]:
     }
 
 
-def strip_rich_text(text: str) -> str:
-    """Remove rich text formatting so that only visible text is measured."""
-    is_span: list[bool] = []  # One entry for every group that is open
+class TextStyle(NamedTuple):
+    """Formatting that changes the width of a text."""
 
-    def remove_span(match: re.Match[str]) -> str:
+    font: int
+    font_size: float
+    bold: bool
+    italic: bool
+
+
+def split_rich_text(text: str, style: TextStyle) -> list[tuple[str, TextStyle]]:
+    """Get the visible parts of a text and their styles.
+
+    Args:
+        text: A text with the formatting of `rich_text()`.
+        style: The style of text without this formatting. A group changes the style of
+            the group around it.
+    """
+    parts = []
+    # The style of every group that is open, and if it is formatted
+    groups = [(False, style)]
+    start = 0
+    for match in _SPAN_TOKEN.finditer(text):
         token = match.group()
+        style = groups[-1][1]
         if match["span"]:
-            is_span.append(True)
-            return ""
-        if token == "{":
-            is_span.append(False)
-        elif token == "}" and is_span and is_span.pop():
-            return ""
-        return token
+            groups.append((True, _change_style(style, token)))
+        elif token == "{":
+            groups.append((False, style))
+            continue
+        elif token != "}" or len(groups) == 1 or not groups.pop()[0]:
+            continue
+        parts.append((text[start : match.start()], style))
+        start = match.end()
+    parts.append((text[start:], groups[-1][1]))
+    return [part for part in parts if part[0]]
 
-    return _SPAN_TOKEN.sub(remove_span, text)
+
+def _change_style(style: TextStyle, span: str) -> TextStyle:
+    """Add the control words at the start of a group to a style."""
+    for word, number in re.findall(r"\\([a-z]+)(\d*)", span):
+        if word == "b":
+            style = style._replace(bold=True)
+        elif word == "i":
+            style = style._replace(italic=True)
+        elif word == "f" and int(number) + 1 in get_args(FontNumber):
+            style = style._replace(font=int(number) + 1)
+        elif word == "fs":
+            style = style._replace(font_size=int(number) / 2)
+    return style
