@@ -173,6 +173,9 @@ These changes match the output of r2rtf for the same arguments.
 
 ### Bug fixes
 
+- `None` gives the default value for every argument of the components, including the border
+  colors of `RTFColumnHeader`, `RTFBody`, `RTFFootnote`, and `RTFSource` that are `NULL` in
+  r2rtf, and `rtf_page`, `rtf_column_header`, and `rtf_body` of `RTFDocument` (#350).
 - Column headers without `col_rel_width` have the same widths as the columns below them in
   tables with `page_by` or `subline_by`. Before, they were too narrow (#328).
 - Fix the default page header, which was displayed as "Page 1of 2", and tokens such

@@ -429,8 +429,9 @@ class RTFPageHeader(RTFTextComponent):
     """
 
     def __init__(self, **data: Any) -> None:
-        # Set the default header text if not provided
-        data.setdefault("text", "Page \\pagenumber of \\pagefield")
+        # Set the default header text if not provided or None
+        if data.get("text") is None:
+            data["text"] = "Page \\pagenumber of \\pagefield"
         super().__init__(**data)
 
     def _get_component_defaults(self) -> dict[str, Any]:
@@ -532,7 +533,9 @@ class RTFTableTextComponent(CellAttributes):
     def __init__(self, **data: Any) -> None:
         # The other defaults depend on `as_table`
         given = {name for name, value in data.items() if value is not None}
-        as_table = data.get("as_table", type(self).model_fields["as_table"].default)
+        as_table = data.get("as_table")
+        if as_table is None:
+            as_table = type(self).model_fields["as_table"].default
         data["as_table"] = from_numpy(as_table)
         defaults = self._get_component_table_defaults(data["as_table"] is True)
         super().__init__(**_with_defaults(defaults, data))

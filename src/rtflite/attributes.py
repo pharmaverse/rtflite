@@ -3,7 +3,8 @@
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from numbers import Number
-from typing import Annotated, Any
+from types import NoneType, UnionType
+from typing import Annotated, Any, Union, get_args, get_origin
 
 import polars as pl
 from pydantic import (
@@ -13,6 +14,7 @@ from pydantic import (
     Field,
     ValidationError,
     field_validator,
+    model_validator,
 )
 
 from rtflite.core.constants import RTFConstants
@@ -189,6 +191,18 @@ def check_color(color: str, label: str) -> str:
     return color
 
 
+def _allows_none(annotation: Any) -> bool:
+    """Whether a type annotation accepts `None`."""
+    if annotation is Any or annotation is None or annotation is NoneType:
+        return True
+    origin = get_origin(annotation)
+    if origin is Annotated:
+        return _allows_none(get_args(annotation)[0])
+    if origin is Union or origin is UnionType:
+        return any(_allows_none(arg) for arg in get_args(annotation))
+    return False
+
+
 class RTFComponent(BaseModel):
     """Base class for documents and their components.
 
@@ -198,6 +212,25 @@ class RTFComponent(BaseModel):
     model_config = ConfigDict(
         arbitrary_types_allowed=True, extra="forbid", validate_assignment=True
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def none_uses_default(cls, data: Any) -> Any:
+        """Drop the fields set to `None` whose type does not allow `None`.
+
+        The default of the field (`Field(default=...)` or the defaults of the
+        component) then applies, so `None` means the default value for every field.
+        """
+        if not isinstance(data, dict):
+            return data
+        fields = cls.model_fields
+        return {
+            name: value
+            for name, value in data.items()
+            if value is not None
+            or name not in fields
+            or _allows_none(fields[name].annotation)
+        }
 
     def __setattr__(self, name: str, value: Any) -> None:
         previous = dict(self.__dict__)

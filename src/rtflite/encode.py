@@ -186,6 +186,24 @@ class RTFDocument(RTFComponent):
         default=None, description="Figure/image content to embed in the document"
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def default_document_components(cls, data: Any) -> Any:
+        """Use the default component when these options are `None`.
+
+        `rtf_body` allows `None` in its type, and `rtf_page` and
+        `rtf_column_header` are handled by the base class; drop all three here so
+        `None` means the default component for every option of the document.
+        """
+        if not isinstance(data, dict):
+            return data
+        names = ("rtf_page", "rtf_column_header", "rtf_body")
+        return {
+            name: value
+            for name, value in data.items()
+            if value is not None or name not in names
+        }
+
     @field_validator("df", mode="before")
     @classmethod
     def convert_data_frame(cls, v):
