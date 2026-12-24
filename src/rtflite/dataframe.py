@@ -1,6 +1,7 @@
 """Conversion of user-supplied data frames to polars, and of their values to text."""
 
 import math
+import struct
 from datetime import datetime, time
 from typing import Any
 
@@ -105,8 +106,11 @@ def format_data(df: pl.DataFrame) -> pl.DataFrame:
         pl.Series(
             column.name,
             [
-                # Numbers with single precision have 7 significant digits
-                format_value(value, digits=7 if column.dtype == pl.Float32 else 15)
+                format_value(
+                    _round_single_precision(value)
+                    if column.dtype == pl.Float32 and value is not None
+                    else value
+                )
                 for value in column.to_list()
             ],
             dtype=pl.String,
@@ -116,20 +120,45 @@ def format_data(df: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def format_value(value: Any, digits: int = 15) -> str | None:
+def _round_single_precision(value: float) -> float:
+    """Round a number with single precision to its 7 significant digits.
+
+    Whole numbers can have up to 9 digits, if the number is not the same with 7 digits.
+    """
+    for digits in (7, 8, 9):
+        rounded = float(f"{value:.{digits}g}")
+        if not value.is_integer() or struct.pack("f", rounded) == struct.pack(
+            "f", value
+        ):
+            break
+    return rounded
+
+
+def format_value(value: Any) -> str | None:
     """Convert a value to the text that is displayed in a table.
 
     - Floating-point numbers have up to 15 significant digits and no zeros at the end,
       for example `3` instead of `3.0`, and `0.3` instead of `0.30000000000000004`.
-    - Dates with a time have no time if it is midnight.
+      Numbers with 16 to 18 digits before the decimal point are whole numbers without
+      an exponent, like in r2rtf.
+    - Dates with a time have no time if it is midnight. They are in their time zone,
+      without its name or offset.
+    - Seconds have no zeros at the end, for example `09:30:15.5`.
     - Missing values, including NaN, have no text.
     - Other values are converted with `str()`.
     """
     if value is None:
         return None
     if isinstance(value, float):
-        # Adding zero removes the sign of a negative zero
-        return None if math.isnan(value) else f"{value + 0.0:.{digits}g}"
-    if isinstance(value, datetime) and value.time() == time():
-        return str(value.date())
+        if math.isnan(value):
+            return None
+        if abs(value) < 1e18 and (value.is_integer() or abs(value) >= 1e15):
+            return str(round(value))
+        return f"{value:.15g}"
+    if isinstance(value, datetime):
+        if value.time() == time():
+            return str(value.date())
+        value = value.replace(tzinfo=None)
+    if isinstance(value, (datetime, time)) and value.microsecond:
+        return str(value).rstrip("0")
     return str(value)

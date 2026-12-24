@@ -112,6 +112,9 @@ output that was not as requested.
 - An empty list as `col_rel_width` of `RTFBody`, a nested list with more than one level
   for the lines of a text, and `rtf_column_header` or `rtf_body` in a document with
   figures are errors. Before, they had no effect (#370).
+- Figures must have the extension `.png`, `.jpg`, `.jpeg`, or `.emf`, like in r2rtf.
+  Before, other names of these formats, such as `.jfif`, were also accepted (#377).
+- A data frame without columns is an error. Before, the document had no table (#351).
 - `model_dump()` of a component has only the values that are set, so that the result
   creates the same component. Before, values that were not set became values of the
   copy, which changed the format of `page_by` labels (#368).
@@ -169,6 +172,12 @@ These changes match the output of r2rtf for the same arguments.
 - Floating-point numbers have up to 15 significant digits and no zeros at the end, for
   example `3` instead of `3.0`. Dates with the time midnight have no time, and NaN is
   an empty cell. Convert numbers to text for a fixed number of digits (#248).
+- Whole numbers with 16 to 18 digits in columns of floating-point numbers, for example
+  `1234567890123456`, have all digits. Before, they were displayed as
+  `1.23456789012346e+15`. In pandas, a column of integers with a missing value has this
+  type. Seconds have no zeros at the end, for example `09:30:15.5` (#352).
+- Dates with a time and a time zone do not have the offset, such as `-05:00`, like in
+  r2rtf (#351).
 - `write_rtf()` writes a line break at the end of the file, and the functions that
   write files do not print the path (#249).
 - Figures have the subline on each page, and the same space and line breaks as in
@@ -304,7 +313,6 @@ These changes match the output of r2rtf for the same arguments.
 - `LibreOfficeConverter` stops all processes of LibreOffice after `timeout` seconds, and
   removes its temporary files. Before, the conversion continued in another process
   (#375).
-
 - Values that are assigned to a component have the result of the same values in the
   constructor. For example, `page.orientation = "landscape"` also changes the size and
   the margins of the page. Before, they kept the values of a portrait page (#368).
@@ -312,11 +320,22 @@ These changes match the output of r2rtf for the same arguments.
   of a data frame, such as `RTFFootnote(text=notes["note"])`. Wrong types in other
   arguments have an error that names the argument, and the files of `RTFFigure` are
   checked when it is created (#369).
+- `assemble_rtf()` accepts files with a byte order mark of UTF-8, which some editors
+  add. Characters in UTF-8, for example in files from r2rtf 1.3.1, are written as RTF
+  code, so that they are displayed. Files with binary data, or with an additional brace
+  after the end, are errors (#376).
+- Paths of figures can start with `~`, like the paths of other files (#377). A name such
+  as `~plot.png` is not an error.
+- There is no space after `\landscape` in the RTF code, like in r2rtf (#376).
 
 ### Documentation
 
 - Add the article "Coming from r2rtf" with the functions, arguments, and output that
-  differ from r2rtf (#255).
+  differ from r2rtf (#255). It has the forms of values for columns, rows, and cells, and
+  all functions and classes that are only in rtflite (#378, #380).
+- The adverse events table of the article "AE summary" has numbers without decimals, and
+  percentages with two decimals. Correct the descriptions of `subline_by`, of divider
+  rows, and of the values for each cell (#379).
 
 ### Maintenance
 
@@ -344,6 +363,10 @@ These changes match the output of r2rtf for the same arguments.
   dependencies (#328).
 - The files on PyPI include the license (#328).
 - Build the documentation on pull requests (#328).
+- `scripts/verify_ascii.py` fails if a file has other characters, and runs on pull
+  requests (#353).
+- All tests that need an optional package fail in CI if it is not installed (#381).
+- The comparison with r2rtf includes the spaces at the start and end of lines (#380).
 
 ## rtflite 2.6.0
 

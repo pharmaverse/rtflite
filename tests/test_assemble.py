@@ -367,11 +367,62 @@ class TestAssembleRtf:
         assert assemble_rtf(str(file), str(output)) == output
         assert "Title 1" in output.read_text()
 
-    @pytest.mark.parametrize("content", ["", "text", "{\\rtf1 text"])
+    @pytest.mark.parametrize("content", ["", "text", "{\\rtf1 text", "{\\rtf1 a}}"])
     def test_file_without_rtf(self, content, tmp_path):
         path = tmp_path / "1.rtf"
         path.write_text(content)
         with pytest.raises(ValueError, match=r"1\.rtf' is not a valid RTF file"):
+            assemble_rtf(path, tmp_path / "output.rtf")
+
+    def assemble_text(self, content: bytes, tmp_path: Path) -> str:
+        """Get the output for a file with one cell, which has some RTF code."""
+        document = rtf.RTFDocument(df=pl.DataFrame({"a": ["TEXT"]}))
+        path = document.write_rtf(tmp_path / "input.rtf")
+        path.write_bytes(path.read_bytes().replace(b"TEXT", content))
+        output = assemble_rtf(path, tmp_path / "output.rtf").read_bytes()
+        return re.findall(r"{\\f0 (.*)}\\cell", output.decode("ascii"))[-1]
+
+    @pytest.mark.parametrize(
+        ("content", "expected"),
+        [
+            ("Caf\u00e9 \u20ac5".encode(), "Caf\\uc1\\u233* \\uc1\\u8364*5"),
+            # The font and the settings of the document have the encoding of the bytes
+            (b"Caf\xe9 \x80\x81", "Caf\\'e9 \\'80\\'81"),
+            # r2rtf 1.3.1 writes one backslash
+            ("C:\\\u00dcbung".encode(), "C:\\\\\\uc1\\u220*bung"),
+            ("C:\\\\\u00dcbung".encode(), "C:\\\\\\uc1\\u220*bung"),
+            # The number of characters after a control word does not change
+            ("\\uc0 \u00e9 \\u233 F".encode(), "\\uc0 {\\uc1\\u233*} \\u233 F"),
+        ],
+    )
+    def test_characters_without_rtf_code(self, content, expected, tmp_path):
+        """r2rtf 1.3.1 writes some characters in the encoding of the computer."""
+        assert self.assemble_text(content, tmp_path) == expected
+
+    def test_encoding_and_line_breaks_of_files(self, tmp_path):
+        path = rtf.RTFDocument(df=pl.DataFrame({"a": ["x"]})).write_rtf(
+            tmp_path / "1.rtf"
+        )
+        content = path.read_text()
+        path.write_bytes(content.encode())
+        expected = assemble_rtf([path, path], tmp_path / "expected.rtf").read_bytes()
+        for data in (
+            content.encode("utf-8-sig"),
+            content.replace("\n", "\r\n").encode(),
+            content.replace("\n", "\r").encode(),
+        ):
+            path.write_bytes(data)
+            output = assemble_rtf([path, path], tmp_path / "output.rtf")
+            assert output.read_bytes() == expected
+
+        path.write_bytes(content.encode("utf-16"))
+        with pytest.raises(ValueError, match=r"1\.rtf' .* does not start with"):
+            assemble_rtf(path, tmp_path / "output.rtf")
+
+    def test_binary_data(self, tmp_path):
+        path = tmp_path / "1.rtf"
+        path.write_bytes(b"{\\rtf1 {\\pict\\wmetafile8\\bin3 \x01}\xff}}")
+        with pytest.raises(ValueError, match=r"1\.rtf' .* binary data"):
             assemble_rtf(path, tmp_path / "output.rtf")
 
     @pytest.mark.requires("libreoffice")

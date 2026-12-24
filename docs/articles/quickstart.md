@@ -69,10 +69,9 @@ In this AE example, we provide the number of subjects with each type of AE by tr
 tbl = (
     df.group_by(["TRTA", "AEDECOD"])
     .agg(pl.len().alias("n"))
-    .sort("TRTA")
+    .sort("TRTA", "AEDECOD")
     .pivot(values="n", index="AEDECOD", on="TRTA")
     .fill_null(0)
-    .sort("AEDECOD")  # Sort by adverse event name to match R output
 )
 print(tbl.head(4))
 ```
@@ -195,7 +194,7 @@ doc = rtf.RTFDocument(
     df=tbl.head(50),
     rtf_page=rtf.RTFPage(nrow=15),
     rtf_column_header=[
-        rtf.RTFColumnHeader(text=[" ", "Treatment"], col_rel_width=[3, 3]),
+        rtf.RTFColumnHeader(text=["", "Treatment"], col_rel_width=[3, 3]),
         rtf.RTFColumnHeader(
             text=[
                 "Adverse Events",
@@ -526,12 +525,10 @@ converter.convert("intro-ae10.rtf", output_dir="../pdf/", format="pdf", overwrit
 
 ## Cell-level formatting
 
-Using the BroadcastValue pattern, you can apply formatting to individual cells:
+A nested list with one list for each row can have a value for each cell:
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 # Example of cell-level border control for specific cells
-from rtflite.attributes import BroadcastValue
-
 # Create custom border patterns
 border_pattern = [
     ["single", "", "single", ""],  # Row 1: borders on columns 1 and 3

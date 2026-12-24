@@ -311,16 +311,16 @@ class TextAttributes(RTFComponent):
         default=None, description="Font size in points"
     )
     text_color: list[str] | list[list[str]] | None = Field(
-        default=None, description="Text color name or RGB value"
+        default=None, description="Name of the text color, such as 'red'"
     )
     text_background_color: list[str] | list[list[str]] | None = Field(
-        default=None, description="Background color name or RGB value"
+        default=None, description="Name of the background color, such as 'red'"
     )
     text_justification: list[str] | list[list[str]] | None = Field(
         default=None,
         description=(
             "Text alignment ('l'=left, 'c'=center, 'r'=right, 'j'=justified, "
-            "'d'=distributed)"
+            "'d'=justified too, like in r2rtf)"
         ),
     )
     text_indent_first: IntegerValues | None = Field(

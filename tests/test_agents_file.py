@@ -22,8 +22,7 @@ def test_commands_are_the_commands_of_ci():
         path.read_text(encoding="utf-8")
         for path in (ROOT / ".github" / "workflows").glob("*.yml")
     )
-    in_ci = re.findall(
-        r"^ +(?:uv run )?((?:pytest|ruff|mypy|vulture)\b[^:\n]*)$", workflows, re.M
-    )
+    programs = r"(?:pytest|ruff|mypy|vulture|python scripts)\b"
+    in_ci = re.findall(rf"^ +(?:uv run )?({programs}[^:\n]*)$", workflows, re.M)
     options = r" --(?:cov|cov-report|output-format)=\S+"
     assert commands == {re.sub(options, "", command) for command in in_ci}

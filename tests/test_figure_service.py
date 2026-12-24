@@ -190,7 +190,7 @@ class TestRTFFigureIntegration:
     """Integration tests for figure handling in complete documents."""
 
     @patch("builtins.open")
-    @patch("pathlib.Path.exists")
+    @patch("pathlib.Path.is_file")
     def test_figure_in_rtf_document(self, mock_exists, mock_open):
         """Test that figures can be integrated into RTF documents."""
         from io import BytesIO
@@ -216,7 +216,7 @@ class TestRTFFigureIntegration:
         assert isinstance(rtf_output, str)
         assert len(rtf_output) > 0
 
-    @patch("pathlib.Path.exists")
+    @patch("pathlib.Path.is_file")
     def test_figure_error_handling_in_document(self, mock_exists):
         """Test graceful error handling for invalid figure paths."""
 

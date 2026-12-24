@@ -2,14 +2,16 @@
 
 import os
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .attributes import from_numpy
 from .paths import get_input_paths, get_output_path
+from .rtf.syntax import has_control_word
 from .services.color_service import color_service
+from .text_conversion import encode_characters
 
 if TYPE_CHECKING:  # pragma: no cover
     from docx.document import Document as DocxDocument
@@ -209,12 +211,46 @@ def _split_colors(table: str) -> list[str]:
     return [color.strip() for color in colors.split(";")[:-1]]
 
 
+def _encode_bytes(text: str) -> str:
+    """Encode characters that are single bytes as RTF code such as `\\'e9`."""
+    return "".join(f"\\'{ord(character):02x}" for character in text)
+
+
+def _read_text(path: Path) -> str:
+    """Read RTF code, where characters that are not ASCII are replaced by RTF code.
+
+    r2rtf 1.3.1 and other programs write such characters. A byte order mark, which an
+    editor can add, is removed.
+    """
+    data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    encode: Callable[[str], str] = encode_characters
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        # The character of a byte depends on the settings of the document and the font
+        text = data.decode("latin-1")
+        encode = _encode_bytes
+    if text.isascii():
+        return text
+
+    # A backslash before such a character is not a control word
+    text = re.sub(r"\\\\|\\(?=[^\x00-\x7F])", r"\\\\", text)
+    # The code changes the setting `\uc`, which has another value in few files
+    template = "{%s}" if has_control_word(text, r"uc(?!1(?!\d))\d") else "%s"
+    return re.sub(r"[^\x00-\x7F]+", lambda match: template % encode(match[0]), text)
+
+
 def _read_rtf(path: Path) -> _Rtf:
-    text = path.read_text(encoding="utf-8").strip()
+    text = _read_text(path).strip()
     try:
         if not text.startswith("{\\rtf"):
             raise ValueError("the file does not start with {\\rtf")
-        text = text[1 : _find_group_end(text, 0) - 1]
+        if has_control_word(text, r"bin\d"):
+            raise ValueError("binary data (\\bin) is not supported")
+        end = _find_group_end(text, 0)
+        if re.search("[{}]", text[end:]):
+            raise ValueError("there is a brace after the end of the document")
+        text = text[1 : end - 1]
     except ValueError as error:
         raise ValueError(f"'{path}' is not a valid RTF file: {error}") from error
 

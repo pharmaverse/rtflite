@@ -5,6 +5,19 @@ from collections.abc import Iterable
 from pathlib import Path
 
 
+def expand_user(file: str | os.PathLike[str]) -> Path:
+    """Replace `~` or `~user` at the start of a path by the home directory.
+
+    In contrast to `Path.expanduser()`, a name such as `~plot.png` does not change.
+    """
+    path = Path(file)
+    first = path.parts[0] if path.parts else ""
+    # On Windows, every name after `~` has a home directory
+    if first == "~" or os.path.isdir(os.path.expanduser(first)):
+        return Path(os.path.expanduser(path))
+    return path
+
+
 def get_input_paths(files: object, argument: str) -> list[Path]:
     """Get the paths of one or several files, where `~` is the home directory.
 
@@ -24,7 +37,7 @@ def get_input_paths(files: object, argument: str) -> list[Path]:
                 f"`{argument}` must be a path or a list of paths, got "
                 f"{type(file).__name__}"
             )
-        paths.append(Path(file).expanduser())
+        paths.append(expand_user(file))
     return paths
 
 
@@ -42,7 +55,7 @@ def get_output_path(file: str | os.PathLike[str], extension: str | None = None) 
         IsADirectoryError: If the path is an existing directory.
         ValueError: If the file has another extension.
     """
-    path = Path(file).expanduser()
+    path = expand_user(file)
     if path.is_dir():
         raise IsADirectoryError(f"The output file is an existing directory: {path}")
     if extension is not None and path.suffix.lower() != f".{extension}":

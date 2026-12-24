@@ -4,6 +4,7 @@
   "r2rtf_commit": "2ce5fa34cb851d2b543baae9a550ec04624d9e51",
   "R": "4.3.3",
   "r_code": {
+    "test_dataframe/values": "a54ee0ad616e7e71",
     "test_figure_parity/figures": "6c1dc46568d17cba",
     "test_figure_parity/figures_landscape": "29566e11d766877f",
     "test_input/footnote_as_table_false": "64d2ac6cfe14bd0a",

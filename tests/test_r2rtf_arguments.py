@@ -62,6 +62,14 @@ def test_all_functions_are_documented(r_arguments):
     assert FUNCTIONS.keys() == r_arguments.keys()
 
 
+def test_all_names_of_rtflite_are_documented():
+    text = ARTICLE.read_text(encoding="utf-8")
+    section = text.split("\n## Functions\n")[1].split("\n## ")[0]
+    documented = {name.split(".")[0] for name in get_code(section)}
+    only_r = FUNCTIONS.keys() - set(rtf.__all__)
+    assert documented - only_r == set(rtf.__all__)
+
+
 @pytest.mark.parametrize("function", [name for name in FUNCTIONS if FUNCTIONS[name]])
 def test_different_arguments_are_documented(function, r_arguments):
     rows = [row for row in read_table("Arguments") if function in get_code(row[0])]

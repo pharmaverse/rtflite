@@ -12,6 +12,7 @@ from math import isfinite
 from pathlib import Path
 
 from .dictionary.libreoffice import DEFAULT_PATHS, MIN_VERSION
+from .paths import expand_user
 
 
 def run_process(
@@ -331,18 +332,18 @@ class LibreOfficeConverter:
                 "format must be an extension or extension:filter[:options], "
                 f"got {format!r}."
             )
-        output_dir = Path(output_dir).expanduser()
+        output_dir = expand_user(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
         # Handle single input file
         if isinstance(input_files, (str, Path)):
-            input_path = Path(input_files).expanduser()
+            input_path = expand_user(input_files)
             if not input_path.is_file():
                 raise FileNotFoundError(f"Input file not found: {input_path}.")
             return self._convert_single_file(input_path, output_dir, format, overwrite)
 
         # Handle multiple input files
-        input_paths = [Path(f).expanduser() for f in input_files]
+        input_paths = [expand_user(f) for f in input_files]
         for path in input_paths:
             if not path.is_file():
                 raise FileNotFoundError(f"Input file not found: {path}.")

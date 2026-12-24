@@ -5,11 +5,12 @@ environment variable `RTFLITE_REQUIRE_OPTIONAL=1`, which is set by one CI job, a
 missing dependency is an error instead, so that no test is skipped unnoticed.
 """
 
-import importlib.util
+import importlib
 import os
 import tempfile
 from functools import cache
 from pathlib import Path
+from typing import Any, NoReturn
 
 import pytest
 
@@ -51,7 +52,7 @@ def has_libreoffice() -> bool:
     return True
 
 
-def missing_dependency(reason: str) -> None:
+def missing_dependency(reason: str) -> NoReturn:
     """Skip the current test, or fail it if optional dependencies are required."""
     if REQUIRE_OPTIONAL:
         pytest.fail(f"RTFLITE_REQUIRE_OPTIONAL is set: {reason}", pytrace=False)
@@ -60,8 +61,15 @@ def missing_dependency(reason: str) -> None:
 
 def require_module(name: str) -> None:
     """Skip or fail the current test if a module is not installed."""
-    if importlib.util.find_spec(name) is None:
-        missing_dependency(f"{name} is not installed")
+    import_module(name)
+
+
+def import_module(name: str) -> Any:
+    """Import a module, or skip or fail the current test if it is not installed."""
+    try:
+        return importlib.import_module(name)
+    except ImportError as error:
+        missing_dependency(f"{name} is not installed ({error})")
 
 
 def require_libreoffice() -> None:

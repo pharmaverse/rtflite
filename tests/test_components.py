@@ -5,13 +5,14 @@ import pickle
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import polars as pl
 import pytest
 from PIL import Image
 from pydantic import ConfigDict, ValidationError
 
 import rtflite as rtf
+
+from .conftest import import_module
 
 COMPONENTS = [
     rtf.RTFPage,
@@ -261,7 +262,7 @@ def test_column_as_text(component):
     columns = [
         pl.Series(values),
         pl.Series(values, dtype=pl.Categorical),
-        pd.Series(values, index=[5, 7]),
+        import_module("pandas").Series(values, index=[5, 7]),
         np.array(values),
         tuple(values),
     ]
@@ -272,7 +273,8 @@ def test_column_as_text(component):
         with pytest.raises(ValueError, match=r"\ntext\b"):
             component(text=value)
     if component is not rtf.RTFColumnHeader:
-        for frame in (pl.DataFrame({"a": values}), pd.DataFrame({"a": values})):
+        pandas = import_module("pandas")
+        for frame in (pl.DataFrame({"a": values}), pandas.DataFrame({"a": values})):
             with pytest.raises(ValueError, match=r"\ntext\b"):
                 component(text=frame)
 
@@ -280,7 +282,8 @@ def test_column_as_text(component):
 @pytest.mark.parametrize("name", ["group_by", "page_by", "subline_by"])
 def test_column_names_of_a_data_frame(name):
     expected = rtf.RTFBody(**{name: ["g"]})
-    for value in ("g", ("g",), DATA.to_pandas().columns[:1], np.array(["g"])):
+    columns = import_module("pandas").Index(["g"])
+    for value in ("g", ("g",), columns, np.array(["g"])):
         assert rtf.RTFBody(**{name: value}) == expected
 
 
@@ -409,3 +412,49 @@ def test_types_of_arguments(figure: Path) -> None:
         rtf.RTFFigure(figures=figure, fig_width=2),
     ):
         assert component == type(component)(**component.model_dump())
+
+
+def test_paths_and_formats_of_figures(figure, monkeypatch):
+    """Like in r2rtf, `~` is the home directory, and the extension is the format."""
+    monkeypatch.setenv("HOME", str(figure.parent))
+    monkeypatch.setenv("USERPROFILE", str(figure.parent))
+    path = f"~/{figure.name}"
+    assert rtf.rtf_read_figure(path) == rtf.rtf_read_figure(figure)
+    outputs = [
+        rtf.RTFDocument(rtf_figure=rtf.RTFFigure(figures=file)).rtf_encode()
+        for file in (path, figure)
+    ]
+    assert outputs[0] == outputs[1]
+
+    for name in ("figure.jpe", "figure.jfif", "figure.png.gz", "figure"):
+        other = figure.with_name(name)
+        other.write_bytes(figure.read_bytes())
+        for function in (rtf.rtf_read_figure, lambda x: rtf.RTFFigure(figures=x)):
+            with pytest.raises(ValueError, match="Unsupported image format"):
+                function(other)
+    for name in ("figure.JPG", "figure.jpeg", "figure.Emf"):
+        other = figure.with_name(name)
+        other.write_bytes(figure.read_bytes())
+        rtf.RTFFigure(figures=other)
+
+
+def test_names_of_figures(figure, monkeypatch):
+    """`~plot.png` is a name, because there is no such user."""
+    monkeypatch.chdir(figure.parent)
+    figure.rename("~plot.png")
+    document = rtf.RTFDocument(rtf_figure=rtf.RTFFigure(figures="~plot.png"))
+    assert "\\pngblip" in document.rtf_encode()
+
+    (figure.parent / "directory.png").mkdir()
+    with pytest.raises(FileNotFoundError, match="directory.png"):
+        rtf.RTFFigure(figures="directory.png")
+    with pytest.raises(FileNotFoundError, match="directory.png"):
+        rtf.rtf_read_figure("directory.png")
+
+
+@pytest.mark.parametrize("df", [pl.DataFrame(), pl.DataFrame({"a": [1]}).drop("a")])
+def test_data_frame_without_columns(df):
+    with pytest.raises(ValueError, match="df has no columns"):
+        rtf.RTFDocument(df=df)
+    with pytest.raises(ValueError, match="section 1 has no columns"):
+        rtf.RTFDocument(df=[DATA, df], rtf_body=[rtf.RTFBody(), rtf.RTFBody()])

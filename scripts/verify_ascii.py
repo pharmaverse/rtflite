@@ -49,21 +49,16 @@ def find_non_ascii_lines(filepath: str) -> list[tuple[int, str, list[int]]]:
     """
     non_ascii_lines = []
 
-    try:
-        with open(filepath, encoding="utf-8") as f:
-            for line_num, line in enumerate(f, 1):
-                non_ascii_positions = []
-                for pos, char in enumerate(line):
-                    if ord(char) > 127:
-                        non_ascii_positions.append(pos)
-
-                if non_ascii_positions:
-                    non_ascii_lines.append(
-                        (line_num, line.rstrip("\n"), non_ascii_positions)
-                    )
-    except (UnicodeDecodeError, OSError) as e:
-        # File might not be UTF-8 encoded or readable
-        print(f"Warning: Can't read {filepath}: {e}")
+    # Bytes that are not UTF-8 are read as U+FFFD, which is not ASCII either
+    with open(filepath, encoding="utf-8", errors="replace") as f:
+        for line_num, line in enumerate(f, 1):
+            non_ascii_positions = [
+                pos for pos, char in enumerate(line) if ord(char) > 127
+            ]
+            if non_ascii_positions:
+                non_ascii_lines.append(
+                    (line_num, line.rstrip("\n"), non_ascii_positions)
+                )
 
     return non_ascii_lines
 
@@ -82,19 +77,22 @@ def highlight_non_ascii(line: str, positions: list[int]) -> str:
     result = []
     for i, char in enumerate(line):
         if i in positions:
-            # Show the character and its Unicode code point
-            result.append(f"[{repr(char)[1:-1]}:U+{ord(char):04X}]")
+            # Show the character as an escape sequence, and its Unicode code point
+            result.append(f"[{ascii(char)[1:-1]}:U+{ord(char):04X}]")
         else:
             result.append(char)
     return "".join(result)
 
 
-def scan_directory(root_dir: str) -> None:
+def scan_directory(root_dir: str) -> int:
     """
     Scan directory recursively for text files with non-ASCII characters.
 
     Args:
         root_dir: Root directory to scan.
+
+    Returns:
+        Number of files with non-ASCII characters.
     """
     # Directories to skip
     skip_dirs = {
@@ -113,9 +111,13 @@ def scan_directory(root_dir: str) -> None:
     total_files_scanned = 0
 
     for dirpath, dirnames, filenames in os.walk(root_dir):
-        # Skip certain directories
+        # Skip certain directories, and virtual environments with any name
         dirnames[:] = [
-            d for d in dirnames if d not in skip_dirs and not d.endswith(".egg-info")
+            d
+            for d in dirnames
+            if d not in skip_dirs
+            and not d.endswith(".egg-info")
+            and not os.path.exists(os.path.join(dirpath, d, "pyvenv.cfg"))
         ]
 
         for filename in filenames:
@@ -125,17 +127,14 @@ def scan_directory(root_dir: str) -> None:
             if not os.path.isfile(filepath):
                 continue
 
-            try:
-                if is_text_file(filepath):
-                    total_files_scanned += 1
-                    non_ascii_lines = find_non_ascii_lines(filepath)
+            if is_text_file(filepath):
+                total_files_scanned += 1
+                non_ascii_lines = find_non_ascii_lines(filepath)
 
-                    if non_ascii_lines:
-                        # Use relative path for cleaner output
-                        rel_path = os.path.relpath(filepath, root_dir)
-                        files_with_non_ascii.append((rel_path, non_ascii_lines))
-            except Exception as e:
-                print(f"Warning: Could not process {filepath}: {e}")
+                if non_ascii_lines:
+                    # Use relative path for cleaner output
+                    rel_path = os.path.relpath(filepath, root_dir)
+                    files_with_non_ascii.append((rel_path, non_ascii_lines))
 
     # Report results
     print("ASCII verification report")
@@ -171,6 +170,8 @@ def scan_directory(root_dir: str) -> None:
         total_lines = sum(len(lines) for _, lines in files_with_non_ascii)
         print(f"  Total lines affected: {total_lines}")
 
+    return len(files_with_non_ascii)
+
 
 def main():
     # Use current directory if no argument provided
@@ -180,7 +181,7 @@ def main():
         print(f"Error: {root_dir} is not a directory")
         sys.exit(1)
 
-    scan_directory(root_dir)
+    sys.exit(1 if scan_directory(root_dir) else 0)
 
 
 if __name__ == "__main__":

@@ -32,11 +32,13 @@ _IMAGE = re.compile(r"\\picw\d+\\pich\d+|[0-9a-f\n]{1000,}")
 
 def executed_articles() -> list[str]:
     """Get the names of all articles with executed code."""
-    return [
+    names = [
         path.name
         for path in sorted(ARTICLES.glob("*.md"))
         if _BLOCK.search(path.read_text(encoding="utf-8"))
     ]
+    # This article reads the files of other articles
+    return sorted(names, key=lambda name: name == "assemble.md")
 
 
 def read_rtf(path: Path) -> str:

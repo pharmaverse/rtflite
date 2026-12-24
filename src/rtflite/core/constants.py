@@ -29,10 +29,10 @@ class RTFConstants:
     """Default cell height in inches."""
 
     DEFAULT_SPACE_BEFORE: Final[int] = 15
-    """Default space before paragraph in points."""
+    """Default space before a paragraph in twips."""
 
     DEFAULT_SPACE_AFTER: Final[int] = 15
-    """Default space after paragraph in points."""
+    """Default space after a paragraph in twips."""
 
     # === Font Sizes ===
     DEFAULT_FONT_SIZE: Final[float] = 9
