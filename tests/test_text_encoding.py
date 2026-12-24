@@ -225,10 +225,10 @@ class TestControlWords:
             ("Week\\tab12", "Week\\tab 12"),
             # Programs read a hyphen as the start of a number
             ("LS mean\\line-.53", "LS mean\\line -.53"),
-            ("\\tab-NA \\b--1", "\\tab -NA \\b --1"),
+            ("\\tab-NA \\b--1 {\\b-0.5}", "\\tab -NA \\b --1 {\\b -0.5}"),
             # These are not changed
-            ("10\\super 9\\super0 .5 H{\\sub0}", None),
-            ("\\totalpage- \\u8805-1 \\b-1", None),
+            ("10\\super 9\\super0 .5 H{\\sub0} m\\super 2\\super0. A", None),
+            ("\\totalpage- \\u8805-1 \\fs18-1", None),
             ("\\line 10 \\line -1", None),
             ("\\\\line10", None),
             ("\\b1 a\\b0 b\\ul0  c", None),
@@ -345,12 +345,13 @@ class TestJoinLines:
             df=pl.DataFrame({"a": ["x"]}), **{f"rtf_{component}": text_component}
         ).rtf_encode()
         assert (
-            "\\fs18{\\f0 {BSA (m\\super 2)}\\line {H\\sub 0: x}\\line {\\b bold}\\line "
-            "{\\fs12 a \\ul b}\\line CI\\super a}\\cell"
+            "\\fs18{\\f0 BSA (m\\super 2)\\nosupersub\\line H\\sub 0: x\\nosupersub"
+            "\\line \\b bold\\b0\\line \\fs12 a \\ul b\\fs18\\ulnone\\line CI\\super a}"
+            "\\cell"
         ) in output
 
     def test_text_without_open_format(self):
-        """Text without a format, and formats that end in the line, need no group."""
+        """Text without a format, and formats that end in the line, do not change."""
         lines = [
             "a",
             "\\uc1\\u8805*",
@@ -368,45 +369,49 @@ class TestJoinLines:
         assert join_lines(["\\b a"], "\\fs18{\\f0") == "\\b a"
 
     @pytest.mark.parametrize(
-        ("line", "has_group"),
+        ("line", "end"),
         [
-            ("\\b a\\b0  b", True),
-            ("\\b0 a\\b  b", False),
-            ("\\sub a", True),
-            ("\\cf2 a\\cf0  b", True),
-            ("\\f3 a\\f0  b", True),
-            ("\\fs12 a\\fs18  b", False),
+            ("\\b a\\b0  b", "\\b"),
+            ("\\b0 a\\b  b", ""),
+            ("\\sub a", "\\super"),
+            ("\\cf2 a\\cf0  b", "\\cf1"),
+            ("\\f0 a", "\\f3"),
+            ("\\fs12 a\\fs18  b", ""),
+            ("\\plain a", "\\fs18\\f3\\b\\super\\cf1"),
         ],
     )
-    def test_format_of_the_component(self, line, has_group):
-        expected = f"{{{line}}}" if has_group else line
+    def test_format_of_the_component(self, line, end):
         start = "\\fs18{\\f3\\b\\super\\cf1"
-        assert join_lines([line, "c"], start) == f"{expected}\\line c"
+        assert join_lines([line, "c"], start) == f"{line}{end}\\line c"
 
     @pytest.mark.parametrize(
-        ("lines", "groups"),
+        ("lines", "ends"),
         [
             # The format is switched off in a line below
-            (["\\i a", "b\\i0  c"], []),
-            (["\\b a", "b\\super 2", "\\b0 c"], [1]),
-            (["a\\super 2", "b", "c\\nosupersub  d"], []),
-            (["\\ul a", "b\\ulnone  c"], []),
-            (["\\fs12 a", "b", "\\fs18 c"], []),
+            (["\\i a", "b\\i0  c"], {}),
+            (["a\\super 2", "b", "c\\nosupersub  d"], {}),
+            (["\\ul a", "b\\ulnone  c"], {}),
+            (["\\b a", "b\\plain  c", "d"], {1: "\\fs18\\f0"}),
+            (["\\fs12 a", "b", "\\fs18 c"], {}),
+            # Other formats of these lines end
+            (["\\b a\\super 2", "b\\b0  c", "d"], {0: "\\nosupersub"}),
+            (["\\i a", "b\\i0  c\\super 2", "d"], {1: "\\nosupersub"}),
             # It is switched on first, or in a group
-            (["a\\super 2", "b\\super 3\\nosupersub ", "c"], [0]),
-            (["\\b a", "{\\b0 b}", "c"], [0]),
-            (["\\b a", "\\i0 b"], [0]),
+            (["a\\super 2", "b\\super 3\\nosupersub ", "c"], {0: "\\nosupersub"}),
+            (["\\b a", "{\\b0 b}", "c"], {0: "\\b0"}),
+            (["\\b a", "\\i0 b"], {0: "\\b0"}),
             # Not all programs switch it off
-            (["a\\super 2\\super0  b", "c"], [0]),
+            (["a\\super 2\\super0  b", "c"], {0: "\\nosupersub"}),
+            (["\\charscalex80 a", "b"], {0: "\\charscalex100"}),
         ],
     )
-    def test_format_of_several_lines(self, lines, groups):
-        expected = [f"{{{x}}}" if i in groups else x for i, x in enumerate(lines)]
+    def test_format_of_several_lines(self, lines, ends):
+        expected = [f"{line}{ends.get(i, '')}" for i, line in enumerate(lines)]
         assert join_lines(lines, "\\fs18{\\f0") == "\\line ".join(expected)
 
     def test_component_with_the_same_format(self):
         assert join_lines(["\\b0 a", "b\\b c"], "\\b") == "\\b0 a\\line b\\b c"
-        assert join_lines(["\\b0 a", "b\\b0 c"], "\\b") == "{\\b0 a}\\line b\\b0 c"
+        assert join_lines(["\\b0 a", "b\\b0 c"], "\\b") == "\\b0 a\\b\\line b\\b0 c"
 
 
 def test_empty_style_does_not_hide_symbol():
