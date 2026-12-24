@@ -169,6 +169,9 @@ These changes match the output of r2rtf for the same arguments.
   `subline_by` labels with symbols (#243).
 - Fix `assemble_rtf()` changing colors, orientations, and page headers. Each file is a
   section with its own page setup, and the color and font tables are combined (#238).
+- Fix `assemble_rtf()` for files that start with a table, without a title. In
+  LibreOffice, they were on the same page as the file before them, or had its page size
+  (#328).
 - Fix `group_by` with `page_by` or `subline_by`. Values are displayed again in each
   `page_by` group, and can be repeated in different groups. Fix missing values, which
   were part of the group above, and nested `page_by` labels that were not displayed

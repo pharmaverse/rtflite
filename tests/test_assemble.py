@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pytest
+from PIL import Image
 
 import rtflite as rtf
 from rtflite import assemble_docx, assemble_rtf, concatenate_docx
@@ -136,6 +137,21 @@ def write_table(path, title, color=None, orientation="portrait", header=None, **
     return path
 
 
+def write_document(
+    path, n_rows=1, orientation="portrait", title=None, header=None, **kwargs
+):
+    """Write a table that has no title by default."""
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": [f"Row {i}" for i in range(n_rows)]}),
+        rtf_page=rtf.RTFPage(orientation=orientation),
+        rtf_page_header=None if header is None else rtf.RTFPageHeader(text=header),
+        rtf_title=None if title is None else rtf.RTFTitle(text=title),
+        **kwargs,
+    )
+    path.write_text(document.rtf_encode(), encoding="utf-8")
+    return path
+
+
 def get_sections(path) -> list[str]:
     return re.split(r"\\sectd", path.read_text(encoding="utf-8"))[1:]
 
@@ -240,6 +256,68 @@ class TestAssembleRtf:
             if "Title" in section
         ] == [True, False, True]
 
+    @pytest.mark.parametrize("header", [None, "Header"])
+    @pytest.mark.parametrize(
+        "title, n_paragraphs",
+        [(None, 2), ("", 1), (["", ""], 1), (["", "Title"], 0), (" \\\\trowd", 0)],
+    )
+    def test_paragraphs_before_table(self, tmp_path, header, title, n_paragraphs):
+        """Two paragraphs, or a text, are between a section break and a table."""
+        paragraph = "{\\pard\\fs2\\par}\n"
+        path = write_document(tmp_path / "1.rtf", title=title, header=header)
+        output = assemble_rtf([path] * 3, tmp_path / "output.rtf")
+        first, *sections = get_sections(output)
+        assert paragraph not in first
+        assert len(sections) == 2
+        for section in sections:
+            assert section.count(paragraph) == n_paragraphs
+            assert paragraph * n_paragraphs + "\\trowd" in section
+
+        output = assemble_rtf(path, tmp_path / "output.rtf")
+        assert paragraph not in output.read_text()
+
+    def test_control_words_as_text(self, tmp_path):
+        """Text that is displayed does not change the page setup."""
+        header = "\\\\page \\\\sect \\\\trowd"
+        path = write_document(
+            tmp_path / "1.rtf", header=header, orientation="landscape"
+        )
+        output = assemble_rtf([path] * 2, tmp_path / "output.rtf")
+        for section in get_sections(output):
+            assert section.startswith("\\pgwsxn15840\\pghsxn12240\\lndscpsxn")
+
+    def test_orientation_of_assembled_files(self, tmp_path):
+        """The sections of an assembled file keep their orientation."""
+        files = [
+            write_document(tmp_path / "1.rtf", orientation="landscape"),
+            write_document(tmp_path / "2.rtf"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf")
+        again = assemble_rtf([output, *files], tmp_path / "again.rtf")
+        sections = get_sections(again)
+        # An assembled file is a section too
+        assert [
+            "\\lndscpsxn" in section for section in sections if "Row" in section
+        ] == [
+            True,
+            False,
+            True,
+            False,
+        ]
+
+    def test_page_header_of_assembled_files(self, tmp_path):
+        """The first section of an assembled file does not get another page header."""
+        files = [
+            write_document(tmp_path / "1.rtf"),
+            write_document(tmp_path / "2.rtf", header="Header 2"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf")
+        again = assemble_rtf([files[1], output], tmp_path / "again.rtf")
+        sections = [text for text in get_sections(again) if "Row" in text]
+        assert ["Header 2" in text for text in sections] == [True, False, True]
+        text = again.read_text().split("\\sect}")[1]
+        assert "{\\header\\pard\\par}" in text
+
     def test_files_of_r2rtf(self, tmp_path):
         snapshots = Path(__file__).parent / "__r_snapshots__" / "test_r2rtf_parity"
         files = sorted(snapshots.glob("*.rtf"))
@@ -262,6 +340,39 @@ class TestAssembleRtf:
         path.write_text(content)
         with pytest.raises(ValueError, match=r"1\.rtf' is not a valid RTF file"):
             assemble_rtf(path, tmp_path / "output.rtf")
+
+    @pytest.mark.requires("libreoffice")
+    def test_pages_in_libreoffice(self, tmp_path):
+        """Each file starts on a new page with its orientation, and adds no page."""
+        portrait, landscape = (612, 792), (792, 612)
+        figure = tmp_path / "figure.png"
+        Image.new("RGB", (6, 4), "red").save(figure)
+        rtf.RTFDocument(
+            rtf_figure=rtf.RTFFigure(figures=figure),
+            rtf_page=rtf.RTFPage(orientation="landscape"),
+        ).write_rtf(tmp_path / "figure.rtf")
+        write_document(tmp_path / "short.rtf")
+        write_document(tmp_path / "long.rtf", n_rows=30)
+        write_document(tmp_path / "wide.rtf", n_rows=20, orientation="landscape")
+        write_document(tmp_path / "title.rtf", title="Title", header="Header")
+        write_document(tmp_path / "empty.rtf", title="", orientation="landscape")
+
+        outputs = {
+            ("short", "short"): [portrait, portrait],
+            ("wide", "long", "short"): [landscape, portrait, portrait],
+            ("long", "wide", "title"): [portrait, landscape, portrait],
+            ("title", "empty", "short"): [portrait, landscape, portrait],
+            ("figure", "short", "figure"): [landscape, portrait, landscape],
+        }
+        for names, sizes in outputs.items():
+            path = tmp_path / f"{'-'.join(names)}.rtf"
+            assemble_rtf([tmp_path / f"{name}.rtf" for name in names], path)
+            pdf = rtf.LibreOfficeConverter().convert(path, tmp_path, "pdf")
+            boxes = re.findall(
+                rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", Path(pdf).read_bytes()
+            )
+            pages = [(int(width), int(height)) for width, height in boxes]
+            assert pages == sizes, names
 
     @pytest.mark.requires("libreoffice")
     def test_pages_in_word_processor(self, tmp_path):
