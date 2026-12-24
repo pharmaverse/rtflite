@@ -100,7 +100,7 @@ With `format="html"`, LibreOffice writes each picture as a separate file next to
 HTML file. Use `format="html:HTML:EmbedImages"`, like `write_html()`, for one HTML
 file with the pictures inside. An HTML file has no pages, so LibreOffice displays wrong
 numbers for the fields of `\pagenumber` and `\pagefield`. `write_html()` writes the
-numbers of the RTF file instead of these fields.
+numbers of the pages in the RTF code instead of these fields.
 
 Filter names and options are passed through to LibreOffice unchanged. See
 [LibreOffice's filter tables](https://help.libreoffice.org/latest/en-US/text/shared/guide/convertfilters.html)

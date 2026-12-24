@@ -250,8 +250,8 @@ These changes match the output of r2rtf for the same arguments.
   LibreOffice, they were on the same page as the file before them, or had its page size
   (#328).
 - Fix `assemble_rtf()` for a file without a page header or footer after a file that has
-  one. It has an empty one with a height of 1 point, so its page breaks stay the same
-  (#411).
+  one. It has an empty one with a height of 1 point. Only a page that is completely full
+  can still continue on another page (#411).
 - Fix `assemble_rtf()` for files that were opened and saved in LibreOffice. The second and
   later files start on a new page with their own page header. Before, their tables could
   be missing (#412).
@@ -346,9 +346,9 @@ These changes match the output of r2rtf for the same arguments.
 - `LibreOfficeConverter.convert()` has an error if different input files have the same
   output file, for example `a/ae.rtf` and `b/ae.rtf`, and writes no file. Before, only the
   output of the last file was kept with `overwrite=True` (#413).
-- `write_html()` writes the page numbers of the RTF file for `\pagenumber`, `\pagefield`,
-  and `\pagenumber_hardcoding` in a page header or footer. Before, the numbers were
-  missing (#414).
+- `write_html()` writes the numbers of the pages in the RTF code for `\pagenumber`,
+  `\pagefield`, and `\pagenumber_hardcoding` in a page header or footer. Before, the
+  numbers were wrong or missing, for example `Page 0 of 6` (#414).
 - Values that are assigned to a component have the result of the same values in the
   constructor. For example, `page.orientation = "landscape"` also changes the size and
   the margins of the page. Before, they kept the values of a portrait page (#368).

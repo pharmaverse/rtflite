@@ -339,9 +339,18 @@ class TestAssembleRtf:
         assert text.count("\\pgndec \\\\sbknone\\par\\sect\\sectd\\sbk") == 6
         # Sections in a file keep their type, and the first file does not change
         assert re.findall(r"(?<!\\)\\sbk([a-z]+)", text) == [
-            *("none", "none"),
-            *("none", "col", "even", "odd", "page", "page"),
+            *("none", "none", "page", "none"),
+            *("page", "col", "page", "even", "page", "odd", "page", "page"),
         ]
+
+    def test_text_after_section_type(self, tmp_path):
+        """The space after the control word is not text."""
+        path = tmp_path / "a.rtf"
+        path.write_text(
+            "{\\rtf1{\\fonttbl{\\f0 Arial;}}\\sectd\\cols1\\sbknone 5 subjects\\par}"
+        )
+        text = assemble_rtf([path, path], tmp_path / "output.rtf").read_text()
+        assert "\\cols1\\sbkpage 5 subjects\\par" in text
 
     @pytest.mark.parametrize(
         ("content", "n_paragraphs"),
