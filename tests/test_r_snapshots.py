@@ -39,7 +39,7 @@ def test_snapshots_have_the_output_of_the_r_code():
 def test_manifest_has_the_source_of_r2rtf():
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
     assert manifest["r2rtf_repository"]
-    if manifest["r2rtf"].count(".") > 2:
+    if manifest["r2rtf_repository"] != "CRAN":
         assert re.fullmatch("[0-9a-f]{40}", manifest["r2rtf_commit"])
 
 

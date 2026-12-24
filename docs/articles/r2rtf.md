@@ -1,6 +1,6 @@
 # Coming from r2rtf
 
-rtflite is a Python port of the R package [r2rtf](https://merck.github.io/r2rtf/). The same table has the same RTF output in both packages, except for the differences on this page. The page describes the development version of r2rtf ([1.3.1.9000](https://github.com/elong0527/r2rtf)).
+rtflite is a Python port of the R package [r2rtf](https://merck.github.io/r2rtf/). The same table has the same RTF output in both packages, except for the differences on this page. The page describes [r2rtf 1.4.0](https://github.com/elong0527/r2rtf). Earlier versions of r2rtf have more differences.
 
 In r2rtf, functions add attributes to a data frame. In rtflite, a document has a component for each of these functions:
 
