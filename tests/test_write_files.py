@@ -1,5 +1,7 @@
 """Return values and output of the functions that write files, and figure documents."""
 
+import os
+import re
 import shutil
 from pathlib import Path
 
@@ -53,6 +55,16 @@ def test_write_to_directory(name, document, tmp_path):
     with pytest.raises(IsADirectoryError, match="reports"):
         getattr(document, f"write_{name}")(path, **kwargs)
     assert list(path.iterdir()) == []
+
+
+@pytest.mark.parametrize("name", ["rtf", "docx", "html", "pdf"])
+@pytest.mark.parametrize("path", ["", "new/", f"new{os.sep}"])
+def test_write_to_name_of_directory(name, path, document, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    kwargs = {} if name == "rtf" else {"converter": Converter()}
+    with pytest.raises(IsADirectoryError, match=re.escape(f"directory: '{path}'")):
+        getattr(document, f"write_{name}")(path, **kwargs)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_write_replaces_file(document, tmp_path):

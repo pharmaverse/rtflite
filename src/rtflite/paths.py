@@ -52,12 +52,12 @@ def get_output_path(file: str | os.PathLike[str], extension: str | None = None) 
         The path, where `~` is replaced by the home directory.
 
     Raises:
-        IsADirectoryError: If the path is an existing directory.
+        IsADirectoryError: If the path is a directory, or ends like a directory.
         ValueError: If the file has another extension.
     """
     path = expand_user(file)
-    if path.is_dir():
-        raise IsADirectoryError(f"The output file is an existing directory: {path}")
+    if path.is_dir() or str(file).endswith(("/", os.sep)):
+        raise IsADirectoryError(f"The output file is a directory: '{file}'")
     if extension is not None and path.suffix.lower() != f".{extension}":
         raise ValueError(
             f"`output_file` must have the extension .{extension}, got '{path.name}'"

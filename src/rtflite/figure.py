@@ -28,7 +28,7 @@ def rtf_read_figure(
 
     Raises:
         FileNotFoundError: If any image file cannot be found
-        ValueError: If image format is not supported
+        ValueError: If image format is not supported, or a file is empty
     """
     figure_data = []
     figure_formats = []
@@ -64,4 +64,7 @@ def get_image_format(path: Path) -> str:
 def _read_image_data(path: Path) -> bytes:
     """Read binary data from image file."""
     with open(path, "rb") as f:
-        return f.read()
+        data = f.read()
+    if not data:
+        raise ValueError(f"The image file is empty: {path}")
+    return data

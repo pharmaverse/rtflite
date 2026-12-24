@@ -452,6 +452,16 @@ def test_names_of_figures(figure, monkeypatch):
         rtf.rtf_read_figure("directory.png")
 
 
+def test_empty_figure(tmp_path):
+    path = tmp_path / "empty.png"
+    path.touch()
+    with pytest.raises(ValueError, match=r"image file is empty: .*empty\.png"):
+        rtf.rtf_read_figure(path)
+    document = rtf.RTFDocument(rtf_figure=rtf.RTFFigure(figures=path))
+    with pytest.raises(ValueError, match=r"image file is empty: .*empty\.png"):
+        document.rtf_encode()
+
+
 @pytest.mark.parametrize("df", [pl.DataFrame(), pl.DataFrame({"a": [1]}).drop("a")])
 def test_data_frame_without_columns(df):
     with pytest.raises(ValueError, match="df has no columns"):

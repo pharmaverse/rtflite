@@ -105,7 +105,7 @@ def assemble_rtf(
         ValueError: If there are no input files, if a file is not an RTF file, or if
             the output file has another extension.
         FileNotFoundError: If an input file is missing.
-        IsADirectoryError: If the output file is an existing directory.
+        IsADirectoryError: If the output file is a directory.
     """
     files = [_read_rtf(path) for path in _check_input_files(input_files)]
 
@@ -177,7 +177,7 @@ def _check_input_files(input_files: PathInput | Sequence[PathInput]) -> list[Pat
     if not paths:
         raise ValueError("Input files list cannot be empty")
 
-    missing_files = [str(path) for path in paths if not path.exists()]
+    missing_files = [str(path) for path in paths if not path.exists() or path.is_dir()]
     if missing_files:
         raise FileNotFoundError(f"Missing files: {', '.join(missing_files)}")
     return paths
@@ -402,7 +402,7 @@ def assemble_docx(
             extension, or if `landscape` does not have one value for each file.
         TypeError: If a value of `landscape` is not True or False.
         FileNotFoundError: If an input file is missing.
-        IsADirectoryError: If the output file is an existing directory.
+        IsADirectoryError: If the output file is a directory.
     """
     try:
         import docx  # type: ignore
@@ -532,28 +532,35 @@ def concatenate_docx(
         ImportError: If ``python-docx`` is not installed.
         ValueError: If ``input_files`` is empty, if ``output_file`` has another
             extension, if the ``landscape`` list length does not match
-            ``input_files``, or if a file has content that cannot be copied, such as
-            footnotes of Word.
+            ``input_files``, if a file is not a DOCX file, or if a file has content
+            that cannot be copied, such as footnotes of Word.
         TypeError: If a value of ``landscape`` is not True or False.
         FileNotFoundError: If any input file is missing.
-        IsADirectoryError: If ``output_file`` is an existing directory.
+        IsADirectoryError: If ``output_file`` is a directory.
     """
     try:
         from docx import Document  # type: ignore
+        from docx.opc.exceptions import PackageNotFoundError  # type: ignore
     except ImportError as exc:
         raise ImportError(
             "python-docx is required for concatenate_docx. "
             "Install it with: pip install 'rtflite[docx]'"
         ) from exc
 
+    def read(path: Path) -> "DocxDocument":
+        try:
+            return Document(str(path))
+        except (PackageNotFoundError, KeyError, ValueError) as error:
+            raise ValueError(f"'{path}' is not a valid DOCX file") from error
+
     paths = _check_input_files(input_files)
     orientation_flags = _coerce_landscape_flags(landscape, len(paths))
 
-    combined_doc = Document(str(paths[0]))
+    combined_doc = read(paths[0])
     for i, (path, is_landscape) in enumerate(
         zip(paths, orientation_flags, strict=True)
     ):
-        document = combined_doc if i == 0 else Document(str(path))
+        document = combined_doc if i == 0 else read(path)
         document.element.body.get_or_add_sectPr()
         # A file with pages in both directions keeps them
         directions = {

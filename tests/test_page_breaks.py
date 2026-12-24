@@ -1,6 +1,7 @@
 """Page breaks, labels, and headers of documents with one or several tables."""
 
 import re
+import warnings
 from random import Random
 from typing import Any
 
@@ -527,7 +528,11 @@ class TestSeveralTables:
         with pytest.raises(ValueError, match=message):
             encode(3)
         # The number of rows defines the pages
-        assert "\\page{" not in encode(3, rows_per_page=5)
+        with pytest.warns(UserWarning, match=r"Page 1 defined by .* \(3\)"):
+            assert "\\page{" not in encode(3, rows_per_page=5)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            encode(4, rows_per_page=5)
 
     def test_labels_of_table_without_rows(self):
         """The lines that are reserved for labels are not required."""

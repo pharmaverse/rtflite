@@ -923,6 +923,10 @@ class TestOutputFile:
         path.mkdir()
         with pytest.raises(IsADirectoryError, match="output file"):
             function(files, path)
+        with pytest.raises(
+            FileNotFoundError, match=rf"Missing files: .*all{extension}"
+        ):
+            function([*files, path], tmp_path / f"new{extension}")
 
 
 @pytest.mark.requires("docx")
@@ -979,3 +983,19 @@ def test_concatenate_docx_empty_list(tmp_path):
 def test_concatenate_docx_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         concatenate_docx([tmp_path / "missing.docx"], tmp_path / "out.docx")
+
+
+@pytest.mark.requires("docx")
+@pytest.mark.parametrize("position", [0, 1])
+@pytest.mark.parametrize("kind", ["rtf", "zip"])
+def test_concatenate_docx_other_files(position, kind, sample_docx_files, tmp_path):
+    path = tmp_path / "other.docx"
+    if kind == "rtf":
+        path.write_text("{\\rtf1 text}")
+    else:
+        with zipfile.ZipFile(path, "w") as file:
+            file.writestr("name", "text")
+    files = [*sample_docx_files]
+    files.insert(position, path)
+    with pytest.raises(ValueError, match=r"other\.docx' is not a valid DOCX file"):
+        concatenate_docx(files, tmp_path / "out.docx")
