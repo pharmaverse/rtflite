@@ -3,7 +3,7 @@ height: 0.5 1 1.5 100
 margin: 0 0.5 1 1.5 100
 col_width: 0.5 1 1.5 100
 nrow: 100
-border_width: 0.5 1 1.5 100
+border_width: 1 1.5 100
 cell_height: 0.5 1 1.5 100
 cell_nrow: 1 100
 col_rel_width: 0.5 1 1.5 100
