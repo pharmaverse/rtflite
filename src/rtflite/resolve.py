@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any, cast
 import polars as pl
 
 from .attributes import check_length, describe_lengths
-from .input import RTFBody, RTFColumnHeader
+from .input import RTFBody, RTFColumnHeader, strip_spaces
 
 if TYPE_CHECKING:
     from .encode import RTFDocument
@@ -40,6 +40,7 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
     Raises:
         ValueError: If the number of values of an argument does not match the data.
     """
+    document._check_components()
     for name in _TEXT_COMPONENTS:
         _check_line_attributes(getattr(document, name), name)
 
@@ -51,9 +52,6 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
                 if (component := getattr(document, name)) is not None
             }
         )
-    if document.rtf_body is None:
-        return document
-
     if isinstance(document.df, pl.DataFrame):
         body = cast(RTFBody, document.rtf_body)
         (headers,) = _group_headers(document.rtf_column_header, 1)
@@ -160,13 +158,15 @@ def _resolve_section(
     body_widths = [
         width for width, show in zip(col_rel_width, is_displayed, strict=True) if show
     ]
+    # Like in r2rtf, there is no header if no column has a name
+    has_names = body.as_colheader and any(displayed)
     resolved_headers = [
         _resolve_header(
             header, displayed, body_widths, is_displayed, f"{header_name}[{i}]"
         )
         for i, header in enumerate(headers)
         # The column names are not a header if the body sets `as_colheader=False`
-        if header.text or (header.text is None and body.as_colheader)
+        if header.text or (header.text is None and has_names)
     ]
     return body, resolved_headers
 
@@ -187,10 +187,11 @@ def _resolve_group_defaults(body: RTFBody, columns: Sequence[str]) -> RTFBody:
         group_defaults["border_top"] = ("single", page_by)
         group_defaults["border_bottom"] = ("single", page_by)
 
+    values = body._get_set_values()
     update = {
         name: [[default if column in group else row[0] for column in columns]]
         for name, (default, group) in group_defaults.items()
-        if name not in body.model_fields_set and (row := getattr(body, name)[0])
+        if name not in values and (row := getattr(body, name)[0])
     }
     return body.model_copy(update=update)
 
@@ -227,7 +228,7 @@ def _resolve_body(
             check_length(f"{name}.{attribute}", len(value[0]), lengths, "column")
             update[attribute] = [add_hidden(row, row[0]) for row in value]
 
-    widths = body.col_rel_width or [1.0]
+    widths = [1.0] if body.col_rel_width is None else body.col_rel_width
     check_length(f"{name}.col_rel_width", len(widths), lengths, "column")
     if len(widths) == 1:
         widths = widths * n_columns
@@ -242,7 +243,9 @@ def _resolve_header(
     is_displayed: Sequence[bool],
     name: str,
 ) -> RTFColumnHeader:
-    text = list(column_names) if header.text is None else header.text
+    text = header.text
+    if text is None:
+        text = [strip_spaces(name) for name in column_names]
     n_cells = len(text)
     lengths = [1, n_cells]
 
@@ -278,7 +281,8 @@ def _resolve_header(
 
 def _check_line_attributes(component: Any, name: str) -> None:
     """Check that attributes have a single value or one value for each line."""
-    if component is None or not component.text:
+    # Like in r2rtf, an empty text can have any number of values
+    if component is None or (component.text or [""]) == [""]:
         return
 
     n_lines = len(component.text)

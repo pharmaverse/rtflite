@@ -105,6 +105,16 @@ output that was not as requested.
 - Columns with lists, structs, binary data, or other objects are an error that names
   the column. Before, structs and binary data were displayed as Python code, and lists
   had an unclear error. The same applies to periods and intervals of pandas (#324).
+- `None` is the default value of every argument of a component, and of `rtf_page`,
+  `rtf_column_header`, and `rtf_body`. Before, it was an error for some arguments, such
+  as `border_color_left`, and `RTFPageHeader(text=None)` had no text. Use `text=""` for
+  no page header (#350).
+- An empty list as `col_rel_width` of `RTFBody`, a nested list with more than one level
+  for the lines of a text, and `rtf_column_header` or `rtf_body` in a document with
+  figures are errors. Before, they had no effect (#370).
+- `model_dump()` of a component has only the values that are set, so that the result
+  creates the same component. Before, values that were not set became values of the
+  copy, which changed the format of `page_by` labels (#368).
 - Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
 - Remove arguments of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` that had no
   effect: `border_first`, `border_last`, `border_color_first`, and `border_color_last`,
@@ -197,6 +207,14 @@ These changes match the output of r2rtf for the same arguments.
 - Text such as `\cf<red>` is displayed. Only groups in the form of `rich_text()`, such as
   `{\cf<red> High}`, have colors by name. A `font_size` of a theme that is not a number,
   such as `"9"`, is an error (#373).
+- Fix footnotes and sources with several lines in a table. A backslash at the end of a
+  line removed the line break, and braces at the start of a line were not displayed
+  (#365).
+- Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
+  columns are displayed without spaces around them, and columns without names have no
+  header, like in r2rtf (#371).
+- Lines of a title with the justifications `"d"` and `"j"` are separate paragraphs, and
+  an empty text can have attributes with several values, like in r2rtf (#372).
 - Fix `subline_by` with `page_by` starting a new page for each `page_by` group, and
   `subline_by` labels with symbols (#243).
 - Fix `assemble_rtf()` changing colors, orientations, and page headers. Each file is a
@@ -286,6 +304,14 @@ These changes match the output of r2rtf for the same arguments.
 - `LibreOfficeConverter` stops all processes of LibreOffice after `timeout` seconds, and
   removes its temporary files. Before, the conversion continued in another process
   (#375).
+
+- Values that are assigned to a component have the result of the same values in the
+  constructor. For example, `page.orientation = "landscape"` also changes the size and
+  the margins of the page. Before, they kept the values of a portrait page (#368).
+- The text of a component, and `group_by`, `page_by`, and `subline_by`, can be a column
+  of a data frame, such as `RTFFootnote(text=notes["note"])`. Wrong types in other
+  arguments have an error that names the argument, and the files of `RTFFigure` are
+  checked when it is created (#369).
 
 ### Documentation
 

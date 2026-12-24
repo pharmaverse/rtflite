@@ -8,6 +8,8 @@ import mimetypes
 from collections.abc import Sequence
 from pathlib import Path
 
+from .paths import get_input_paths
+
 
 def rtf_read_figure(
     file_paths: str | Path | Sequence[str | Path],
@@ -29,22 +31,16 @@ def rtf_read_figure(
         FileNotFoundError: If any image file cannot be found
         ValueError: If image format is not supported
     """
-    # Ensure file_paths is a list
-    if isinstance(file_paths, (str, Path)):
-        file_paths = [file_paths]
-
     figure_data = []
     figure_formats = []
 
-    for file_path in file_paths:
-        path = Path(file_path)
-
+    for path in get_input_paths(file_paths, "file_paths"):
         # Check if file exists
         if not path.exists():
-            raise FileNotFoundError(f"Image file not found: {file_path}")
+            raise FileNotFoundError(f"Image file not found: {path}")
 
         # Determine format and read data
-        img_format = _determine_image_format(path)
+        img_format = get_image_format(path)
         data = _read_image_data(path)
 
         figure_data.append(data)
@@ -53,7 +49,7 @@ def rtf_read_figure(
     return figure_data, figure_formats
 
 
-def _determine_image_format(path: Path) -> str:
+def get_image_format(path: Path) -> str:
     """Determine image format from file extension or MIME type."""
     extension = path.suffix.lower()
     format_map = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".emf": "emf"}
@@ -69,7 +65,7 @@ def _determine_image_format(path: Path) -> str:
         return mime_to_format[mime_type]
 
     raise ValueError(
-        f"Unsupported image format: {extension}. Supported formats: PNG, JPEG, EMF"
+        f"Unsupported image format: {path}. Supported formats: PNG, JPEG, EMF"
     )
 
 

@@ -1,8 +1,8 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from numbers import Number
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 
@@ -25,28 +25,42 @@ from rtflite.attributes import (
 )
 from rtflite.core.constants import RTFConstants
 from rtflite.dataframe import is_data_frame, to_polars
+from rtflite.figure import get_image_format
 from rtflite.row import BORDER_CODES, BORDER_STYLE_ALIASES
 
 PagePlacement = Literal["first", "last", "all"]
 
 
-def _with_defaults(defaults: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
-    """Add defaults for arguments that are missing or None."""
-    return data | {
-        name: value for name, value in defaults.items() if data.get(name) is None
-    }
+def strip_spaces(text: str) -> str:
+    """Remove the spaces around a header cell, but not no-break spaces, as in r2rtf."""
+    return text.strip(" \t\r\n")
 
 
 def _to_lines(text: Any) -> Any:
+    """Convert a text, or a column of a data frame, to a list. Keep other types."""
     if isinstance(text, str):
         return [text]
-    return list(text) if isinstance(text, tuple) else text
+    return _to_list(text)
+
+
+def _to_list(values):
+    """Convert a tuple, or a column of a data frame, to a list. Keep other types."""
+    if isinstance(values, tuple):
+        return list(values)
+    # Series of polars and pandas, and arrays with one dimension
+    if hasattr(values, "__array__") and len(getattr(values, "shape", ())) == 1:
+        return values.to_list() if hasattr(values, "to_list") else values.tolist()
+    return values
 
 
 # "page" is an earlier name for "page_margin"
 IndentReference = Annotated[
     Literal["table", "page_margin"],
-    BeforeValidator(lambda value: "page_margin" if value == "page" else value),
+    BeforeValidator(
+        lambda value: (
+            "page_margin" if isinstance(value, str) and value == "page" else value
+        )
+    ),
 ]
 
 _INDENT_REFERENCE_DESCRIPTION = (
@@ -78,11 +92,8 @@ class RTFTextComponent(TextAttributes):
     def convert_text(cls, v):
         return _to_lines(v)
 
-    def __init__(self, **data: Any) -> None:
-        super().__init__(**_with_defaults(self._get_component_defaults(), data))
-
-    def _get_component_defaults(self) -> dict[str, Any]:
-        """Override in subclasses to provide component-specific defaults."""
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
         return DefaultsFactory.get_text_defaults()
 
 
@@ -112,6 +123,7 @@ class DefaultsFactory:
         del defaults["text_hyphenation"]
         defaults.update(
             {
+                "text": ["Page \\pagenumber of \\pagefield"],
                 "text_font_size": [12],
                 "text_justification": ["r"],
                 "text_convert": [True],
@@ -124,6 +136,7 @@ class DefaultsFactory:
     def get_page_footer_defaults() -> dict[str, Any]:
         """Get page footer specific defaults."""
         defaults = DefaultsFactory.get_page_header_defaults()
+        del defaults["text"]
         defaults["text_justification"] = ["c"]
         return defaults
 
@@ -374,18 +387,22 @@ class RTFPage(RTFComponent):
     def validate_border_color(cls, v):
         return v if v is None else check_color(v, "border color")
 
-    def __init__(self, **data: Any) -> None:
-        data = {name: value for name, value in data.items() if value is not None}
-        orientation = data.get("orientation")
-        if orientation != "landscape":
-            orientation = "portrait"
-        data = _with_defaults(_PAGE_DEFAULTS[orientation], data)
+    _CHANGES_DEFAULTS: ClassVar[frozenset[str]] = frozenset({"orientation", "width"})
 
-        if "col_width" not in data:
-            # An invalid width is reported by the validation below
-            with suppress(TypeError, ValueError):
-                width = float(check_number(data["width"]))
-                data["col_width"] = width - _PAGE_SIDE_SPACE[orientation]
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
+        orientation = given.get("orientation")
+        # An invalid orientation is reported by the validation
+        if not isinstance(orientation, str) or orientation not in _PAGE_DEFAULTS:
+            orientation = "portrait"
+        defaults = dict(_PAGE_DEFAULTS[orientation])
+        # An invalid width is reported by the validation
+        with suppress(TypeError, ValueError):
+            width = float(check_number(given.get("width", defaults["width"])))
+            defaults["col_width"] = width - _PAGE_SIDE_SPACE[orientation]
+        return defaults
+
+    def __init__(self, **data: Any) -> None:
         super().__init__(**data)
 
 
@@ -428,13 +445,12 @@ class RTFPageHeader(RTFTextComponent):
         - Right-aligned by default
     """
 
-    def __init__(self, **data: Any) -> None:
-        # Set the default header text if not provided
-        data.setdefault("text", "Page \\pagenumber of \\pagefield")
-        super().__init__(**data)
-
-    def _get_component_defaults(self) -> dict[str, Any]:
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
         return DefaultsFactory.get_page_header_defaults()
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
 
 class RTFPageFooter(RTFTextComponent):
@@ -477,8 +493,12 @@ class RTFPageFooter(RTFTextComponent):
         - Appears on every page of the document
     """
 
-    def _get_component_defaults(self) -> dict[str, Any]:
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
         return DefaultsFactory.get_page_footer_defaults()
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
 
 class RTFSubline(RTFTextComponent):
@@ -494,8 +514,12 @@ class RTFSubline(RTFTextComponent):
         - Text conversion is enabled by default
     """
 
-    def _get_component_defaults(self) -> dict[str, Any]:
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
         return DefaultsFactory.get_subline_defaults()
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
 
 class RTFTableTextComponent(CellAttributes):
@@ -527,16 +551,18 @@ class RTFTableTextComponent(CellAttributes):
     def convert_text(cls, v):
         # An empty text means that there is no footnote or source
         lines = _to_lines(v)
-        return [] if lines == [""] else lines
+        return [] if isinstance(lines, list) and lines == [""] else lines
 
-    def __init__(self, **data: Any) -> None:
-        # The other defaults depend on `as_table`
-        given = {name for name, value in data.items() if value is not None}
-        as_table = data.get("as_table", type(self).model_fields["as_table"].default)
-        data["as_table"] = from_numpy(as_table)
-        defaults = self._get_component_table_defaults(data["as_table"] is True)
-        super().__init__(**_with_defaults(defaults, data))
-        self.model_fields_set.intersection_update(given)
+    _CHANGES_DEFAULTS: ClassVar[frozenset[str]] = frozenset({"as_table"})
+
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
+        as_table = given.get("as_table", cls.model_fields["as_table"].default)
+        return (
+            DefaultsFactory.get_table_defaults()
+            | DefaultsFactory.get_border_defaults(from_numpy(as_table) is True)
+            | {"text_convert": [[True]]}
+        )
 
     def _as_figure_text(self) -> "RTFTableTextComponent":
         """Get the component for a document with figures, which has no table."""
@@ -551,18 +577,6 @@ class RTFTableTextComponent(CellAttributes):
         # Like in r2rtf, there is no table that the text can be aligned with
         values |= {"as_table": False, "text_indent_reference": "page_margin"}
         return type(self)(**values)
-
-    def _get_component_table_defaults(self, as_table: bool) -> dict[str, Any]:
-        """Get defaults with component-specific overrides."""
-        return (
-            DefaultsFactory.get_table_defaults()
-            | DefaultsFactory.get_border_defaults(as_table)
-            | self._get_component_overrides()
-        )
-
-    def _get_component_overrides(self) -> dict[str, Any]:
-        """Override in subclasses to provide component-specific overrides."""
-        return {"text_convert": [[True]]}  # Default: enable text conversion
 
 
 class RTFFootnote(RTFTableTextComponent):
@@ -605,6 +619,9 @@ class RTFFootnote(RTFTableTextComponent):
         - Text conversion is enabled by default (LaTeX symbols supported)
         - Default rendering includes table borders (as_table=True)
     """
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
 
 class RTFSource(RTFTableTextComponent):
@@ -653,9 +670,12 @@ class RTFSource(RTFTableTextComponent):
         description="Whether to render as table (True) or plain text (False)",
     )
 
-    def _get_component_overrides(self) -> dict[str, Any]:
-        # Center justification for sources
-        return super()._get_component_overrides() | {"text_justification": [["c"]]}
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
+        return super()._get_defaults(given) | {"text_justification": [["c"]]}
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
 
 class RTFTitle(RTFTextComponent):
@@ -694,8 +714,12 @@ class RTFTitle(RTFTextComponent):
         - Other mathematical notation
     """
 
-    def _get_component_defaults(self) -> dict[str, Any]:
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
         return DefaultsFactory.get_title_defaults()
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
 
 class RTFColumnHeader(CellAttributes):
@@ -774,7 +798,7 @@ class RTFColumnHeader(CellAttributes):
             # Like in r2rtf, an empty string gives no header, and nothing is added
             # after a separator at the end
             cells = v.removesuffix("|").split("|") if v else []
-            return [cell.strip() for cell in cells]
+            return [strip_spaces(cell) for cell in cells]
 
         # A data frame has one row, or one column with a row for each cell
         if is_data_frame(v):
@@ -783,35 +807,35 @@ class RTFColumnHeader(CellAttributes):
                 return df.to_series().to_list()
             return list(df.row(0))
 
-        return list(v) if isinstance(v, tuple) else v
+        return _to_lines(v)
+
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
+        return {
+            "border_left": [["single"]],
+            "border_right": [["single"]],
+            "border_top": [["single"]],
+            "border_bottom": [[""]],
+            "border_width": [[15]],
+            "cell_height": [[0.15]],
+            "cell_justification": [["c"]],
+            "cell_vertical_justification": [["bottom"]],
+            "text_font": [[1]],
+            "text_format": [[""]],
+            "text_font_size": [[9]],
+            "text_justification": [["c"]],
+            "text_indent_first": [[0]],
+            "text_indent_left": [[0]],
+            "text_indent_right": [[0]],
+            "text_space": [[1]],
+            "text_space_before": [[15]],
+            "text_space_after": [[15]],
+            "text_hyphenation": [[False]],
+            "text_convert": [[True]],
+        }
 
     def __init__(self, **data: Any) -> None:
-        super().__init__(**_with_defaults(self._get_column_header_defaults(), data))
-
-    def _get_column_header_defaults(self) -> dict[str, Any]:
-        """Get default configuration for column headers."""
-        return {
-            "border_left": ["single"],
-            "border_right": ["single"],
-            "border_top": ["single"],
-            "border_bottom": [""],
-            "border_width": [15],
-            "cell_height": [0.15],
-            "cell_justification": ["c"],
-            "cell_vertical_justification": ["bottom"],
-            "text_font": [1],
-            "text_format": [""],
-            "text_font_size": [9],
-            "text_justification": ["c"],
-            "text_indent_first": [0],
-            "text_indent_left": [0],
-            "text_indent_right": [0],
-            "text_space": [1],
-            "text_space_before": [15],
-            "text_space_after": [15],
-            "text_hyphenation": [False],
-            "text_convert": [True],
-        }
+        super().__init__(**data)
 
 
 class RTFBody(TableAttributes):
@@ -924,15 +948,14 @@ class RTFBody(TableAttributes):
     @field_validator("group_by", "page_by", "subline_by", mode="before")
     @classmethod
     def convert_text(cls, v):
-        return [v] if isinstance(v, str) else v
+        return _to_lines(v)
 
     @field_validator("rows_per_page", mode="before")
     @classmethod
     def convert_rows_per_page(cls, v):
         if isinstance(v, Number):
             return [v]
-        # Arrays of numpy, and Series
-        return list(v) if hasattr(v, "__array__") else v
+        return _to_list(v)
 
     @model_validator(mode="after")
     def validate_page_by_logic(self):
@@ -941,8 +964,9 @@ class RTFBody(TableAttributes):
             raise ValueError("`new_page` must be `False` if `page_by` is not specified")
         return self
 
-    def __init__(self, **data: Any) -> None:
-        defaults = {
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
+        return {
             "border_left": [["single"]],
             "border_right": [["single"]],
             "border_top": [[""]],
@@ -965,16 +989,14 @@ class RTFBody(TableAttributes):
             "text_hyphenation": [[False]],
             "text_convert": [[True]],
         }
-        super().__init__(**_with_defaults(defaults, data))
-        # Attributes with a default value do not count as set by the user
-        for name in defaults:
-            if data.get(name) is None:
-                self.model_fields_set.discard(name)
 
     def _displayed_columns(self, columns: Sequence[str]) -> list[str]:
         """Get the columns of the data that are columns of the table."""
         hidden = {*(self.subline_by or []), *(self.page_by or [])}
         return [column for column in columns if column not in hidden]
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
 
 class RTFFigure(RTFComponent):
@@ -1014,18 +1036,19 @@ class RTFFigure(RTFComponent):
         """Convert single value to list if needed."""
         return [v] if isinstance(v, (str, Path)) else v
 
-    def __init__(self, **data: Any) -> None:
-        super().__init__(**data)
-
     @model_validator(mode="after")
     def validate_figure_data(self):
         """Validate that the files exist and have a size."""
         for path in self.figures:
             if not Path(path).exists():
                 raise FileNotFoundError(f"Figure file not found: {path}")
+            get_image_format(Path(path))
 
         for name in ("fig_height", "fig_width"):
             check_length(
                 name, len(getattr(self, name)), (1, len(self.figures)), "figure"
             )
         return self
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)

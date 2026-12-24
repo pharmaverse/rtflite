@@ -1,8 +1,10 @@
 import importlib.resources as pkg_resources
+import math
 import re
 from collections.abc import Mapping
 from functools import cache
 from itertools import groupby
+from numbers import Real
 from typing import Literal
 from unicodedata import category, east_asian_width
 
@@ -177,9 +179,16 @@ def get_string_width(
         Width of the string in the specified unit.
 
     Raises:
-        ValueError: If an unsupported font name/number, unit, or text format is
-            provided.
+        TypeError: If the text is not a string, or the font size is not a number.
+        ValueError: If an unsupported font name/number, font size, unit, or text format
+            is provided.
     """
+    if not isinstance(text, str):
+        raise TypeError(f"`text` must be a string, got {type(text).__name__}")
+    if not isinstance(font_size, Real) or isinstance(font_size, bool):
+        raise TypeError(f"`font_size` must be a number, got {type(font_size).__name__}")
+    if not 0 < font_size < math.inf:
+        raise ValueError(f"`font_size` must be a positive number, got {font_size}")
     if unit not in ("in", "mm", "px"):
         raise ValueError(f"Unsupported unit: {unit}")
 

@@ -324,7 +324,12 @@ class RTFEncodingService:
         if page_col_width is None:
             raise ValueError("`page_col_width` is required to encode a table")
 
-        lines = config.text
+        # Each line is encoded on its own, because the start and end of a line can be
+        # displayed characters, such as a backslash, that have a meaning in RTF code
+        lines = [
+            config._text_content(line, i)._convert_special_chars()
+            for i, line in enumerate(config.text)
+        ]
         update = {
             "border_bottom": config.border_bottom,
             "border_color_bottom": config.border_color_bottom,
@@ -343,7 +348,9 @@ class RTFEncodingService:
             rows = rows * len(lines) if len(rows) == 1 else rows
             update[name] = [*rows[:-1], [value]]
         config = config.model_copy(update=update)
-        return config._encode(pl.DataFrame({"text": lines}), [page_col_width])
+        return config._encode(
+            pl.DataFrame({"text": lines}), [page_col_width], is_rtf=True
+        )
 
     @staticmethod
     def _has_separate_lines(config: CellAttributes) -> bool:

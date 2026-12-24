@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .attributes import from_numpy
-from .paths import get_output_path
+from .paths import get_input_paths, get_output_path
 from .services.color_service import color_service
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -163,9 +163,7 @@ def assemble_rtf(
 
 
 def _check_input_files(input_files: PathInput | Sequence[PathInput]) -> list[Path]:
-    if isinstance(input_files, (str, os.PathLike)):
-        input_files = [input_files]
-    paths = [Path(path).expanduser() for path in input_files]
+    paths = get_input_paths(input_files, "input_files")
     if not paths:
         raise ValueError("Input files list cannot be empty")
 

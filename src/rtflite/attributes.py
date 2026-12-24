@@ -2,8 +2,9 @@
 
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from numbers import Number
-from typing import Annotated, Any
+from typing import Annotated, Any, ClassVar
 
 import polars as pl
 from pydantic import (
@@ -11,8 +12,9 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
-    ValidationError,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
 )
 
 from rtflite.core.constants import RTFConstants
@@ -80,6 +82,10 @@ def to_line_values(v):
     rows = _to_nested_list(v)
     if not rows:
         return rows
+    if any(isinstance(item, (list, tuple)) for row in rows for item in row):
+        raise ValueError(
+            "Expected a single value or a list of values, got nested lists"
+        )
     if len(rows) == 1:
         return rows[0]
     if len(rows[0]) != 1:
@@ -189,24 +195,106 @@ def check_color(color: str, label: str) -> str:
     return color
 
 
-class RTFComponent(BaseModel):
-    """Base class for documents and their components.
+@contextmanager
+def keep_values_after_error(model: BaseModel) -> Iterator[None]:
+    """Keep the values of a model if an assignment fails.
 
-    Unknown arguments are errors, and values are also checked when they are assigned.
+    Validators of the model run after the value is assigned.
+    """
+    values, names = dict(model.__dict__), set(model.model_fields_set)
+    try:
+        yield
+    except Exception:
+        model.__dict__.update(values)
+        model.model_fields_set.intersection_update(names)
+        raise
+
+
+class RTFComponent(BaseModel):
+    """Base class for the components of a document.
+
+    Unknown arguments are errors, and None is the default value of each argument. An
+    assignment has the result of the same value in the constructor.
+
+    Each component defines `__init__()` again. Type checkers would use the types of the
+    fields otherwise, which are the types after the conversion of a single value.
     """
 
     model_config = ConfigDict(
         arbitrary_types_allowed=True, extra="forbid", validate_assignment=True
     )
 
+    # The arguments that change default values of other arguments
+    _CHANGES_DEFAULTS: ClassVar[frozenset[str]] = frozenset()
+
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
+        """Get the defaults that depend on the class or on the given values.
+
+        They have the same form as the values of a component.
+        """
+        return {}
+
+    def __init__(self, **data: Any) -> None:
+        given = {
+            name: value
+            for name, value in data.items()
+            if value is not None or name not in type(self).model_fields
+        }
+        super().__init__(**(self._get_defaults(given) | given))
+        # Default values do not count as set by the user
+        self.model_fields_set.intersection_update(given)
+
     def __setattr__(self, name: str, value: Any) -> None:
-        previous = dict(self.__dict__)
-        try:
-            super().__setattr__(name, value)
-        except ValidationError:
-            # Validators of the model run after the value is assigned
-            self.__dict__.update(previous)
-            raise
+        if (
+            name not in type(self).model_fields
+            or not (value is None or name in self._CHANGES_DEFAULTS)
+            or self.model_config.get("frozen")  # This is an error
+        ):
+            with keep_values_after_error(self):
+                super().__setattr__(name, value)
+            return
+
+        component = type(self).__new__(type(self))
+        # A subclass can have other arguments in its constructor
+        RTFComponent.__init__(component, **(self._get_set_values() | {name: value}))
+        self.__dict__.update(component.__dict__)
+        self.model_fields_set.clear()
+        self.model_fields_set.update(component.model_fields_set)
+
+    def _get_set_values(self) -> dict[str, Any]:
+        """Get the values of the user, and the default values that were modified."""
+        values = {name: getattr(self, name) for name in self.model_fields_set}
+        defaults = {
+            name: field.get_default(call_default_factory=True)
+            for name, field in type(self).model_fields.items()
+        } | self._get_defaults(values)
+        return values | {
+            name: getattr(self, name)
+            for name in defaults.keys() - values.keys()
+            if getattr(self, name) != defaults[name]
+        }
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Get the values that are set, which create the same component."""
+        # Pydantic 2.1 tries other types here, which the handler rejects
+        values = handler(self)
+        names = self._get_set_values()
+        return {name: value for name, value in values.items() if name in names}
+
+
+# Attributes of a paragraph, which can have several lines
+_PARAGRAPH_ATTRIBUTES = (
+    "justification",
+    "indent_first",
+    "indent_left",
+    "indent_right",
+    "space",
+    "space_before",
+    "space_after",
+    "hyphenation",
+)
 
 
 class TextAttributes(RTFComponent):
@@ -339,7 +427,9 @@ class TextAttributes(RTFComponent):
             check_choice(justification, "text justification", TEXT_JUSTIFICATION_CODES)
         return v
 
-    def _text_content(self, text: str, row: int, column: int = 0) -> TextContent:
+    def _text_content(
+        self, text: str, row: int, column: int = 0, is_rtf: bool = False
+    ) -> TextContent:
         """Create the content of a cell or a line with its attributes."""
         attributes = {
             "font": self.text_font,
@@ -364,6 +454,7 @@ class TextAttributes(RTFComponent):
         # Text without a value for hyphenation uses the setting of the document
         return TextContent(
             text=text,
+            is_rtf=is_rtf,
             hyphenation=values.pop("hyphenation"),
             **{k: value for k, value in values.items() if value is not None},
         )
@@ -392,12 +483,16 @@ class TextAttributes(RTFComponent):
             return [line._as_rtf(method="paragraph") for line in lines]
 
         if method == "line":
-            formatting = [line._get_paragraph_formatting() for line in lines]
-            if len(set(formatting)) > 1:
+            # The values are compared, because "d" and "j" have the same control word
+            formatting = {
+                tuple(getattr(line, name) for name in _PARAGRAPH_ATTRIBUTES)
+                for line in lines
+            }
+            if len(formatting) > 1:
                 return "".join(line._as_rtf(method="paragraph") for line in lines)
 
             content = "\\line".join(line._as_rtf(method="plain") for line in lines)
-            return f"{{\\pard{formatting[0]}{content}\\par}}"
+            return f"{{\\pard{lines[0]._get_paragraph_formatting()}{content}\\par}}"
 
         raise ValueError(f"Invalid method: {method}")
 
@@ -572,6 +667,7 @@ class CellAttributes(TextAttributes):
         row: int,
         column: int,
         border_right: bool = True,
+        is_rtf: bool = False,
     ) -> Cell:
         """Create a table cell with the attributes at a position."""
 
@@ -585,7 +681,7 @@ class CellAttributes(TextAttributes):
             )
 
         return Cell(
-            text=self._text_content(text, row, column),
+            text=self._text_content(text, row, column, is_rtf),
             width=width,
             border_left=border(self.border_left, self.border_color_left),
             border_right=(
@@ -601,7 +697,11 @@ class CellAttributes(TextAttributes):
         )
 
     def _encode(
-        self, df: pl.DataFrame, col_widths: Sequence[float], row_offset: int = 0
+        self,
+        df: pl.DataFrame,
+        col_widths: Sequence[float],
+        row_offset: int = 0,
+        is_rtf: bool = False,
     ) -> list[str]:
         """Convert rows of data into RTF syntax.
 
@@ -609,6 +709,7 @@ class CellAttributes(TextAttributes):
             df: Data with one column for each table column.
             col_widths: Position of the right edge of each column in inches.
             row_offset: Row of the attributes that belongs to the first data row.
+            is_rtf: Whether the data is RTF code.
         """
         rows: list[str] = []
         for i, values in enumerate(df.iter_rows(), start=row_offset):
@@ -620,6 +721,7 @@ class CellAttributes(TextAttributes):
                     row=i,
                     column=j,
                     border_right=j == df.width - 1,
+                    is_rtf=is_rtf,
                 )
                 for j, value in enumerate(values)
             ]

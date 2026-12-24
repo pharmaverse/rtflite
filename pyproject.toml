@@ -60,7 +60,12 @@ paths = ["src", "tests"]
 # Unused functions and methods have a confidence of 60%
 min_confidence = 60
 exclude = ["src/rtflite/core/config.py", "src/rtflite/core/constants.py"]
-ignore_decorators = ["@field_validator*", "@model_validator*", "@pytest*"]
+ignore_decorators = [
+    "@field_validator*",
+    "@model_serializer*",
+    "@model_validator*",
+    "@pytest*",
+]
 ignore_names = [
     # Used in annotations with quotes, and by Pydantic
     "DocxDocument",

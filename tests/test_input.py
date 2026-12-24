@@ -348,8 +348,8 @@ def test_rtf_footnote_as_table_validation():
     with pytest.raises(ValueError):
         RTFFootnote(text=["Test"], as_table=1)
 
-    with pytest.raises(ValueError):
-        RTFFootnote(text=["Test"], as_table=None)
+    # None is the default value
+    assert RTFFootnote(text=["Test"], as_table=None).as_table is True
 
 
 def test_rtf_source_as_table_validation():
@@ -365,8 +365,8 @@ def test_rtf_source_as_table_validation():
     with pytest.raises(ValueError):
         RTFSource(text=["Test"], as_table=0)
 
-    with pytest.raises(ValueError):
-        RTFSource(text=["Test"], as_table=None)
+    # None is the default value
+    assert RTFSource(text=["Test"], as_table=None).as_table is False
 
 
 def test_rtf_document_with_footnote_as_table():

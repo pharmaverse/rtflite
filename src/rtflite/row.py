@@ -101,6 +101,7 @@ class TextContent(BaseModel):
     hyphenation: bool | None = Field(
         default=True, description="Enable hyphenation, or None to not set it"
     )
+    is_rtf: bool = Field(default=False, description="Whether the text is RTF code")
 
     def _get_paragraph_formatting(self) -> str:
         """Get RTF paragraph formatting codes."""
@@ -169,7 +170,7 @@ class TextContent(BaseModel):
 
     def _convert_special_chars(self) -> str:
         """Convert special characters to RTF codes."""
-        return encode_text(self.text, self.convert)
+        return self.text if self.is_rtf else encode_text(self.text, self.convert)
 
     def _as_rtf(self, method: str) -> str:
         """Format source as RTF."""
