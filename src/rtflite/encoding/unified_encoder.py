@@ -225,8 +225,7 @@ class UnifiedRTFEncoder(EncodingStrategy):
         return grouping_service.enhance_group_by(
             df[page.rows],
             body.group_by,
-            page_by=body.page_by,
-            subline_by=body.subline_by,
+            parents=[*(body.subline_by or []), *(body.page_by or [])],
             # The groups start again below a row that is the label of the group
             first_rows={*page.label_rows, *(row + 1 for row in page.label_rows)},
         )

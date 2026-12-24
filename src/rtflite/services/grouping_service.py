@@ -69,34 +69,29 @@ class GroupingService:
         self,
         df: pl.DataFrame,
         group_by: Sequence[str] | None = None,
-        page_by: Sequence[str] | None = None,
-        subline_by: Sequence[str] | None = None,
+        parents: Sequence[str] | None = None,
         first_rows: Collection[int] = (),
     ) -> pl.DataFrame:
         """Replace repeated values of `group_by` columns with null
 
         A value is displayed if it is not the same as in the row above, or if there is a
-        new group of a column with a higher level.
+        new group of a column with a higher level. The rows of each group must be
+        together in the table, see `validate_data_sorting()`. This is not checked here,
+        because groups that are not next to each other can be on the same page.
 
         Args:
             df: Rows of a table on one page
             group_by: Columns with repeated values in hierarchical order
-            page_by: Columns with a higher level than all `group_by` columns
-            subline_by: Columns with a higher level than all `page_by` columns
+            parents: Columns with a higher level than all `group_by` columns
             first_rows: Rows that display all values
 
         Returns:
             Data frame with values only in the first row of each group
-
-        Raises:
-            ValueError: If columns are missing, or if rows of a group are not together
         """
         if not group_by or df.is_empty():
             return df
 
-        self.validate_data_sorting(df, group_by, page_by, subline_by)
-
-        parents = [*(subline_by or []), *(page_by or [])]
+        parents = parents or []
         starts = get_group_starts(df, [*parents, *group_by])
         return df.with_columns(
             pl.Series(
@@ -138,7 +133,7 @@ class GroupingService:
                 together, if a label is null, or if a group has only a label
         """
         columns = [*(subline_by or []), *(page_by or []), *(group_by or [])]
-        if df.is_empty() or not columns:
+        if not columns:
             return
 
         self._validate_no_overlapping_grouping_vars(group_by, page_by, subline_by)
@@ -146,6 +141,8 @@ class GroupingService:
         missing_cols = [col for col in columns if col not in df.columns]
         if missing_cols:
             raise ValueError(f"Grouping columns not found in DataFrame: {missing_cols}")
+        if df.is_empty():
+            return
 
         for name, names in (("page_by", page_by), ("subline_by", subline_by)):
             for column in names or []:

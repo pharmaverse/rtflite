@@ -9,7 +9,7 @@ following r2rtf compatibility requirements.
 import polars as pl
 import pytest
 
-from rtflite.encode import RTFDocument
+from rtflite import RTFBody, RTFDocument
 from rtflite.services.grouping_service import grouping_service
 
 
@@ -41,7 +41,7 @@ class TestDataSortingValidation:
         assert result["ASTDY"][2] == 1  # New group shown
         assert result["ASTDY"][3] == 2  # Different value shown
 
-    def test_enhance_group_by_with_unsorted_data(self):
+    def test_validate_data_sorting_with_unsorted_data(self):
         """Test that improperly sorted data raises ValueError"""
         df = pl.DataFrame(
             {
@@ -52,7 +52,9 @@ class TestDataSortingValidation:
         )
 
         with pytest.raises(ValueError, match="Data is not properly grouped"):
-            grouping_service.enhance_group_by(df, group_by=["USUBJID", "ASTDY"])
+            grouping_service.validate_data_sorting(df, group_by=["USUBJID", "ASTDY"])
+        with pytest.raises(ValueError, match="Data is not properly grouped"):
+            RTFDocument(df=df, rtf_body=RTFBody(group_by=["USUBJID", "ASTDY"]))
 
     def test_validate_data_sorting_overlapping_variables(self):
         """Test validation of overlapping grouping variables"""

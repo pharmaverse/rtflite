@@ -680,6 +680,8 @@ class TestGroups:
         message = rf"`{name}` has columns more than once: \['g'\]"
         with pytest.raises(ValueError, match=message):
             self.groups(["G1", "G1", "G2"], **{name: ["g", "g"]})
+        with pytest.raises(ValueError, match=message):
+            self.groups([], **{name: ["g", "g"]})
 
     @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
     def test_rows_of_group_are_not_together(self, name):
