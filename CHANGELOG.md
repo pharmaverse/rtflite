@@ -224,6 +224,20 @@ These changes match the output of r2rtf for the same arguments.
 - Fix footnotes and sources with several lines in a table. A backslash at the end of a
   line removed the line break, and braces at the start of a line were not displayed
   (#365).
+- A format in one line of a footnote or source in a table, such as `^` in `kg/m^2`, ends
+  at the end of this line. Before, all lines below it had this format, and were small and
+  raised (#396).
+- A number directly after an RTF control word without a parameter is displayed, as in
+  `LS mean\line-0.53`, `18\endash64`, and `10\super9/L`. Before, programs displayed only
+  `.53`, because they read `-0` as a part of the control word (#398).
+- A line break between two words is displayed as a space with `text_convert=False`. Before,
+  the words were joined (#397).
+- LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
+  is one character or command. Before, they were displayed on the character before it
+  (#400).
+- Braces directly after a tag of `rich_text()` are never displayed, like in r2rtf. Before,
+  they were displayed if the tag had a color. Use `\{` and `\}` to display them, as in
+  `{.alert \{1, 2\}}` (#399).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).
@@ -359,10 +373,15 @@ These changes match the output of r2rtf for the same arguments.
 
 - Add the article "Coming from r2rtf" with the functions, arguments, and output that
   differ from r2rtf (#255). It has the forms of values for columns, rows, and cells, and
-  all functions and classes that are only in rtflite (#378, #380).
+  all functions and classes that are only in rtflite (#378, #380, #402).
 - The adverse events table of the article "AE summary" has numbers without decimals, and
   percentages with two decimals. Correct the descriptions of `subline_by`, of divider
   rows, and of the values for each cell (#379).
+- The table of the example "Column widths" is not transposed anymore. The quick start
+  describes that the index of a pandas data frame is not displayed (#405).
+- The API reference and `model_json_schema()` have the default values of each component,
+  such as the single borders of `RTFBody`. Before, they had the values of the base class,
+  such as no borders (#403).
 
 ### Maintenance
 

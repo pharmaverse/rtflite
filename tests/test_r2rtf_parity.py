@@ -233,6 +233,112 @@ def test_control_words(r_snapshot):
     assert_parity(r_snapshot, document, "control_words")
 
 
+def test_numbers_after_control_words(r_snapshot):
+    # ```{r, numbers_after_control_words}
+    # library(r2rtf)
+    # text <- c(
+    #   "LS mean\\line-0.53", "Drug A\\line10 mg", "18\\endash64 years", "10\\super9/L",
+    #   "Week\\tab12", "\\b1 a\\b0 b", "\\line 10",
+    #   "\\line1\\totalpage\\line\\totalpage"
+    # )
+    # data.frame(x = text) |>
+    #   rtf_title(text) |>
+    #   rtf_body() |>
+    #   rtf_footnote(text, text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "LS mean\\line-0.53",
+        "Drug A\\line10 mg",
+        "18\\endash64 years",
+        "10\\super9/L",
+        "Week\\tab12",
+        "\\b1 a\\b0 b",
+        "\\line 10",
+        "\\line1\\totalpage\\line\\totalpage",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": text}),
+        rtf_title=rtf.RTFTitle(text=text),
+        rtf_footnote=rtf.RTFFootnote(text=text, text_convert=False),
+    )
+    assert_parity(r_snapshot, document, "numbers_after_control_words")
+
+
+def test_accents(r_snapshot):
+    # ```{r, accents}
+    # library(r2rtf)
+    # data.frame(x = c(
+    #   "Mean \\bar{x}", "\\hat{\\beta}_1", "\\tilde{\u03b2}{1}", "a \\not{=} b",
+    #   "x\\bar", "\\underline{ab}", "\\mu{g}"
+    # )) |>
+    #   rtf_title("\\hat{p} and \\bar{\\unknown}") |>
+    #   rtf_body() |>
+    #   rtf_footnote("\\bar{x}", text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "Mean \\bar{x}",
+        "\\hat{\\beta}_1",
+        "\\tilde{\u03b2}{1}",
+        "a \\not{=} b",
+        "x\\bar",
+        "\\underline{ab}",
+        "\\mu{g}",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": text}),
+        rtf_title=rtf.RTFTitle(text="\\hat{p} and \\bar{\\unknown}"),
+        rtf_footnote=rtf.RTFFootnote(text="\\bar{x}", text_convert=False),
+    )
+    assert_parity(r_snapshot, document, "accents")
+
+
+def test_line_breaks_without_conversion(r_snapshot):
+    # ```{r, line_breaks_without_conversion}
+    # library(r2rtf)
+    # text <- "first\nsecond"
+    # data.frame(g = text, a = c(text, "a \nb\n", "\\b\na\r\nb\n\nc")) |>
+    #   rtf_page_header(text, text_convert = FALSE) |>
+    #   rtf_title(text, text_convert = FALSE) |>
+    #   rtf_subline(text, text_convert = FALSE) |>
+    #   rtf_colheader(text, text_convert = FALSE) |>
+    #   rtf_body(page_by = "g", text_convert = FALSE) |>
+    #   rtf_footnote(c(text, "third"), text_convert = FALSE) |>
+    #   rtf_source(text, text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = "first\nsecond"
+    components = {
+        f"rtf_{name}": getattr(rtf, component)(text=text, text_convert=False)
+        for name, component in {
+            "page_header": "RTFPageHeader",
+            "title": "RTFTitle",
+            "subline": "RTFSubline",
+            "column_header": "RTFColumnHeader",
+            "source": "RTFSource",
+        }.items()
+    }
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {"g": text, "a": [text, "a \nb\n", "\\b\na\r\nb\n\nc"]},
+        ),
+        rtf_body=rtf.RTFBody(page_by="g", text_convert=False),
+        rtf_footnote=rtf.RTFFootnote(text=[text, "third"], text_convert=False),
+        **components,
+    )
+    assert_parity(r_snapshot, document, "line_breaks_without_conversion")
+
+
 def test_characters(r_snapshot):
     # ```{r, characters}
     # library(r2rtf)
@@ -313,6 +419,46 @@ def test_rich_text(r_snapshot):
         rtf_footnote=rtf.RTFFootnote(text=rtf.rich_text("{^a} {.strong Note:} text")),
     )
     assert_parity(r_snapshot, document, "rich_text")
+
+
+def test_rich_text_with_braces(r_snapshot):
+    # ```{r, rich_text_with_braces}
+    # library(r2rtf)
+    # theme <- list(
+    #   .big = list(font_size = 12), .blue = list(color = "blue"),
+    #   .mark = list(color = "blue", background_color = "yellow", format = "b")
+    # )
+    # text <- c(
+    #   "{.strong {1, 2}}", "{.big {1, 2}}", "{.blue {1, 2}}", "{.mark {1, 2}}",
+    #   "{.blue \\{1, 2\\}}", "{.blue x {1, 2}}", "{.blue  a}"
+    # )
+    # data.frame(x = rtf_rich_text(text, theme)) |>
+    #   rtf_page(use_color = TRUE) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    theme = {
+        ".big": {"font_size": 12},
+        ".blue": {"color": "blue"},
+        ".mark": {"color": "blue", "background_color": "yellow", "format": "b"},
+    }
+    text = [
+        "{.strong {1, 2}}",
+        "{.big {1, 2}}",
+        "{.blue {1, 2}}",
+        "{.mark {1, 2}}",
+        "{.blue \\{1, 2\\}}",
+        "{.blue x {1, 2}}",
+        "{.blue  a}",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": rtf.rich_text(text, theme)}),
+        rtf_page=rtf.RTFPage(use_color=True),
+    )
+    assert_parity(r_snapshot, document, "rich_text_with_braces")
 
 
 def test_page_header_and_footer(r_snapshot):
@@ -1067,6 +1213,41 @@ def test_footnote_lines_with_braces_and_backslash(r_snapshot):
         ),
     )
     assert_parity(r_snapshot, document, "footnote_lines_with_braces_and_backslash")
+
+
+def test_footnote_lines_with_formats(r_snapshot):
+    # ```{r, footnote_lines_with_formats}
+    # library(r2rtf)
+    # text <- c(
+    #   "BSA (m^2)", "\u2265 {^a} text", "H_0: x", "\\b bold", "\\b a\\b0  b",
+    #   "\\fs12 a", "CI: y"
+    # )
+    # data.frame(a = "v") |>
+    #   rtf_body() |>
+    #   rtf_footnote(text) |>
+    #   rtf_source(text, as_table = TRUE, text_format = "bi", text_font = 4) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "BSA (m^2)",
+        "\u2265 {^a} text",
+        "H_0: x",
+        "\\b bold",
+        "\\b a\\b0  b",
+        "\\fs12 a",
+        "CI: y",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["v"]}),
+        rtf_footnote=rtf.RTFFootnote(text=text),
+        rtf_source=rtf.RTFSource(
+            text=text, as_table=True, text_format="bi", text_font=4
+        ),
+    )
+    assert_parity(r_snapshot, document, "footnote_lines_with_formats")
 
 
 def test_spaces_of_header_cells(r_snapshot):

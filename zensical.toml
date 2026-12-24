@@ -125,7 +125,11 @@ default_handler = "python"
 paths = ["src"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
-extensions = [{ griffe_pydantic = { schema = true } }]
+extensions = [
+    { griffe_pydantic = { schema = true } },
+    # After griffe_pydantic, because it reads the schema
+    "scripts/component_defaults.py",
+]
 filters = ["!^_"]
 # Important for griffe_pydantic to render Pydantic models
 force_inspection = false

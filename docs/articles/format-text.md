@@ -213,7 +213,9 @@ converter.convert(
 !!! note
     Braces without a tag, such as `{^a}` or `\mathbb{R}`, are left unchanged.
     A tag that is not defined or has no text, and a single brace in a text with
-    a tag, raise a `ValueError`. Write single braces as `\{` and `\}`.
+    a tag, raise a `ValueError`. Write single braces as `\{` and `\}`. Do the same
+    for braces directly after a tag, as in `{.emph \{1, 2\}}`. Without the
+    backslashes, they are a part of the format, and are not displayed.
 
 ## Indentation
 

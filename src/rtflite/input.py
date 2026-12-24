@@ -149,8 +149,8 @@ class DefaultsFactory:
             {
                 "text_font_size": [12],
                 "text_justification": ["c"],
-                "text_space_before": [180.0],
-                "text_space_after": [180.0],
+                "text_space_before": [180],
+                "text_space_after": [180],
                 "text_convert": [True],  # Enable LaTeX conversion for titles
                 "text_indent_reference": "table",
             }
@@ -165,8 +165,8 @@ class DefaultsFactory:
             {
                 "text_font_size": [12],
                 "text_justification": ["l"],
-                "text_space_before": [180.0],
-                "text_space_after": [180.0],
+                "text_space_before": [180],
+                "text_space_after": [180],
                 "text_convert": [True],
                 "text_indent_reference": "table",
             }
@@ -308,7 +308,10 @@ class RTFPage(RTFComponent):
     )
     margin: list[Float] = Field(
         default=_PAGE_DEFAULTS["portrait"]["margin"],
-        description="Page margins [left, right, top, bottom, header, footer] in inches",
+        description=(
+            "Page margins [left, right, top, bottom, header, footer] in inches. "
+            "Defaults to [1.0, 1.0, 2, 1.25, 1.25, 1.25] for landscape pages."
+        ),
     )
     nrow: PositiveInt = Field(
         default=40,
@@ -535,7 +538,11 @@ class RTFTableTextComponent(CellAttributes):
     text: Sequence[str] | None = Field(default=None, description="Text content")
     as_table: Boolean = Field(
         default=True,
-        description="Whether to render as table (True) or plain text (False)",
+        description=(
+            "Whether to render as table (True) or plain text (False). The default "
+            "values of the borders and of `text_hyphenation` depend on it: a table has "
+            "single lines on the left, right, and bottom, and no hyphenation."
+        ),
     )
     text_indent_reference: IndentReference = Field(
         default="table",
@@ -668,7 +675,11 @@ class RTFSource(RTFTableTextComponent):
 
     as_table: Boolean = Field(
         default=False,
-        description="Whether to render as table (True) or plain text (False)",
+        description=(
+            "Whether to render as table (True) or plain text (False). The default "
+            "values of the borders and of `text_hyphenation` depend on it: a table has "
+            "single lines on the left, right, and bottom, and no hyphenation."
+        ),
     )
 
     @classmethod
