@@ -6,6 +6,7 @@ and RTF control words. Everything else is written so that it is displayed as is.
 """
 
 import re
+from collections.abc import Sequence
 
 from ..core.constants import RTFConstants
 from ..rich_text import COLOR_SPAN, match_color_reference
@@ -37,8 +38,22 @@ _CONTROL_WORDS_WITH_NUMBER = (
     "picw pich picwgoal pichgoal picscalex picscaley"
 )
 
+# RTF control words that are switched off with the number 0, as in `\b0`
+_CONTROL_WORDS_WITH_SWITCH = (
+    "b i ul uld uldb ulw ulth uldash uldashd uldashdd ulwave strike striked caps scaps "
+    "outl shad embo impr hyphpar"
+)
+
+# Other RTF control words that change the display of the text after them
+_OTHER_FORMATS = (
+    "plain ulnone super sub nosupersub f fs cf cb highlight chshdng chcbpat chcfpat "
+    "expnd expndtw kerning up dn charscalex"
+)
+
 _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
+_SWITCHES = frozenset(_CONTROL_WORDS_WITH_SWITCH.split())
+_FORMATS = _SWITCHES.union(_OTHER_FORMATS.split()) - {"hyphpar"}
 
 # A space after a control word is part of it, and not displayed
 _CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
@@ -66,6 +81,9 @@ _PLACEHOLDER = r"\\(?:pgnhardcoding|totalpage)(?![A-Za-z])"
 _PAGE_PLACEHOLDER = re.compile(
     rf"\\\\|((?!{_PLACEHOLDER})\\[a-z]+(?:-?\d+)?)?(-?{_PLACEHOLDER})"
 )
+
+# Escaped characters, braces, and control words in encoded text
+_RTF_TOKEN = re.compile(r"\\[^a-z]|[{}]|\\([a-z]+)(-?[0-9]+)?")
 
 _converter = TextConverter()
 
@@ -176,6 +194,53 @@ def encode_text(text: str, convert: bool = True) -> str:
         position = end
 
     return "".join(output)
+
+
+def join_lines(lines: Sequence[str], start: str) -> str:
+    r"""Join encoded lines with line breaks.
+
+    The lines are in one group, so a format such as `\super` would continue in the lines
+    below. A line is a group if the formats at its end are not those at its start.
+
+    Args:
+        lines: Encoded lines of text.
+        start: RTF code before the first line.
+
+    Returns:
+        RTF code of the lines.
+    """
+    *above, last = lines
+    above = [
+        line
+        if _get_end_format(f"{start} {line}") == _get_end_format(start)
+        else f"{{{line}}}"
+        for line in above
+    ]
+    return "\\line ".join([*above, last])
+
+
+def _get_end_format(rtf: str) -> dict[str, str]:
+    r"""Get the control word of each kind of format at the end of RTF code.
+
+    The formats of a group end with it. A format that is switched off, as in `\b0`, is
+    left out.
+    """
+    groups: list[dict[str, str]] = [{}]
+    for token in _RTF_TOKEN.finditer(rtf):
+        word, number = token.groups()
+        if token[0] == "{":
+            groups.append(groups[-1].copy())
+        elif token[0] == "}":
+            groups.pop()
+        elif word in _FORMATS:
+            # These words replace each other
+            kind = "ul" if word.startswith("ul") else word
+            kind = "super" if word in ("sub", "nosupersub") else kind
+            groups[-1].pop(kind, None)
+            is_off = number == "0" and word != "f"
+            if not is_off and word not in ("ulnone", "nosupersub"):
+                groups[-1][kind] = token[0]
+    return groups[-1]
 
 
 def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:

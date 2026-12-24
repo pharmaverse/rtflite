@@ -9,7 +9,11 @@ import pytest
 import rtflite as rtf
 from rtflite.dictionary.unicode_latex import latex_to_char
 from rtflite.text_conversion import TextConverter, encode_text
-from rtflite.text_conversion.encoder import _ALLOWED_WORDS, _ALLOWED_WORDS_WITH_NUMBER
+from rtflite.text_conversion.encoder import (
+    _ALLOWED_WORDS,
+    _ALLOWED_WORDS_WITH_NUMBER,
+    join_lines,
+)
 from rtflite.text_conversion.symbols import LaTeXSymbolMapper
 
 
@@ -232,6 +236,55 @@ class TestSymbols:
         statistics = TextConverter().get_conversion_statistics("\\mu{g} \\a{b} \\mug")
         assert statistics["converted_commands"] == ["\\mu", "\\mu"]
         assert statistics["unconverted"] == ["\\a"]
+
+
+class TestJoinLines:
+    @pytest.mark.parametrize("component", ["footnote", "source"])
+    def test_format_ends_with_the_line(self, component):
+        text = ["BSA (m^2)", "H_0: x", "\\b bold", "\\fs12 a \\ul b", "CI^a"]
+        name = f"RTF{component.capitalize()}"
+        text_component = getattr(rtf, name)(text=text, as_table=True)
+        output = rtf.RTFDocument(
+            df=pl.DataFrame({"a": ["x"]}), **{f"rtf_{component}": text_component}
+        ).rtf_encode()
+        assert (
+            "\\fs18{\\f0 {BSA (m\\super 2)}\\line {H\\sub 0: x}\\line {\\b bold}\\line "
+            "{\\fs12 a \\ul b}\\line CI\\super a}\\cell"
+        ) in output
+
+    def test_text_without_open_format(self):
+        """Text without a format, and formats that end in the line, need no group."""
+        lines = [
+            "a",
+            "\\uc1\\u8805*",
+            "{\\super a} \\\\b \\{\\b0 b\\}",
+            "\\tab \\chpgn  \\endash a",
+            "",
+            "\\b a\\b0  b",
+            "x\\super 2\\nosupersub  y",
+            "\\uld a\\ulnone  b",
+            "\\fs12 a\\fs18  b",
+            "\\cf2 a\\cf0  b",
+            "\\b c",
+        ]
+        assert join_lines(lines, "\\fs18{\\f0") == "\\line ".join(lines)
+        assert join_lines(["\\b a"], "\\fs18{\\f0") == "\\b a"
+
+    @pytest.mark.parametrize(
+        ("line", "has_group"),
+        [
+            ("\\b a\\b0  b", True),
+            ("\\b0 a\\b  b", False),
+            ("\\sub a", True),
+            ("\\cf2 a\\cf0  b", True),
+            ("\\f3 a\\f0  b", True),
+            ("\\fs12 a\\fs18  b", False),
+        ],
+    )
+    def test_format_of_the_component(self, line, has_group):
+        expected = f"{{{line}}}" if has_group else line
+        start = "\\fs18{\\f3\\b\\super\\cf1"
+        assert join_lines([line, "c"], start) == f"{expected}\\line c"
 
 
 def test_empty_style_does_not_hide_symbol():

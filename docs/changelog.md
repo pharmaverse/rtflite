@@ -224,6 +224,9 @@ These changes match the output of r2rtf for the same arguments.
 - Fix footnotes and sources with several lines in a table. A backslash at the end of a
   line removed the line break, and braces at the start of a line were not displayed
   (#365).
+- A format in one line of a footnote or source in a table, such as `^` in `kg/m^2`, ends
+  at the end of this line. Before, all lines below it had this format, and were small and
+  raised (#396).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).

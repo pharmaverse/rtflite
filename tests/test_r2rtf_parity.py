@@ -1069,6 +1069,41 @@ def test_footnote_lines_with_braces_and_backslash(r_snapshot):
     assert_parity(r_snapshot, document, "footnote_lines_with_braces_and_backslash")
 
 
+def test_footnote_lines_with_formats(r_snapshot):
+    # ```{r, footnote_lines_with_formats}
+    # library(r2rtf)
+    # text <- c(
+    #   "BSA (m^2)", "\u2265 {^a} text", "H_0: x", "\\b bold", "\\b a\\b0  b",
+    #   "\\fs12 a", "CI: y"
+    # )
+    # data.frame(a = "v") |>
+    #   rtf_body() |>
+    #   rtf_footnote(text) |>
+    #   rtf_source(text, as_table = TRUE, text_format = "bi", text_font = 4) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "BSA (m^2)",
+        "\u2265 {^a} text",
+        "H_0: x",
+        "\\b bold",
+        "\\b a\\b0  b",
+        "\\fs12 a",
+        "CI: y",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["v"]}),
+        rtf_footnote=rtf.RTFFootnote(text=text),
+        rtf_source=rtf.RTFSource(
+            text=text, as_table=True, text_format="bi", text_font=4
+        ),
+    )
+    assert_parity(r_snapshot, document, "footnote_lines_with_formats")
+
+
 def test_spaces_of_header_cells(r_snapshot):
     # ```{r, spaces_of_header_cells}
     # library(r2rtf)
