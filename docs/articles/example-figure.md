@@ -65,7 +65,7 @@ for i, treatment in enumerate(treatment_groups):
 
 ## Single figure
 
-`RTFFigure` accepts the paths of PNG, JPEG, and EMF files. Use `rtf.rtf_read_figure()` if you only need the content and format of the files.
+`RTFFigure` accepts the paths of PNG, JPEG, and EMF files. `fig_width` and `fig_height` are in inches, with one value for all figures or one value for each figure. Use `rtf.rtf_read_figure()` if you only need the content and format of the files.
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 doc_age = rtf.RTFDocument(

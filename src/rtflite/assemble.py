@@ -2,10 +2,13 @@
 
 import os
 import re
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from copy import deepcopy
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
+
+from .attributes import from_numpy
+from .paths import get_output_path
 
 if TYPE_CHECKING:  # pragma: no cover
     from docx.document import Document as DocxDocument
@@ -82,15 +85,17 @@ def assemble_rtf(
 
     Args:
         input_files: Path or list of paths of the RTF files to combine.
-        output_file: Path of the output RTF file. Directories are created if they do
-            not already exist.
+        output_file: Path of the output file with the extension `.rtf`. Directories
+            are created if they do not already exist.
 
     Returns:
         Path of the output file.
 
     Raises:
-        ValueError: If there are no input files, or if a file is not an RTF file.
+        ValueError: If there are no input files, if a file is not an RTF file, or if
+            the output file has another extension.
         FileNotFoundError: If an input file is missing.
+        IsADirectoryError: If the output file is an existing directory.
     """
     files = [_read_rtf(path) for path in _check_input_files(input_files)]
 
@@ -133,7 +138,7 @@ def assemble_rtf(
     # The paragraph with the section break is as small as the one of a page break
     output.append("\n{\\pard\\fs2\\sect}\n".join(sections))
 
-    output_path = _get_output_path(output_file)
+    output_path = get_output_path(output_file, "rtf")
     output_path.write_text("{" + "\n".join(output) + "\n}\n", encoding="utf-8")
     return output_path
 
@@ -149,12 +154,6 @@ def _check_input_files(input_files: PathInput | Sequence[PathInput]) -> list[Pat
     if missing_files:
         raise FileNotFoundError(f"Missing files: {', '.join(missing_files)}")
     return paths
-
-
-def _get_output_path(output_file: PathInput) -> Path:
-    path = Path(output_file).expanduser()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path
 
 
 def _find_group_end(text: str, start: int) -> int:
@@ -277,13 +276,21 @@ def assemble_docx(
 
     Args:
         input_files: Path or list of paths to input RTF files.
-        output_file: Path to the output DOCX file. Directories are created if they do
-            not already exist.
+        output_file: Path of the output file with the extension `.docx`. Directories
+            are created if they do not already exist.
         landscape: Whether the output should be landscape. Can be a single bool
             (applies to all) or a list of bools (one per file). Defaults to False.
 
     Returns:
         Path of the output file.
+
+    Raises:
+        ImportError: If `python-docx` is not installed.
+        ValueError: If there are no input files, if the output file has another
+            extension, or if `landscape` does not have one value for each file.
+        TypeError: If a value of `landscape` is not True or False.
+        FileNotFoundError: If an input file is missing.
+        IsADirectoryError: If the output file is an existing directory.
     """
     try:
         import docx  # type: ignore
@@ -340,7 +347,7 @@ def assemble_docx(
         if i < len(paths) - 1:
             doc.add_section()
 
-    output_path = _get_output_path(output_file)
+    output_path = get_output_path(output_file, "docx")
     doc.save(str(output_path))
     return output_path
 
@@ -398,7 +405,7 @@ def concatenate_docx(
         input_files: Ordered collection of DOCX file paths to combine. The
             first document becomes the base; subsequent documents are appended
             as new sections.
-        output_file: Path to the combined DOCX file.
+        output_file: Path of the combined file with the extension `.docx`.
         landscape: Whether each appended section should be landscape. Accepts
             a single boolean applied to every section or a list/tuple matching
             ``input_files``.
@@ -408,9 +415,12 @@ def concatenate_docx(
 
     Raises:
         ImportError: If ``python-docx`` is not installed.
-        ValueError: If ``input_files`` is empty or the ``landscape`` list length
-            does not match ``input_files``.
+        ValueError: If ``input_files`` is empty, if ``output_file`` has another
+            extension, or if the ``landscape`` list length does not match
+            ``input_files``.
+        TypeError: If a value of ``landscape`` is not True or False.
         FileNotFoundError: If any input file is missing.
+        IsADirectoryError: If ``output_file`` is an existing directory.
     """
     try:
         from docx import Document  # type: ignore
@@ -432,7 +442,7 @@ def concatenate_docx(
         _set_section_orientation(combined_doc.sections[-1], is_landscape)
         _append_document_body(combined_doc, Document(str(source_path)))
 
-    output_path = _get_output_path(output_file)
+    output_path = get_output_path(output_file, "docx")
     combined_doc.save(str(output_path))
     return output_path
 
@@ -441,11 +451,16 @@ def _coerce_landscape_flags(
     landscape: bool | Sequence[bool],
     expected_length: int,
 ) -> list[bool]:
-    """Normalize the ``landscape`` argument to a list and validate its length."""
-    if isinstance(landscape, bool):
-        return [landscape] * expected_length
-
-    flags = list(landscape)
+    """Normalize the ``landscape`` argument to a list and validate its values."""
+    if isinstance(landscape, Iterable):
+        flags = [from_numpy(flag) for flag in landscape]
+    else:
+        flags = [from_numpy(landscape)] * expected_length
+    if not all(isinstance(flag, bool) for flag in flags):
+        raise TypeError(
+            "`landscape` must be True or False, or a list with one of them for each "
+            f"input file, got {landscape!r}"
+        )
     if len(flags) != expected_length:
         raise ValueError("Length of landscape list must match input files")
 

@@ -350,7 +350,13 @@ class TestFixedRowsPerPage:
 
     @pytest.mark.parametrize(
         ("rows_per_page", "expected"),
-        [([5, 6], [5, 6, 6, 3]), (8, [8, 8, 4]), ((20,), [20]), ([30], [20])],
+        [
+            ([5, 6], [5, 6, 6, 3]),
+            (8, [8, 8, 4]),
+            ((20,), [20]),
+            ([30], [20]),
+            (pl.Series([5, 15]), [5, 15]),
+        ],
     )
     def test_last_number_is_used_for_other_pages(self, rows_per_page, expected):
         pages = self.pages(rows_per_page=rows_per_page)
@@ -371,7 +377,9 @@ class TestFixedRowsPerPage:
             pages = self.pages(rows_per_page=[6, 5, 9], nrow=5)
         assert [len(page) for page in pages] == [6, 5, 9]
 
-    @pytest.mark.parametrize("value", [[], 0, [5, 0], [-1], 2.5, float("inf"), "5"])
+    @pytest.mark.parametrize(
+        "value", [[], 0, [5, 0], [-1], 2.5, float("inf"), "5", True]
+    )
     def test_invalid_value(self, value):
         with pytest.raises(ValueError, match="rows_per_page"):
             rtf.RTFBody(rows_per_page=value)

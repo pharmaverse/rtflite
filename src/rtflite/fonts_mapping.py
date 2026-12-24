@@ -12,9 +12,10 @@ FontName = Literal[
     "Cambria",
     "Courier New",
     "Symbol",
+    "SimSun",
 ]
 
-FontNumber = Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+FontNumber = Literal[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
 
 class FontMapping:
@@ -24,7 +25,7 @@ class FontMapping:
     def get_font_table() -> Mapping:
         """Get complete font table with all properties."""
         return {
-            "type": list(range(1, 11)),
+            "type": list(range(1, 12)),
             "name": [
                 "Times New Roman",
                 "Times New Roman Greek",
@@ -36,6 +37,7 @@ class FontMapping:
                 "Cambria",
                 "Courier New",
                 "Symbol",
+                "SimSun",
             ],
             "style": [
                 "\\froman",
@@ -48,8 +50,9 @@ class FontMapping:
                 "\\froman",
                 "\\fmodern",
                 "\\ftech",
+                "\\fnil",
             ],
-            "rtf_code": [f"\\f{i}" for i in range(10)],
+            "rtf_code": [f"\\f{i}" for i in range(11)],
             "family": [
                 "Times",
                 "Times",
@@ -61,6 +64,7 @@ class FontMapping:
                 "Cambria",
                 "Courier",
                 "Times",
+                "SimSun",
             ],
             "charset": [
                 "\\fcharset1",
@@ -73,6 +77,7 @@ class FontMapping:
                 "\\fcharset1",
                 "\\fcharset0",
                 "\\fcharset2",
+                "\\fcharset134",
             ],
         }
 
@@ -90,6 +95,7 @@ class FontMapping:
             "Cambria": 8,
             "Courier New": 9,
             "Symbol": 10,
+            "SimSun": 11,
         }
 
     @staticmethod
@@ -112,4 +118,5 @@ class FontMapping:
             "Cambria": "cros/Caladea-Regular.ttf",
             "Courier New": "liberation/LiberationMono-Regular.ttf",
             "Symbol": "liberation/LiberationSerif-Regular.ttf",
+            "SimSun": "liberation/LiberationSerif-Regular.ttf",
         }

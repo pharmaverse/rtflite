@@ -1,11 +1,17 @@
 """Tests for data frames of different types as input."""
 
 import datetime as dt
+import os
 import re
+import subprocess
+import sys
+import uuid
 from decimal import Decimal
+from pathlib import Path
 
 import polars as pl
 import pytest
+from pydantic import ValidationError
 
 import rtflite as rtf
 from rtflite.dataframe import format_data, to_polars
@@ -81,6 +87,108 @@ def test_other_input_is_rejected(value):
         )
 
 
+@pytest.mark.parametrize("value", [[], ()])
+def test_empty_list_is_rejected(value):
+    with pytest.raises(ValidationError, match="The list of data frames is empty"):
+        rtf.RTFDocument(df=value, rtf_body=[])
+
+
+class TestTypes:
+    """Values are never displayed as Python code, or as the numbers that are stored."""
+
+    MESSAGE = r"Column 'x' has the type .*Convert the column to text first"
+
+    @pytest.mark.parametrize(
+        ("values", "dtype"),
+        [
+            ([{"a": 1}], None),
+            ([[1, 2]], None),
+            ([[1, 2]], pl.Array(pl.Int64, 2)),
+            ([Path("a")], pl.Object),
+            ([b"a"], pl.Binary),
+        ],
+    )
+    def test_types_of_polars(self, values, dtype):
+        df = pl.DataFrame({"y": ["a"], "x": pl.Series(values, dtype=dtype)})
+        for frame in (df, df.lazy()):
+            with pytest.raises(ValidationError, match=self.MESSAGE):
+                rtf.RTFDocument(df=frame)
+
+    @staticmethod
+    def make_pandas(kind: str):
+        pd = pytest.importorskip("pandas")
+        periods = pd.period_range("2024-01", periods=2, freq="M")
+        values = {
+            "period": periods,
+            "interval": pd.interval_range(0, 2),
+            "category": pd.Categorical(periods),
+            "uuid": [uuid.UUID(int=1), uuid.UUID(int=2)],
+            "list": [[1], [2]],
+        }
+        return pd.DataFrame({"y": ["a", "b"], "x": values[kind]})
+
+    @pytest.mark.parametrize("kind", ["period", "interval", "category", "uuid", "list"])
+    def test_types_of_pandas(self, kind):
+        df = self.make_pandas(kind)
+        with pytest.raises(ValidationError, match=self.MESSAGE):
+            rtf.RTFDocument(df=df)
+        assert to_polars(df.astype(str))["x"].to_list() == [str(x) for x in df["x"]]
+
+    def test_types_of_pyarrow(self):
+        """narwhals does not know some types that polars has."""
+        pa = pytest.importorskip("pyarrow")
+        table = pa.table(
+            {
+                "date": pa.array([dt.date(2024, 1, 2)], pa.date64()),
+                "time": pa.array([dt.time(1, 2)], pa.time64("us")),
+                "null": pa.nulls(1),
+            }
+        )
+        df = format_data(to_polars(table))
+        assert df.rows() == [("2024-01-02", "01:02:00", None)]
+
+    @pytest.mark.parametrize("names", [[0, "0"], ["a", "a"]])
+    def test_equal_names(self, names):
+        pd = pytest.importorskip("pandas")
+        with pytest.raises(ValidationError, match="(?s)Several|unique"):
+            rtf.RTFDocument(df=pd.DataFrame([[1, 2]], columns=names))
+
+    def test_internal_values_of_polars(self):
+        """polars can be configured to load the numbers of a type of pandas."""
+        pytest.importorskip("pandas")
+        code = (
+            "import pandas as pd; from rtflite.dataframe import to_polars; "
+            "to_polars(pd.DataFrame({'x': pd.period_range('2024', periods=2)}))"
+        )
+        # polars reads the variable only once
+        env = os.environ | {"POLARS_UNKNOWN_EXTENSION_TYPE_BEHAVIOR": "load_as_storage"}
+        result = subprocess.run(
+            [sys.executable, "-c", code], env=env, capture_output=True, text=True
+        )
+        assert re.search(self.MESSAGE, result.stderr)
+
+    @pytest.mark.parametrize("values", [["a", 1, 2.5], [1, "a"], [True, "a"]])
+    def test_mixed_values(self, values):
+        df = pytest.importorskip("pandas").DataFrame({"y": values, "x": values})
+        df["y"] = 1
+        message = (
+            "Cannot convert the values of column 'x': .*Convert the column to text"
+        )
+        with pytest.raises(ValidationError, match=message):
+            rtf.RTFDocument(df=df)
+        assert to_polars(df.astype(str))["x"].to_list() == [str(x) for x in values]
+
+    def test_mixed_numbers(self):
+        df = pytest.importorskip("pandas").DataFrame({"x": [1, 2.5]}, dtype=object)
+        assert to_polars(df)["x"].to_list() == [1, 2.5]
+
+
+@pytest.mark.parametrize("columns", [[0, 1], ["a", 1]])
+def test_column_names_of_pandas_are_text(columns):
+    frame = pytest.importorskip("pandas").DataFrame([[1, 2]], columns=columns)
+    assert to_polars(frame).columns == [str(name) for name in columns]
+
+
 def test_input_dictionary_is_not_modified():
     frame = pl.LazyFrame(DATA)
     values = {"df": frame}
@@ -108,7 +216,8 @@ class TestFormatData:
             ),
             ([dt.time(9, 30)], pl.Time, ["09:30:00"]),
             ([None, None], pl.Null, [None, None]),
-            ([[1, 2]], pl.List(pl.Int64), ["[1, 2]"]),
+            ([dt.timedelta(hours=1)], pl.Duration, ["1:00:00"]),
+            (["b"], pl.Enum(["b"]), ["b"]),
         ],
     )
     def test_values_of_each_type(self, values, dtype, expected):

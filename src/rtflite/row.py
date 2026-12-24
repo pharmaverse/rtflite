@@ -1,4 +1,5 @@
 from collections.abc import Mapping, MutableSequence, Sequence
+from math import fsum
 
 from pydantic import BaseModel, Field
 
@@ -36,14 +37,26 @@ class Utils:
 
     @staticmethod
     def _col_widths(rel_widths: Sequence[float], col_width: float) -> list[float]:
-        """Convert relative widths to absolute widths.
-        Returns mutable list since we are building it.
-        """
+        """Get the position of the right edge of each column in inches."""
         total_width = sum(rel_widths)
         cumulative_sum = 0.0
         return [
             cumulative_sum := cumulative_sum + (width * col_width / total_width)
             for width in rel_widths
+        ]
+
+    @staticmethod
+    def _cell_positions(rel_widths: Sequence[float], col_width: float) -> list[float]:
+        """Get the position of the right edge of each cell in inches.
+
+        Like in r2rtf, the width of the table and the positions are rounded to twips.
+        """
+        table_width = Utils._inch_to_twip(col_width)
+        # `fsum()` is as precise as the sums of R
+        positions = [fsum(rel_widths[: i + 1]) for i in range(len(rel_widths))]
+        return [
+            round(table_width * position / positions[-1]) / RTFConstants.TWIPS_PER_INCH
+            for position in positions
         ]
 
     @staticmethod
@@ -285,7 +298,7 @@ class Row(BaseModel):
                 f"'{self.justification}'. Must be one of: {allowed}"
             )
 
-        row_height = int(Utils._inch_to_twip(self.height) / 2)
+        row_height = round(Utils._inch_to_twip(self.height) / 2)
         justification_code = ROW_JUSTIFICATION_CODES[self.justification]
         rtf = [(f"\\trowd\\trgaph{row_height}\\trleft0{justification_code}")]
         rtf.extend(cell._as_rtf() for cell in self.row_cells)

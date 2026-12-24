@@ -1,6 +1,7 @@
 from itertools import pairwise
 from typing import Any
 
+from ..pagination.processor import get_page_borders
 from ..pagination.strategies.base import PageContext
 from ..services import RTFEncodingService
 from ..services.document_service import RTFDocumentService
@@ -71,14 +72,11 @@ class PageRenderer:
             and page.ends_page
             and self._should_show(document.rtf_page.page_footnote, page)
         ):
-            # Check for border override from processor
-            border_style = page.component_borders.get("footnote")
-
             footnote_content = self.encoding_service.encode_footnote(
                 document.rtf_footnote,
                 page.page_number,
                 document.rtf_page.col_width,
-                border_style=border_style,
+                borders=page.component_borders.get("footnote"),
                 page_config=document.rtf_page,
             )
             if footnote_content:
@@ -91,14 +89,11 @@ class PageRenderer:
             and page.ends_page
             and self._should_show(document.rtf_page.page_source, page)
         ):
-            # Check for border override from processor
-            border_style = page.component_borders.get("source")
-
             source_content = self.encoding_service.encode_source(
                 document.rtf_source,
                 page.page_number,
                 document.rtf_page.col_width,
-                border_style=border_style,
+                borders=page.component_borders.get("source"),
                 page_config=document.rtf_page,
             )
             if source_content:
@@ -145,25 +140,20 @@ class PageRenderer:
         header_elements: list[str] = []
 
         for i, header in enumerate(document.rtf_column_header):
-            borders = {}
+            borders: dict[str, str] = {}
 
             # The page border goes on the first row of the table
-            border_first = document.rtf_page.border_first
-            if (
-                page.is_first_page
-                and page.starts_page
-                and i == 0
-                and border_first is not None
-            ):
-                borders["border_top"] = [[border_first]]
+            if page.is_first_page and page.starts_page and i == 0:
+                borders |= get_page_borders(document.rtf_page, "first")
 
             # The last row of the table is a header if there is no data
-            border_last = page.component_borders.get("column_header")
-            if i == len(document.rtf_column_header) - 1 and border_last is not None:
-                borders["border_bottom"] = [[border_last]]
+            if i == len(document.rtf_column_header) - 1:
+                borders |= page.component_borders.get("column_header", {})
 
             if borders:
-                header = header.model_copy(update=borders)
+                header = header.model_copy(
+                    update={name: [[value]] for name, value in borders.items()}
+                )
 
             header_elements.extend(
                 self.encoding_service.encode_column_header(

@@ -8,8 +8,8 @@
   `rtf.rich_text("n=50 {.strong (75%)}")`. The `theme` argument defines tags with
   any combination of font, font size, format, color, and background color.
   Formatted text works in table cells, column headers, titles, footnotes, and
-  all other text components (#41).
-
+  all other text components (#41). A list or a column of a data frame gives a list, and
+  `None` is a missing value (#313).
 - Column headers can be written as in r2rtf, for example
   `RTFColumnHeader(text="A | B | C")`. A header with a different number of cells
   than the table spans the width of the table (#245).
@@ -32,6 +32,10 @@
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect for footnotes and
   sources (#297).
+- Add the font SimSun, `text_font=11`, and the arguments `border_color_first` and
+  `border_color_last` of `RTFPage`, like in r2rtf (#320).
+- `write_html()` writes one HTML file with the figures inside. Before, each figure was
+  a separate file next to the HTML file (#301).
 
 ### Breaking changes
 
@@ -61,11 +65,30 @@ output that was not as requested.
   display the value. A group without a row below its label is an error (#239).
 - `page_by`, `subline_by`, and `group_by` cannot have the same column. The rows of
   each `page_by` and `subline_by` group must be together, and their values cannot be
-  missing. Use `"-----"` for `page_by` groups without a label (#242).
+  missing. Use `"-----"` for `page_by` groups without a label. At least one column of
+  the table must be in none of `page_by` and `subline_by` (#242).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
 - `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
   pages had more lines than `nrow` (#314).
+- The output of `assemble_rtf()` must have the extension `.rtf`, and the output of
+  `assemble_docx()` and `concatenate_docx()` the extension `.docx` (#323).
+- `landscape` of `assemble_docx()` and `concatenate_docx()` must be `True`, `False`, or a
+  list of them. Before, other values such as `1` were used, or gave an unclear message
+  (#323).
+- Values must have the right type. Numbers cannot be strings or booleans, for example
+  `nrow="12"` or `nrow=True`, and booleans can only be `True` or `False`, not `"off"`
+  or `1`. Before, these values were converted (#319).
+- `text_space` can only be 1, 1.5, or 2, like in r2rtf (#319).
+- `fig_width` and `fig_height` of `RTFFigure` must have one value, or one value for
+  each figure. Before, missing values were filled with the last value, and additional
+  values were ignored (#322).
+- Columns with lists, structs, binary data, or other objects are an error that names
+  the column. Before, they were displayed as Python code. The same applies to periods
+  and intervals of pandas, which were displayed as internal numbers (#324).
 - Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
+- Remove arguments of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` that had no
+  effect: `border_first`, `border_last`, `border_color_first`, and `border_color_last`,
+  and `col_rel_width` of `RTFFootnote` and `RTFSource` (#318).
 
 ### Deprecations
 
@@ -114,6 +137,10 @@ These changes match the output of r2rtf for the same arguments.
   write files do not print the path (#249).
 - Figures have the subline on each page, and the same space and line breaks as in
   r2rtf. Footnotes and sources below a figure start at the page margin (#255).
+- Column positions are rounded like in the development version of r2rtf. For table
+  widths that are not a whole number of twips, such as on A4 landscape pages, borders
+  can move by one twip (#321). The same applies to the space between cells for some
+  values of `cell_height`.
 - Text with several formats, such as `"^_"`, has them in the order of the argument.
   Before, the order was alphabetical. Text with a background color and without a
   text color is black (#255).
@@ -146,6 +173,10 @@ These changes match the output of r2rtf for the same arguments.
   as `\mu{g}` and `\mug`, or have an argument in brackets, such as `\sqrt[3]`.
   Write `\_` and `\^` for an underscore and a caret (#233).
 - Convert `\times` and `\div`, like in r2rtf (#312).
+- Fix the RTF control words `\lang1033`, which was displayed as a symbol, and `\tqr`,
+  `\tqc`, `\tqdec`, and `\intbl`, which were displayed as text. `\lang` without a
+  number is still a LaTeX command. The list of control words is the same as in r2rtf.
+  `\*` is displayed, unless it is at the start of an RTF group (#310).
 - Report the name of the argument and the allowed values for invalid values,
   instead of `AttributeError: __field_name__`. Negative margins, figure sizes that
   are not positive, and `RTFFigure` without figures are errors (#234).
@@ -161,6 +192,11 @@ These changes match the output of r2rtf for the same arguments.
   input. Other data frames supported by narwhals work as well (#227).
 - Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first body row now
   has the top border of the table when there is no column header (#228).
+- `write_docx()`, `write_html()`, and `write_pdf()` raise `IsADirectoryError` if the
+  path is an existing directory, like `write_rtf()`. Before, they wrote a file into the
+  directory, and returned the path of the directory (#323).
+- Columns of pandas with text and numbers, and an empty list of data frames, have clear
+  error messages (#324).
 - Fix `rtflite.__version__`, which was `"0.0.1"` for every release (#226).
 - Fix line breaks (`"\n"`) in table cells raising a `RuntimeError`. The lines are
   counted for pagination (#229).
@@ -168,6 +204,14 @@ These changes match the output of r2rtf for the same arguments.
   r2rtf. Page breaks no longer depend on how Pillow was installed. Widths from
   `get_string_width()` in inches and millimeters do not depend on `dpi`, which
   now scales the width in pixels (#229).
+- Fix the width of characters that the fonts of rtflite do not have, which changes page
+  breaks. Chinese, Japanese, and Korean characters, full-width forms, and emoji are as
+  wide as the font size, and other characters have half of this width. Before, the
+  width depended on the font, and tables with Chinese text had too few page
+  breaks. Text can also have a line break before and after these characters (#311).
+- Characters in RTF code, such as `\uc1\u8805*`, are measured as one character, and
+  `\line` is a line break at the end of formatted text too. Before, page breaks could be
+  at the wrong row (#311).
 - Match r2rtf for footnotes and sources rendered as a table: the line above them
   is the bottom border of the last body row, they have a bottom border on every
   page, and hyphenation is off (#250).

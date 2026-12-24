@@ -12,13 +12,14 @@ from ..rich_text import resolve_rich_text_colors
 from .converter import TextConverter
 
 # RTF control words that are useful in a text value. Words that define the structure
-# of a document or table are not included, because rtflite writes those.
+# of a document or table are not included, because rtflite writes those. The lists are
+# the same as in r2rtf (R/text_encoding.R).
 _CONTROL_WORDS = (
     # Characters
     "plain b i ul ulnone uld uldb ulw ulth uldash uldashd uldashdd ulwave strike "
     "striked super sub nosupersub caps scaps outl shad embo impr noproof "
     # Paragraphs
-    "par pard ql qr qc qj qd keep keepn hyphpar "
+    "par pard intbl ql qr qc qj qd keep keepn hyphpar tqr tqc tqdec "
     # Breaks and special characters
     "line tab page column emdash endash emspace enspace qmspace bullet lquote rquote "
     "ldblquote rdblquote zwj zwnj ltrmark rtlmark "
@@ -40,16 +41,13 @@ _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
 
 # A space after a control word is part of it, and not displayed
-_CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?\d+)?( ?)")
+_CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
 
 # Escaped characters, special spaces and hyphens, and characters by code
 _CONTROL_SYMBOL = re.compile(r"\\(?:[\\{}~_-]|'[0-9A-Fa-f]{2})")
 
-# Start of a group that is ignored by programs that do not know it
-_DESTINATION = re.compile(r"(?<=\{)\\\*(?=\\)")
-
 # References to colors by name, which are written by `rich_text()`
-_COLOR_REFERENCE = re.compile(r"\\(?:cf|chcbpat|cb)<[a-z]+\d*>")
+_COLOR_REFERENCE = re.compile(r"\\(?:cf|chcbpat|cb)<[a-z]+[0-9]*>")
 
 _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
 
@@ -139,15 +137,21 @@ def encode_text(text: str, convert: bool = True) -> str:
             start, is_group = braces.pop() if braces else (0, False)
             if is_group:
                 output[start] = "{"
+                # The start of a group that programs ignore if they do not know it
+                if output[start + 1 : start + 2] == ["\\\\*"]:
+                    output[start + 1] = "\\*"
             output.append("}" if is_group else "\\}")
             position += 1
             continue
 
         starts_group = False
+        follows_brace = bool(braces) and braces[-1][0] == len(output) - 1
         if convert and (match := _match_shortcut(text, position)):
             encoded, end = match
             is_markup = character in "\\^_" and text[position:end] not in ("\\_", "\\^")
-            starts_group = bool(braces) and braces[-1][0] == len(output) - 1
+            starts_group = follows_brace
+        elif follows_brace and text.startswith("\\*\\", position):
+            encoded, end = "\\\\*", position + 2
         elif character == "\\" and (symbol := _CONTROL_SYMBOL.match(text, position)):
             encoded, end = symbol.group(), symbol.end()
         elif character == "\\" and (match := _match_control_word(text, position)):
@@ -193,6 +197,10 @@ def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     if token := _PAGE_TOKEN.match(text, position):
         return _SHORTCUTS[token.group()], token.end()
 
+    # For example `\lang1033`, where `\lang` is also the name of a symbol
+    if (match := _CONTROL_WORD.match(text, position)) and _has_number(match):
+        return None
+
     if symbol := _converter.symbol_mapper.match_command(text, position):
         return _escape(symbol[0]), symbol[1]
     return None
@@ -200,14 +208,19 @@ def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
 
 def _match_control_word(text: str, position: int) -> tuple[str, int] | None:
     """Encode the RTF control word at a position of the text."""
-    if match := _DESTINATION.match(text, position):
-        return match.group(), match.end()
-
     if match := _COLOR_REFERENCE.match(text, position):
         return resolve_rich_text_colors(match.group()), match.end()
 
-    if match := _CONTROL_WORD.match(text, position):
-        word, number, _ = match.groups()
-        if word in _ALLOWED_WORDS or (number and word in _ALLOWED_WORDS_WITH_NUMBER):
-            return match.group(), match.end()
+    match = _CONTROL_WORD.match(text, position)
+    if match and (match[1] in _ALLOWED_WORDS or _has_number(match)):
+        end = match.end()
+        # The character that is displayed by programs without Unicode, as in `\u945*`
+        if match[1] == "u" and not match[3] and text[end : end + 1] in ("*", "?"):
+            end += 1
+        return text[position:end], end
     return None
+
+
+def _has_number(match: re.Match[str]) -> bool:
+    """Check if a control word is allowed because it has a number."""
+    return match[2] is not None and match[1] in _ALLOWED_WORDS_WITH_NUMBER

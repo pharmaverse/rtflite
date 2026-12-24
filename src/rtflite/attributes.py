@@ -2,10 +2,18 @@
 
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from numbers import Number
 from typing import Annotated, Any
 
 import polars as pl
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+)
 
 from rtflite.core.constants import RTFConstants
 from rtflite.dataframe import is_data_frame, to_polars
@@ -25,9 +33,6 @@ from rtflite.row import (
 )
 from rtflite.strwidth import get_string_width, split_lines
 
-PositiveInt = Annotated[int, Field(gt=0)]
-PositiveFloat = Annotated[float, Field(gt=0, allow_inf_nan=False)]
-
 
 def _to_nested_list(v):
     """Convert a value to a list of rows.
@@ -46,6 +51,9 @@ def _to_nested_list(v):
     # Convert numpy arrays or array-like objects to lists
     if hasattr(v, "__array__") and hasattr(v, "tolist"):
         return _to_nested_list(v.tolist())
+
+    if isinstance(v, (pl.Series, range)):
+        return _to_nested_list(list(v))
 
     if not isinstance(v, (list, tuple)):
         raise ValueError(
@@ -75,7 +83,7 @@ def to_line_values(v):
     if len(rows) == 1:
         return rows[0]
     if len(rows[0]) != 1:
-        raise ValueError("Expected a single value or one value for each line of text")
+        raise ValueError("Expected a single value or a list of values, not of rows")
     return [row[0] for row in rows]
 
 
@@ -104,6 +112,43 @@ def _map_values(value: Sequence[Any], function: Callable[[Any], Any]) -> list[An
     ]
 
 
+def from_numpy(value: Any) -> Any:
+    """Convert a scalar of NumPy to a type of Python."""
+    return value.item() if getattr(value, "ndim", None) == 0 else value
+
+
+def check_number(value: Any) -> Any:
+    value = from_numpy(value)
+    if isinstance(value, bool) or not isinstance(value, Number):
+        raise ValueError(f"Expected a number, got {value!r}")
+    return value
+
+
+def check_boolean(value: Any) -> Any:
+    value = from_numpy(value)
+    if not isinstance(value, bool):
+        raise ValueError(f"Expected True or False, got {value!r}")
+    return value
+
+
+# Without the checks, Pydantic converts strings and booleans to numbers, and strings
+# and numbers to booleans.
+Float = Annotated[float, BeforeValidator(check_number)]
+Boolean = Annotated[bool, BeforeValidator(check_boolean)]
+PositiveInt = Annotated[int, Field(gt=0), BeforeValidator(check_number)]
+PositiveFloat = Annotated[
+    float, Field(gt=0, allow_inf_nan=False), BeforeValidator(check_number)
+]
+PositiveFloats = Annotated[list[PositiveFloat], BeforeValidator(to_line_values)]
+
+# Attributes with one value for each line of text or for each cell
+_check_numbers = BeforeValidator(lambda values: _map_values(values, check_number))
+_check_booleans = BeforeValidator(lambda values: _map_values(values, check_boolean))
+IntegerValues = Annotated[list[int] | list[list[int]], _check_numbers]
+FloatValues = Annotated[list[float] | list[list[float]], _check_numbers]
+BooleanValues = Annotated[list[bool] | list[list[bool]], _check_booleans]
+
+
 def check_choice(
     value: Any,
     label: str,
@@ -118,7 +163,21 @@ def check_choice(
     return value
 
 
-def _check_color(color: str, label: str) -> str:
+def check_length(name: str, length: int, expected: Sequence[int], unit: str) -> None:
+    """Check the number of values of an argument."""
+    if length not in expected:
+        raise ValueError(
+            f"{name} has length {length}, expected {describe_lengths(expected)}"
+            + (f" (one value for each {unit})" if max(expected) > 1 else "")
+        )
+
+
+def describe_lengths(lengths: Sequence[int]) -> str:
+    """Get the text for the expected number of values, for example "1 or 3"."""
+    return " or ".join(str(length) for length in sorted(set(lengths)))
+
+
+def check_color(color: str, label: str) -> str:
     # The other services depend on this module
     from rtflite.services.color_service import color_service
 
@@ -153,14 +212,14 @@ class RTFComponent(BaseModel):
 class TextAttributes(RTFComponent):
     """Base class for text-related attributes in RTF components"""
 
-    text_font: list[int] | list[list[int]] | None = Field(
+    text_font: IntegerValues | None = Field(
         default=None, description="Font number for text"
     )
     text_format: list[str] | list[list[str]] | None = Field(
         default=None,
         description="Text formatting (e.g. 'b' for 'bold', 'i' for'italic')",
     )
-    text_font_size: list[float] | list[list[float]] | None = Field(
+    text_font_size: FloatValues | None = Field(
         default=None, description="Font size in points"
     )
     text_color: list[str] | list[list[str]] | None = Field(
@@ -176,28 +235,28 @@ class TextAttributes(RTFComponent):
             "'d'=distributed)"
         ),
     )
-    text_indent_first: list[int] | list[list[int]] | None = Field(
+    text_indent_first: IntegerValues | None = Field(
         default=None, description="First line indent in twips"
     )
-    text_indent_left: list[int] | list[list[int]] | None = Field(
+    text_indent_left: IntegerValues | None = Field(
         default=None, description="Left indent in twips"
     )
-    text_indent_right: list[int] | list[list[int]] | None = Field(
+    text_indent_right: IntegerValues | None = Field(
         default=None, description="Right indent in twips"
     )
-    text_space: list[float] | list[list[float]] | None = Field(
-        default=None, description="Line spacing multiplier"
+    text_space: FloatValues | None = Field(
+        default=None, description="Line spacing multiplier (1, 1.5, or 2)"
     )
-    text_space_before: list[int] | list[list[int]] | None = Field(
+    text_space_before: IntegerValues | None = Field(
         default=None, description="Space before paragraph in twips"
     )
-    text_space_after: list[int] | list[list[int]] | None = Field(
+    text_space_after: IntegerValues | None = Field(
         default=None, description="Space after paragraph in twips"
     )
-    text_hyphenation: list[bool] | list[list[bool]] | None = Field(
+    text_hyphenation: BooleanValues | None = Field(
         default=None, description="Enable automatic hyphenation"
     )
-    text_convert: list[bool] | list[list[bool]] | None = Field(
+    text_convert: BooleanValues | None = Field(
         default=[True], description="Convert LaTeX commands to Unicode characters"
     )
 
@@ -256,24 +315,21 @@ class TextAttributes(RTFComponent):
     @classmethod
     def validate_text_space(cls, v):
         for space in _iter_values(v or []):
-            if not 0 < space < math.inf:
-                raise ValueError(
-                    f"Invalid line spacing: {space}. Must be greater than 0"
-                )
+            check_choice(space, "line spacing", (1, 1.5, 2))
         return v
 
     @field_validator("text_color")
     @classmethod
     def validate_text_color(cls, v):
         for color in _iter_values(v or []):
-            _check_color(color, "text color")
+            check_color(color, "text color")
         return v
 
     @field_validator("text_background_color")
     @classmethod
     def validate_text_background_color(cls, v):
         for color in _iter_values(v or []):
-            _check_color(color, "text background color")
+            check_color(color, "text background color")
         return v
 
     @field_validator("text_justification")
@@ -379,17 +435,13 @@ class TextAttributes(RTFComponent):
         return sum(max(1, math.ceil(width / available_width)) for width in widths)
 
 
-class TableAttributes(TextAttributes):
-    """Base class for table-related attributes in RTF components
+class CellAttributes(TextAttributes):
+    """Base class for components that are displayed as cells of a table
 
     An attribute can be a single value, a list with one value for each column, a tuple
     with one value for each row, or a nested list or data frame with one value for each
     cell.
     """
-
-    col_rel_width: list[PositiveFloat] | None = Field(
-        default=None, description="Relative widths of table columns"
-    )
 
     border_left: list[list[str]] = Field(
         default=[[""]], description="Left border style"
@@ -400,12 +452,6 @@ class TableAttributes(TextAttributes):
     border_top: list[list[str]] = Field(default=[[""]], description="Top border style")
     border_bottom: list[list[str]] = Field(
         default=[[""]], description="Bottom border style"
-    )
-    border_first: list[list[str]] = Field(
-        default=[[""]], description="First row border style"
-    )
-    border_last: list[list[str]] = Field(
-        default=[[""]], description="Last row border style"
     )
     border_color_left: list[list[str]] = Field(
         default=[[""]], description="Left border color"
@@ -418,12 +464,6 @@ class TableAttributes(TextAttributes):
     )
     border_color_bottom: list[list[str]] = Field(
         default=[[""]], description="Bottom border color"
-    )
-    border_color_first: list[list[str]] = Field(
-        default=[[""]], description="First row border color"
-    )
-    border_color_last: list[list[str]] = Field(
-        default=[[""]], description="Last row border color"
     )
     border_width: list[list[PositiveInt]] = Field(
         default=[[15]], description="Border width in twips"
@@ -455,11 +495,6 @@ class TableAttributes(TextAttributes):
     def _normalize_shape(cls, v: Any) -> Any:
         return _to_nested_list(v)
 
-    @field_validator("col_rel_width", mode="before")
-    @classmethod
-    def convert_col_rel_width_to_list(cls, v):
-        return to_line_values(v)
-
     @field_validator(
         "border_left",
         "border_right",
@@ -479,6 +514,7 @@ class TableAttributes(TextAttributes):
         "cell_vertical_justification",
         "cell_nrow",
         mode="before",
+        check_fields=False,  # Some of the fields are only in subclasses
     )
     @classmethod
     def normalize_cell_attribute(cls, v):
@@ -491,6 +527,7 @@ class TableAttributes(TextAttributes):
         "border_bottom",
         "border_first",
         "border_last",
+        check_fields=False,
     )
     @classmethod
     def validate_border(cls, v):
@@ -508,11 +545,12 @@ class TableAttributes(TextAttributes):
         "border_color_bottom",
         "border_color_first",
         "border_color_last",
+        check_fields=False,
     )
     @classmethod
     def validate_border_colors(cls, v):
         for color in _iter_values(v):
-            _check_color(color, "border color")
+            check_color(color, "border color")
         return v
 
     @field_validator("cell_justification")
@@ -601,6 +639,26 @@ class TableAttributes(TextAttributes):
             rows.extend(row._as_rtf())
 
         return rows
+
+
+class TableAttributes(CellAttributes):
+    """Base class for the attributes of a table with rows and columns."""
+
+    col_rel_width: PositiveFloats | None = Field(
+        default=None, description="Relative widths of table columns"
+    )
+    border_first: list[list[str]] = Field(
+        default=[[""]], description="Top border style of the first row on each page"
+    )
+    border_last: list[list[str]] = Field(
+        default=[[""]], description="Bottom border style of the last row on each page"
+    )
+    border_color_first: list[list[str]] = Field(
+        default=[[""]], description="Top border color of the first row on each page"
+    )
+    border_color_last: list[list[str]] = Field(
+        default=[[""]], description="Bottom border color of the last row on each page"
+    )
 
 
 class BroadcastValue(BaseModel):

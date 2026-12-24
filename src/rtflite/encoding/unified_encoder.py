@@ -166,9 +166,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
         displayed_df, df, attributes = (
             self.encoding_service.prepare_dataframe_for_body_encoding(table.df, body)
         )
-        col_widths = Utils._col_widths(
-            attributes.col_rel_width or [], rtf_page.col_width
-        )
+        rel_widths = attributes.col_rel_width or []
+        cell_positions = Utils._cell_positions(rel_widths, rtf_page.col_width)
 
         strategy_name = "default"
         if body.subline_by:
@@ -181,7 +180,7 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 df=df,
                 rtf_body=body,
                 rtf_page=rtf_page,
-                col_widths=col_widths,
+                col_widths=Utils._col_widths(rel_widths, rtf_page.col_width),
                 table_attrs=attributes,
                 removed_column_indices=[
                     i
@@ -200,7 +199,7 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 PageContext(
                     page_number=position.page,
                     data=displayed_df,
-                    col_widths=col_widths,
+                    col_widths=cell_positions,
                     table_attrs=attributes,
                 )
             ]
@@ -208,6 +207,7 @@ class UnifiedRTFEncoder(EncodingStrategy):
         for page in pages:
             page.data = self._select_rows(page, df, body).select(displayed_df.columns)
             page.table_attrs = select_rows(attributes, page.rows, df.height)
+            page.col_widths = cell_positions
         return pages
 
     @staticmethod
@@ -271,16 +271,21 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 ),
             )
         )
-        return "\n".join(
+        text = "\n".join(
             [
-                self.encoding_service.encode_document_start(),
-                self.encoding_service.encode_font_table(),
-                self.encoding_service.encode_color_table(document),
-                "\n",
                 header,
                 footer,
                 self.encoding_service.encode_page_settings(document.rtf_page),
-                "\n".join(content),
+                *content,
+            ]
+        )
+        return "\n".join(
+            [
+                self.encoding_service.encode_document_start(),
+                self.encoding_service.encode_font_table(text),
+                self.encoding_service.encode_color_table(document),
+                "\n",
+                text,
                 "\n\n",
                 "}",
             ]

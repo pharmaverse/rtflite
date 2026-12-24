@@ -35,6 +35,14 @@ KNOWN_DIFFERENCES = [
         r2rtf=r"(?<=\\row\\pard\n)\\paperw.*\n\\margl.*\n",
         rtflite="",
     ),
+    KnownDifference(
+        "r2rtf writes `?` for programs without Unicode after characters of the text, "
+        "and `*` after LaTeX commands",
+        snapshots="test_r2rtf_parity/characters",
+        r2rtf=r"(\\uc1\\u-?\d+)\?",
+        rtflite=r"\1*",
+        issue=293,
+    ),
 ]
 
 

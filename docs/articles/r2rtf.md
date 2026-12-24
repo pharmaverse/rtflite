@@ -72,8 +72,7 @@ Arguments have the same name in both packages, except for:
 
 | r2rtf function | Argument | rtflite |
 |---|---|---|
-| `rtf_page()` | `border_color_first`, `border_color_last` | Not available. Use the arguments of `RTFBody` and `RTFColumnHeader` |
-| `rtf_page()` | `use_i18n` | Not available |
+| `rtf_page()` | `use_i18n` | Not needed, because the font table has SimSun (`text_font=11`) if the document uses it |
 | `rtf_title()` | `title`, `subtitle` | `text`, a list with a value for each line |
 | `rtf_colheader()` | `colheader` | `text`, a list with a value for each column |
 | `rtf_footnote()` | `footnote` | `text` |
@@ -93,13 +92,40 @@ Arguments have the same name in both packages, except for:
 
 `RTFBody(last_row=...)` has no effect in both packages.
 
+## Arguments of rtflite only
+
+| r2rtf function | Argument in rtflite | Description |
+|---|---|---|
+| `rtf_page()` | `page_title`, `page_footnote`, `page_source` | Arguments of `rtf_encode()` in r2rtf |
+| `rtf_page_header()`, `rtf_page_footer()` | `text_hyphenation`, `text_indent_reference` | The same as for `RTFTitle` |
+| `rtf_body()`, `rtf_footnote()`, `rtf_source()` | `text_hyphenation` | The same as for `RTFTitle` |
+| `rtf_figure()` | `figures` | The files of the figures, which are the first argument of `rtf_figure()` |
+| `rtf_figure()` | `fig_align` | Alignment of the figures |
+| `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter`, for example with the path of LibreOffice |
+
+`concatenate_docx()` also has no function in r2rtf.
+
+## Option values
+
+These values are accepted by one of the packages only:
+
+| Argument | rtflite only | r2rtf only |
+|---|---|---|
+| `text_justification` | `""`, for no code in the RTF file | - |
+| `border_top` and other borders | `"thick"`, `"triple"`, `"wavy"`, `"double-wavy"`, `"striped"`, `"embossed"`, `"engraved"`, `"frame"` | - |
+| `cell_justification`, `cell_vertical_justification` | `""`, for no code in the RTF file | - |
+| `text_color`, `text_background_color`, `border_color_top`, and other border colors | `""`, for no color | - |
+| `text_indent_reference` | `"page"`, the earlier name of the option for the page margin | - |
+
 ## Output
 
 These differences are intended:
 
 - **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Large numbers are `100000`, not `1e+05`. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
 - **Colors.** The color table has only the colors of the document. Use `RTFPage(use_color=True)` for all colors of r2rtf.
-- **Page breaks.** Empty lines of titles and footnotes are counted, and a `page_by` group with the label `"-----"` uses no line. `cell_nrow` can be used with `page_by` and `subline_by`, and for column headers, footnotes, and sources. If a document has one page, titles that are only on the first page and footnotes that are only on the last page are both counted. See [Pagination](pagination.md). The measured width of a text can also be slightly different, so a page break can move if a text almost fills a line. r2rtf measures text with font sizes in whole points, for example 8 instead of 7.5.
+- **Page breaks.** Empty lines of titles and footnotes are counted, and a `page_by` group with the label `"-----"` uses no line. `cell_nrow` can be used with `page_by` and `subline_by`, and for column headers, footnotes, and sources. If a document has one page, titles that are only on the first page and footnotes that are only on the last page are both counted. See [Pagination](pagination.md). The measured width of a text can also be slightly different, so a page break can move if a text almost fills a line. r2rtf measures text with font sizes in whole points, for example 8 instead of 7.5, and measures bold and italic text with the bold and italic font.
+- **Empty column header.** `RTFColumnHeader(text="")` displays no header. `rtf_colheader("")` displays the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
+- **Line spacing.** `text_space` can have a value for each column or line of text. `rtf_body()` and `rtf_colheader()` accept a single value, and the other functions use only the first value, except for `rtf_page_header()` and `rtf_page_footer()`.
 - **Closing border.** If `page_footnote="first"` and the footnote is a table, the table still has its closing border on the last page.
 - **Several tables.** The titles, sublines, footnotes, and sources are on the pages that `RTFPage` defines. r2rtf displays the title and subline of each table above this table, and only on its pages.
 - **Rows as labels.** With `pageby_row="first_row"` and several `page_by` columns, a row that is the label of several groups is displayed once. r2rtf displays it for each column.

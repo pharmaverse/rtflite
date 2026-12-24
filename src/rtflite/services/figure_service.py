@@ -33,8 +33,7 @@ class RTFFigureService:
             zip(*rtf_read_figure(rtf_figure.figures), strict=True)
         ):
             width, height = (
-                # The last width and height is used for all figures after it
-                RTFMeasurements.inch_to_twip(values[min(i, len(values) - 1)])
+                RTFMeasurements.inch_to_twip(values[i if len(values) > 1 else 0])
                 for values in (rtf_figure.fig_width, rtf_figure.fig_height)
             )
             # r2rtf writes the picture before the paragraph, where some word processors

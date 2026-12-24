@@ -31,9 +31,12 @@ def to_polars(data: Any) -> pl.DataFrame:
         The data as a polars DataFrame.
 
     Raises:
-        ValueError: If `data` is not a supported data frame.
+        ValueError: If `data` is not a supported data frame, or if a column has values
+            that cannot be displayed as text.
     """
     if isinstance(data, pl.DataFrame):
+        for name, dtype in data.schema.items():
+            _check_type(name, dtype)
         return data
 
     try:
@@ -46,7 +49,50 @@ def to_polars(data: Any) -> pl.DataFrame:
 
     if isinstance(frame, nw.LazyFrame):
         frame = frame.collect()
-    return frame.to_polars()
+
+    columns: list[pl.Series] = []
+    for name in frame.columns:
+        source = frame.get_column(name)
+        try:
+            column = source.to_polars().alias(str(source.name))
+        except Exception as e:
+            raise ValueError(
+                f"Cannot convert the values of column '{source.name}': {e}. "
+                f"{_CONVERT_TO_TEXT}"
+            ) from e
+        _check_type(column.name, column.dtype)
+        # polars can load the internal numbers of a type that it does not have, such as
+        # periods of pandas
+        if source.dtype == nw.Unknown and column.dtype.is_integer():
+            raise _get_type_error(column.name, source.dtype)
+        columns.append(column)
+
+    names = [column.name for column in columns]
+    if duplicates := sorted({name for name in names if names.count(name) > 1}):
+        raise ValueError(f"Several columns have the name {', '.join(duplicates)}")
+    return pl.DataFrame(columns)
+
+
+_CONVERT_TO_TEXT = (
+    "Convert the column to text first, for example with `astype(str)` in pandas"
+)
+
+
+def _get_type_error(name: str, dtype: Any) -> ValueError:
+    return ValueError(
+        f"Column '{name}' has the type {dtype}, which cannot be displayed. "
+        f"{_CONVERT_TO_TEXT}"
+    )
+
+
+def _check_type(name: str, dtype: pl.DataType) -> None:
+    """Check that `format_value()` has a rule for the type of a column."""
+    if not (
+        dtype.is_numeric()
+        or dtype.is_temporal()
+        or dtype in (pl.String, pl.Boolean, pl.Null, pl.Categorical, pl.Enum)
+    ):
+        raise _get_type_error(name, dtype)
 
 
 def format_data(df: pl.DataFrame) -> pl.DataFrame:

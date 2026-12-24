@@ -1,6 +1,9 @@
+import re
+import struct
+from base64 import b64decode
 from html.parser import HTMLParser
+from io import BytesIO
 from pathlib import Path
-from urllib.parse import unquote
 
 import polars as pl
 import pytest
@@ -124,28 +127,31 @@ def test_write_export_creates_output_with_expected_content(
     assert "beta" in extracted_text
 
 
+def write_emf(path: Path) -> None:
+    """Write an EMF file with a rectangle."""
+    rectangle = struct.pack("<2I4i", 43, 24, 10, 10, 500, 300)
+    end = struct.pack("<5I", 14, 20, 0, 16, 20)
+    header = struct.pack("<2I8i", 1, 88, 0, 0, 600, 400, 0, 0, 2000, 1500)
+    header += b" EMF" + struct.pack("<3I2H", 0x10000, 88 + 24 + 20, 3, 1, 0)
+    header += struct.pack("<3I4i", 0, 0, 0, 1000, 800, 300, 240)
+    path.write_bytes(header + rectangle + end)
+
+
 @pytest.mark.requires("libreoffice")
-def test_write_html_retains_figure_images(tmp_path: Path):
-    image_path = tmp_path / "figure.png"
-    Image.new("RGB", (20, 20), "red").save(image_path)
-    document = RTFDocument(
-        rtf_figure=RTFFigure(figures=[str(image_path)], fig_width=1, fig_height=1)
-    )
+def test_write_html_contains_figures(tmp_path: Path):
+    """The HTML file needs no other files, for each supported type of figure."""
+    figures = [tmp_path / name for name in ("1.png", "2.jpg", "3.emf")]
+    Image.new("RGB", (20, 20), "red").save(figures[0])
+    Image.new("RGB", (30, 20), "red").save(figures[1])
+    write_emf(figures[2])
+    document = RTFDocument(rtf_figure=RTFFigure(figures=figures))
     output_path = tmp_path / "reports" / "figure report.html"
     document.write_html(output_path)
+    assert list(output_path.parent.iterdir()) == [output_path]
 
-    class ImageSources(HTMLParser):
-        def __init__(self) -> None:
-            super().__init__()
-            self.sources: list[str] = []
-
-        def handle_starttag(self, tag, attrs) -> None:
-            if tag == "img":
-                self.sources.extend(value for name, value in attrs if name == "src")
-
-    parser = ImageSources()
-    parser.feed(output_path.read_text(encoding="utf-8"))
-    assert parser.sources
-    for source in parser.sources:
-        with Image.open(output_path.parent / unquote(source)) as image:
-            assert image.size == (20, 20)
+    html = output_path.read_text(encoding="utf-8")
+    assert len(re.findall("<img ", html)) == 3
+    images = re.findall(r'<img src="data:image/(\w+);base64,([^"]+)"', html)
+    assert [name for name, _ in images] == ["png", "jpeg", "png"]
+    sizes = [Image.open(BytesIO(b64decode(data))).size for _, data in images]
+    assert sizes[:2] == [(20, 20), (30, 20)]

@@ -32,6 +32,27 @@ def test_col_widths_proportionality():
     assert widths[1] == 10.0
 
 
+@pytest.mark.parametrize(
+    ("rel_widths", "col_width", "expected"),
+    [
+        ([1, 1, 1], 9.19, [4411, 8823, 13234]),
+        ([1, 1, 1], 3.01, [1445, 2889, 4334]),
+        ([1, 1, 1], 6.26, [3005, 6009, 9014]),
+        ([1, 1, 1], 6.25, [3000, 6000, 9000]),
+        # Values that end with .5 are rounded to the even number
+        ([1, 1], 9001 / 1440, [4500, 9001]),
+        ([3, 1], 9002 / 1440, [6752, 9002]),
+        # Adding the widths one by one gives 22.799999999999997 instead of 22.8
+        ([2.7, 3.0, 2.5, 3.8, 1.7, 3.3, 3.9, 1.9], 7.24, [1235, 2606, 3750, 5487]),
+    ],
+)
+def test_cell_positions(rel_widths, col_width, expected):
+    """The positions are those of r2rtf."""
+    positions = Utils._cell_positions(rel_widths, col_width)
+    twips = [Utils._inch_to_twip(position) for position in positions]
+    assert twips[: len(expected)] == expected
+
+
 def test_prepare_dataframe_slices_col_rel_width():
     """Test that prepare_dataframe_for_body_encoding correctly slices col_rel_width."""
     service = RTFEncodingService()

@@ -9,7 +9,10 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import numpy as np
+import polars as pl
 import pytest
+from pydantic import ValidationError
 
 from rtflite.figure import rtf_read_figure
 from rtflite.input import RTFFigure
@@ -42,10 +45,28 @@ class TestRTFFigureService:
             f"{{\\pict\\{code}\\picwgoal7200\\pichgoal5040 01ff}}\\par}}"
         ]
 
-    def test_last_dimension_is_repeated(self, tmp_path):
-        figures = self.encode(tmp_path, 3, fig_width=[4, 5], fig_height=[3])
+    @pytest.mark.parametrize(
+        "fig_height", [3, [3], (3, 3, 3), np.int64(3), pl.Series([3, 3, 3])]
+    )
+    def test_one_size_or_a_size_for_each_figure(self, tmp_path, fig_height):
+        figures = self.encode(tmp_path, 3, fig_width=[4, 5, 6], fig_height=fig_height)
         sizes = [re.findall(r"goal(\d+)", figure) for figure in figures]
-        assert sizes == [["5760", "4320"], ["7200", "4320"], ["7200", "4320"]]
+        assert sizes == [["5760", "4320"], ["7200", "4320"], ["8640", "4320"]]
+
+    @pytest.mark.parametrize(
+        ("n_figures", "values", "expected"),
+        [
+            (4, [6, 3], "length 2, expected 1 or 4"),
+            (3, [6, 3], "length 2, expected 1 or 3"),
+            (2, [6, 3, 2, 1], "length 4, expected 1 or 2"),
+            (2, [], "length 0, expected 1 or 2"),
+            (1, [6, 3], "length 2, expected 1 \\[type"),
+        ],
+    )
+    @pytest.mark.parametrize("name", ["fig_width", "fig_height"])
+    def test_wrong_number_of_sizes(self, tmp_path, name, n_figures, values, expected):
+        with pytest.raises(ValidationError, match=f"{name} has {expected}"):
+            self.encode(tmp_path, n_figures, **{name: values})
 
 
 class TestRTFReadFigure:

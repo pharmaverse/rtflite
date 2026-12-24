@@ -1,5 +1,6 @@
 """RTF syntax generation utilities."""
 
+import re
 from collections.abc import Sequence
 
 from ..core.constants import RTFConstants
@@ -9,8 +10,12 @@ class RTFSyntaxGenerator:
     """Central RTF syntax generator for common RTF operations."""
 
     @staticmethod
-    def generate_font_table() -> str:
-        """Generate RTF font table using system fonts.
+    def generate_font_table(content: str = "") -> str:
+        """Generate the RTF font table.
+
+        Args:
+            content: The RTF content of the document. Like in r2rtf, the font SimSun is
+                only in the table if the content uses it.
 
         Returns:
             RTF font table string
@@ -18,20 +23,18 @@ class RTFSyntaxGenerator:
         from ..row import Utils
 
         font_types = Utils._font_type()
-        font_rtf = [f"\\f{i}" for i in range(10)]
-        font_style = font_types["style"]
-        font_name = font_types["name"]
-        font_charset = font_types["charset"]
-
-        font_table = RTFConstants.Control.FONT_TABLE_START
-        for rtf, style, name, charset in zip(
-            font_rtf, font_style, font_name, font_charset, strict=True
-        ):
-            font_table = (
-                font_table + "{" + rtf + style + charset + "\\fprq2 " + name + ";}\n"
+        fonts = [
+            f"{{{code}{style}{charset}\\fprq2 {name};}}\n"
+            for code, style, charset, name in zip(
+                font_types["rtf_code"],
+                font_types["style"],
+                font_types["charset"],
+                font_types["name"],
+                strict=True,
             )
-        font_table += "}"
-        return font_table
+            if name != "SimSun" or re.search(rf"{re.escape(code)}(?![0-9])", content)
+        ]
+        return f"{RTFConstants.Control.FONT_TABLE_START}{''.join(fonts)}}}"
 
     @staticmethod
     def generate_color_table(used_colors: Sequence[str] | None = None) -> str:

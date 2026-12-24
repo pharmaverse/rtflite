@@ -16,6 +16,8 @@ If the last page has no space for the footnote or source, up to three rows are m
 
 All text can have several lines, because it has line breaks or because it is long. rtflite estimates the number of lines from the width of the text with the font, font size, and indentation. Use `cell_nrow` of `RTFBody`, `RTFColumnHeader`, `RTFFootnote`, or `RTFSource` to define the number of lines if the estimate is wrong.
 
+The width is measured with fonts that are included in rtflite and have the same metrics as the fonts of the document. These fonts do not have all characters. Wide characters, such as Chinese, Japanese, and Korean ones, full-width forms, and emoji, are as wide as the font size. Other characters that the font does not have, such as half-width katakana, have half of this width. A line of text can break before and after East Asian characters. The real width depends on the font that a program uses for these characters.
+
 ```python
 import polars as pl
 

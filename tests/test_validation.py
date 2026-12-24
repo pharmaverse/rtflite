@@ -1,7 +1,9 @@
 """Invalid arguments are errors that name the argument."""
 
 import re
+from decimal import Decimal
 
+import numpy as np
 import polars as pl
 import pytest
 from pydantic import ValidationError
@@ -66,6 +68,28 @@ def test_unknown_argument_of_figure(figure):
         rtf.RTFFigure(figures=figure, width=5)
 
 
+@pytest.mark.parametrize(
+    ("component", "name"),
+    [
+        (component, name)
+        for component in (rtf.RTFColumnHeader, rtf.RTFFootnote, rtf.RTFSource)
+        for name in (
+            "border_first",
+            "border_last",
+            "border_color_first",
+            "border_color_last",
+        )
+    ]
+    + [(rtf.RTFFootnote, "col_rel_width"), (rtf.RTFSource, "col_rel_width")],
+)
+def test_arguments_of_the_body_only(component, name):
+    """Arguments without an effect are not accepted."""
+    value = {"border_color": "red", "col_rel": 1}.get(name.rpartition("_")[0], "single")
+    getattr(rtf.RTFBody(**{name: value}), name)
+    with pytest.raises(ValidationError, match=rf"\n{name}\n.*Extra inputs"):
+        component(text="Text", **{name: value})
+
+
 INVALID_VALUES = [
     (rtf.RTFPage, "orientation", "sideways"),
     (rtf.RTFPage, "width", 0),
@@ -82,13 +106,14 @@ INVALID_VALUES = [
     (rtf.RTFPage, "page_source", "none"),
     (rtf.RTFTitle, "text", 1),
     (rtf.RTFTitle, "text_indent_reference", "margin"),
-    (rtf.RTFTitle, "text_font", 11),
+    (rtf.RTFTitle, "text_font", 12),
     (rtf.RTFTitle, "text_font_size", 0),
     (rtf.RTFTitle, "text_format", ["b", "x"]),
     (rtf.RTFTitle, "text_color", "redd"),
     (rtf.RTFTitle, "text_background_color", "redd"),
     (rtf.RTFTitle, "text_justification", "left"),
     (rtf.RTFTitle, "text_space", 0),
+    (rtf.RTFBody, "text_space", 1.2),
     (rtf.RTFTitle, "text_justification", [["l", "c"], ["r", "c"]]),
     (rtf.RTFFootnote, "text_justification", [["l", "c"], ["r", "c"]]),
     (rtf.RTFFootnote, "as_table", 1),
@@ -107,8 +132,37 @@ INVALID_VALUES = [
     (rtf.RTFColumnHeader, "border_top", "invalid"),
 ]
 
+INVALID_TYPES = [
+    (rtf.RTFPage, "nrow", "12"),
+    (rtf.RTFPage, "nrow", True),
+    (rtf.RTFPage, "width", "8.5"),
+    (rtf.RTFPage, "width", True),
+    (rtf.RTFPage, "margin", ["1"] * 6),
+    (rtf.RTFPage, "margin", [True] * 6),
+    (rtf.RTFPage, "use_color", "yes"),
+    (rtf.RTFPage, "use_color", 1),
+    (rtf.RTFTitle, "text_font", True),
+    (rtf.RTFTitle, "text_font_size", ["9"]),
+    (rtf.RTFTitle, "text_hyphenation", "off"),
+    (rtf.RTFFootnote, "as_table", "yes"),
+    (rtf.RTFSource, "text_indent_left", "10"),
+    (rtf.RTFBody, "as_colheader", "off"),
+    (rtf.RTFBody, "last_row", 0),
+    (rtf.RTFBody, "text_convert", "n"),
+    (rtf.RTFBody, "text_font", True),
+    (rtf.RTFBody, "text_font_size", "9"),
+    (rtf.RTFBody, "text_space", "1"),
+    (rtf.RTFBody, "text_indent_left", [[0, True]]),
+    (rtf.RTFBody, "border_width", "15"),
+    (rtf.RTFBody, "cell_height", np.True_),
+    (rtf.RTFBody, "cell_nrow", True),
+    (rtf.RTFBody, "col_rel_width", ["1", "2"]),
+]
 
-@pytest.mark.parametrize(("component", "name", "value"), INVALID_VALUES)
+
+@pytest.mark.parametrize(
+    ("component", "name", "value"), [*INVALID_VALUES, *INVALID_TYPES]
+)
 class TestInvalidValues:
     def test_argument(self, component, name, value):
         with pytest.raises(ValidationError, match=rf"\n{name}\b"):
@@ -135,6 +189,62 @@ class TestInvalidValues:
 def test_invalid_figure(figure, name, value):
     with pytest.raises(ValidationError, match=rf"\n{name}\b"):
         rtf.RTFFigure(**{"figures": figure, name: value})
+
+
+@pytest.mark.parametrize(("component", "name", "value"), INVALID_TYPES)
+def test_message_for_wrong_type(component, name, value):
+    with pytest.raises(ValidationError, match="Expected (a number|True or False), got"):
+        component(**{name: value})
+
+
+@pytest.mark.parametrize("dtype", ["int64", "uint8", "float64", "float32"])
+def test_numbers_of_numpy(dtype):
+    """Results of NumPy and pandas are numbers, but not `int` or `float`."""
+    two = np.dtype(dtype).type(2)
+    assert rtf.RTFPage(nrow=two).nrow == 2
+    assert rtf.RTFPage(width=two, col_width=two, margin=[two] * 6).margin == [2.0] * 6
+    assert rtf.RTFPage(width=two * 4).col_width == 5.75
+    assert rtf.RTFTitle(text_font=two, text_font_size=[two]).text_font == [2]
+    body = rtf.RTFBody(
+        text_font=[two, 1],
+        text_space=two,
+        border_width=two,
+        col_rel_width=[two, 1],
+        rows_per_page=np.array([two, two]),
+    )
+    assert body.rows_per_page == [2, 2]
+    assert body.text_font == [[2, 1]]
+    assert body.text_space == body.border_width == [[2]]
+    assert body.col_rel_width == [2, 1]
+    assert type(body.text_font[0][0]) is type(body.border_width[0][0]) is int
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"page_by": ["a", "b"]},
+        {"subline_by": ["a", "b"]},
+        {"page_by": "a", "subline_by": "b"},
+    ],
+)
+def test_all_columns_are_groups(body):
+    data = pl.DataFrame({"a": ["x"], "b": ["y"]})
+    with pytest.raises(ValueError, match="All columns of df are in `page_by`"):
+        rtf.RTFDocument(df=data, rtf_body=rtf.RTFBody(**body))
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_booleans_of_numpy(value):
+    assert rtf.RTFPage(use_color=np.bool_(value)).use_color is value
+    body = rtf.RTFBody(as_colheader=np.bool_(value), text_convert=[np.bool_(value)])
+    assert (body.as_colheader, body.text_convert) == (value, [[value]])
+    footnote = rtf.RTFFootnote(text="Note", as_table=np.bool_(value))
+    assert footnote == rtf.RTFFootnote(text="Note", as_table=value)
+
+
+def test_decimal_numbers():
+    """The type of values in a decimal column of polars."""
+    assert rtf.RTFPage(width=Decimal("8.5")).col_width == 6.25
 
 
 def test_message_has_allowed_values():
