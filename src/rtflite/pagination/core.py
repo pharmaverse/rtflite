@@ -546,6 +546,8 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
     """
     if component is None or not component.text:
         return 0
+    if cell_nrow := getattr(component, "cell_nrow", None):
+        return sum(value for row in cell_nrow for value in row)
 
     n_lines = 0
     for i, value in enumerate(component.text):

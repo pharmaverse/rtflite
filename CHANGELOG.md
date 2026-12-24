@@ -29,6 +29,8 @@
 - Export `rtf_read_figure()` (#249).
 - Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
   example `rows_per_page=[5, 6]` (#316).
+- `cell_nrow` of `RTFFootnote` and `RTFSource` defines the lines that are counted for
+  page breaks. Before, it had no effect (#297).
 
 ### Breaking changes
 

@@ -445,8 +445,9 @@ class TableAttributes(TextAttributes):
     cell_nrow: list[list[PositiveInt]] | None = Field(
         default=None,
         description=(
-            "Number of lines of each row of the table body, which is used for page "
-            "breaks. By default, it is estimated from the text"
+            "Number of lines of each row of the table body, or of the footnote or "
+            "source, which is used for page breaks. By default, it is estimated from "
+            "the text"
         ),
     )
 

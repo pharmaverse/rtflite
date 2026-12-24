@@ -14,7 +14,7 @@ rtflite divides long tables into pages. Each page has its own title, column head
 
 If the last page has no space for the footnote or source, up to three rows are moved to a new page. An `nrow` without space for one row is an error.
 
-All text can have several lines, because it has line breaks or because it is long. rtflite estimates the number of lines from the width of the text with the font, font size, and indentation. Use `RTFBody(cell_nrow=...)` to define the number of lines of the rows if the estimate is wrong.
+All text can have several lines, because it has line breaks or because it is long. rtflite estimates the number of lines from the width of the text with the font, font size, and indentation. Use `cell_nrow` of `RTFBody`, `RTFFootnote`, or `RTFSource` to define the number of lines if the estimate is wrong.
 
 ```python
 import polars as pl

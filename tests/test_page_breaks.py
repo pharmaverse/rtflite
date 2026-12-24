@@ -112,6 +112,28 @@ class TestRowsPerPage:
         df = pl.DataFrame({"x": ["1\n2\n3"] * 26})
         assert count_rows(df=df, rtf_body=rtf.RTFBody(cell_nrow=1)) == [27]
 
+    @pytest.mark.parametrize("component", ["footnote", "source"])
+    @pytest.mark.parametrize("as_table", [True, False])
+    def test_cell_nrow_of_footnote_and_source(self, component, as_table):
+        cls = {"footnote": rtf.RTFFootnote, "source": rtf.RTFSource}[component]
+        kwargs = {
+            "df": pl.DataFrame({"x": range(16)}),
+            "rtf_column_header": [],
+            "rtf_page": rtf.RTFPage(nrow=10, **{f"page_{component}": "all"}),
+        }
+
+        def count(**attributes) -> list[int]:
+            text = cls(text=["1", "2"], as_table=as_table, **attributes)
+            document = rtf.RTFDocument(**{f"rtf_{component}": text}, **kwargs)
+            return [
+                sum(cell.isdigit() for (cell, *_) in page if "line" not in cell)
+                for page in get_rows(document)
+            ]
+
+        assert count() == [8, 8]
+        assert count(cell_nrow=5) == [5, 5, 5, 1]
+        assert count(cell_nrow=1) == [9, 7]
+
     def test_row_does_not_fit_on_the_page(self):
         df = numbers(20).with_columns(
             x=pl.when(pl.col("id") == 5).then(pl.lit("\n".join("12345"))).otherwise("x")
