@@ -5,8 +5,10 @@ for embedding in RTF documents.
 """
 
 import mimetypes
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
+
+from .paths import get_input_paths
 
 
 def rtf_read_figure(
@@ -29,24 +31,13 @@ def rtf_read_figure(
         FileNotFoundError: If any image file cannot be found
         ValueError: If image format is not supported
     """
-    # Ensure file_paths is a list
-    if isinstance(file_paths, (str, Path)):
-        file_paths = [file_paths]
-    if not isinstance(file_paths, Iterable):
-        raise TypeError(
-            "`file_paths` must be a path or a list of paths, got "
-            f"{type(file_paths).__name__}"
-        )
-
     figure_data = []
     figure_formats = []
 
-    for file_path in file_paths:
-        path = Path(file_path)
-
+    for path in get_input_paths(file_paths, "file_paths"):
         # Check if file exists
         if not path.exists():
-            raise FileNotFoundError(f"Image file not found: {file_path}")
+            raise FileNotFoundError(f"Image file not found: {path}")
 
         # Determine format and read data
         img_format = get_image_format(path)

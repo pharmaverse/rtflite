@@ -89,9 +89,9 @@ class TestRTFColumnHeaderHelpers:
         assert "border_left" in defaults
         assert "cell_vertical_justification" in defaults
         assert "text_convert" in defaults
-        assert defaults["border_left"] == ["single"]
-        assert defaults["cell_vertical_justification"] == ["bottom"]
-        assert defaults["text_convert"] == [True]
+        assert defaults["border_left"] == [["single"]]
+        assert defaults["cell_vertical_justification"] == [["bottom"]]
+        assert defaults["text_convert"] == [[True]]
 
 
 class TestRTFBodyDefaults:

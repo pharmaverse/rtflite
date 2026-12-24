@@ -15,13 +15,13 @@ from pydantic import (
     ConfigDict,
     Field,
     SerializerFunctionWrapHandler,
-    ValidationError,
     ValidationInfo,
     field_validator,
     model_serializer,
     model_validator,
 )
 
+from .attributes import keep_values_after_error
 from .convert import LibreOfficeConverter
 from .dataframe import to_polars
 from .input import (
@@ -268,7 +268,7 @@ class RTFDocument(BaseModel):
 
         if self.df is None:
             for name in ("rtf_column_header", "rtf_body"):
-                if name in self.model_fields_set:
+                if getattr(self, name) != self._get_default(name):
                     raise ValueError(
                         f"`{name}` is for tables, and cannot be used with `rtf_figure`"
                     )
@@ -307,6 +307,10 @@ class RTFDocument(BaseModel):
             ):
                 self._validate_section_columns(section_df, section_body, i)
         else:
+            if isinstance(self.rtf_body, list):
+                raise ValueError(
+                    "When df is a single DataFrame, rtf_body must be a single RTFBody"
+                )
             self._validate_section_columns(self.df, self.rtf_body, 0)
 
     def _validate_section_columns(self, df, body, section_index):
@@ -351,18 +355,14 @@ class RTFDocument(BaseModel):
     def __setattr__(self, name: str, value: Any) -> None:
         is_default = value is None and name in _REQUIRED_COMPONENTS
         if is_default:
-            value = type(self).model_fields[name].get_default(call_default_factory=True)
-
-        previous, previous_set = dict(self.__dict__), set(self.model_fields_set)
-        try:
+            value = self._get_default(name)
+        with keep_values_after_error(self):
             super().__setattr__(name, value)
-        except ValidationError:
-            # Validators of the model run after the value is assigned
-            self.__dict__.update(previous)
-            self.model_fields_set.intersection_update(previous_set)
-            raise
         if is_default:
             self.model_fields_set.discard(name)
+
+    def _get_default(self, name: str) -> Any:
+        return type(self).model_fields[name].get_default(call_default_factory=True)
 
     @model_serializer(mode="wrap")
     def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -561,11 +561,11 @@ class RTFDocument(BaseModel):
         target_path = get_output_path(file_path)
         if converter is None:
             converter = LibreOfficeConverter()
-        elif not hasattr(converter, "convert"):
+        elif isinstance(converter, type) or not hasattr(converter, "convert"):
+            path = repr(str(converter)) if isinstance(converter, (str, Path)) else ""
             raise TypeError(
                 "`converter` must be a LibreOfficeConverter, for example "
-                f"`LibreOfficeConverter({str(converter)!r})`, got "
-                f"{type(converter).__name__}"
+                f"`LibreOfficeConverter({path})`, got {type(converter).__name__}"
             )
 
         with (

@@ -2,8 +2,9 @@
 
 import math
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from numbers import Number
-from typing import Annotated, Any
+from typing import Annotated, Any, ClassVar
 
 import polars as pl
 from pydantic import (
@@ -194,22 +195,44 @@ def check_color(color: str, label: str) -> str:
     return color
 
 
+@contextmanager
+def keep_values_after_error(model: BaseModel) -> Iterator[None]:
+    """Keep the values of a model if an assignment fails.
+
+    Validators of the model run after the value is assigned.
+    """
+    values, names = dict(model.__dict__), set(model.model_fields_set)
+    try:
+        yield
+    except Exception:
+        model.__dict__.update(values)
+        model.model_fields_set.intersection_update(names)
+        raise
+
+
 class RTFComponent(BaseModel):
     """Base class for the components of a document.
 
     Unknown arguments are errors, and None is the default value of each argument. An
-    assignment has the result of the same value in the constructor, because some default
-    values depend on other values.
+    assignment has the result of the same value in the constructor.
 
     Each component defines `__init__()` again. Type checkers would use the types of the
     fields otherwise, which are the types after the conversion of a single value.
     """
 
-    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
+    model_config = ConfigDict(
+        arbitrary_types_allowed=True, extra="forbid", validate_assignment=True
+    )
+
+    # The arguments that change default values of other arguments
+    _CHANGES_DEFAULTS: ClassVar[frozenset[str]] = frozenset()
 
     @classmethod
     def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
-        """Get the defaults that depend on the class or on the given values."""
+        """Get the defaults that depend on the class or on the given values.
+
+        They have the same form as the values of a component.
+        """
         return {}
 
     def __init__(self, **data: Any) -> None:
@@ -223,23 +246,40 @@ class RTFComponent(BaseModel):
         self.model_fields_set.intersection_update(given)
 
     def __setattr__(self, name: str, value: Any) -> None:
-        if name.startswith("_"):
-            super().__setattr__(name, value)
+        if name not in type(self).model_fields or not (
+            value is None or name in self._CHANGES_DEFAULTS
+        ):
+            with keep_values_after_error(self):
+                super().__setattr__(name, value)
             return
-        values = {name: getattr(self, name) for name in self.model_fields_set}
-        component = type(self)(**(values | {name: value}))
+
+        component = type(self).__new__(type(self))
+        # A subclass can have other arguments in its constructor
+        RTFComponent.__init__(component, **(self._get_set_values() | {name: value}))
         self.__dict__.update(component.__dict__)
         self.model_fields_set.clear()
         self.model_fields_set.update(component.model_fields_set)
 
+    def _get_set_values(self) -> dict[str, Any]:
+        """Get the values of the user, and the default values that were modified."""
+        values = {name: getattr(self, name) for name in self.model_fields_set}
+        defaults = {
+            name: field.get_default(call_default_factory=True)
+            for name, field in type(self).model_fields.items()
+        } | self._get_defaults(values)
+        return values | {
+            name: getattr(self, name)
+            for name in defaults.keys() - values.keys()
+            if getattr(self, name) != defaults[name]
+        }
+
     @model_serializer(mode="wrap")
     def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         """Get the values that are set, which create the same component."""
-        return {
-            name: value
-            for name, value in handler(self).items()
-            if name in self.model_fields_set
-        }
+        # Pydantic 2.1 tries other types here, which the handler rejects
+        values = handler(self)
+        names = self._get_set_values()
+        return {name: value for name, value in values.items() if name in names}
 
 
 # Attributes of a paragraph, which can have several lines

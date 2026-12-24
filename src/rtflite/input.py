@@ -2,7 +2,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from numbers import Number
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 
@@ -40,18 +40,27 @@ def _to_lines(text: Any) -> Any:
     """Convert a text, or a column of a data frame, to a list. Keep other types."""
     if isinstance(text, str):
         return [text]
-    if isinstance(text, tuple):
-        return list(text)
+    return _to_list(text)
+
+
+def _to_list(values):
+    """Convert a tuple, or a column of a data frame, to a list. Keep other types."""
+    if isinstance(values, tuple):
+        return list(values)
     # Series of polars and pandas, and arrays with one dimension
-    if hasattr(text, "__array__") and len(getattr(text, "shape", ())) == 1:
-        return text.to_list() if hasattr(text, "to_list") else text.tolist()
-    return text
+    if hasattr(values, "__array__") and len(getattr(values, "shape", ())) == 1:
+        return values.to_list() if hasattr(values, "to_list") else values.tolist()
+    return values
 
 
 # "page" is an earlier name for "page_margin"
 IndentReference = Annotated[
     Literal["table", "page_margin"],
-    BeforeValidator(lambda value: "page_margin" if value == "page" else value),
+    BeforeValidator(
+        lambda value: (
+            "page_margin" if isinstance(value, str) and value == "page" else value
+        )
+    ),
 ]
 
 _INDENT_REFERENCE_DESCRIPTION = (
@@ -114,7 +123,7 @@ class DefaultsFactory:
         del defaults["text_hyphenation"]
         defaults.update(
             {
-                "text": "Page \\pagenumber of \\pagefield",
+                "text": ["Page \\pagenumber of \\pagefield"],
                 "text_font_size": [12],
                 "text_justification": ["r"],
                 "text_convert": [True],
@@ -378,10 +387,14 @@ class RTFPage(RTFComponent):
     def validate_border_color(cls, v):
         return v if v is None else check_color(v, "border color")
 
+    _CHANGES_DEFAULTS: ClassVar[frozenset[str]] = frozenset({"orientation", "width"})
+
     @classmethod
     def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
-        is_landscape = given.get("orientation") == "landscape"
-        orientation = "landscape" if is_landscape else "portrait"
+        orientation = given.get("orientation")
+        # An invalid orientation is reported by the validation
+        if not isinstance(orientation, str) or orientation not in _PAGE_DEFAULTS:
+            orientation = "portrait"
         defaults = dict(_PAGE_DEFAULTS[orientation])
         # An invalid width is reported by the validation
         with suppress(TypeError, ValueError):
@@ -539,6 +552,8 @@ class RTFTableTextComponent(CellAttributes):
         # An empty text means that there is no footnote or source
         lines = _to_lines(v)
         return [] if isinstance(lines, list) and lines == [""] else lines
+
+    _CHANGES_DEFAULTS: ClassVar[frozenset[str]] = frozenset({"as_table"})
 
     @classmethod
     def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
@@ -797,26 +812,26 @@ class RTFColumnHeader(CellAttributes):
     @classmethod
     def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
         return {
-            "border_left": ["single"],
-            "border_right": ["single"],
-            "border_top": ["single"],
-            "border_bottom": [""],
-            "border_width": [15],
-            "cell_height": [0.15],
-            "cell_justification": ["c"],
-            "cell_vertical_justification": ["bottom"],
-            "text_font": [1],
-            "text_format": [""],
-            "text_font_size": [9],
-            "text_justification": ["c"],
-            "text_indent_first": [0],
-            "text_indent_left": [0],
-            "text_indent_right": [0],
-            "text_space": [1],
-            "text_space_before": [15],
-            "text_space_after": [15],
-            "text_hyphenation": [False],
-            "text_convert": [True],
+            "border_left": [["single"]],
+            "border_right": [["single"]],
+            "border_top": [["single"]],
+            "border_bottom": [[""]],
+            "border_width": [[15]],
+            "cell_height": [[0.15]],
+            "cell_justification": [["c"]],
+            "cell_vertical_justification": [["bottom"]],
+            "text_font": [[1]],
+            "text_format": [[""]],
+            "text_font_size": [[9]],
+            "text_justification": [["c"]],
+            "text_indent_first": [[0]],
+            "text_indent_left": [[0]],
+            "text_indent_right": [[0]],
+            "text_space": [[1]],
+            "text_space_before": [[15]],
+            "text_space_after": [[15]],
+            "text_hyphenation": [[False]],
+            "text_convert": [[True]],
         }
 
     def __init__(self, **data: Any) -> None:
@@ -940,8 +955,7 @@ class RTFBody(TableAttributes):
     def convert_rows_per_page(cls, v):
         if isinstance(v, Number):
             return [v]
-        # Arrays of numpy, and Series
-        return list(v) if hasattr(v, "__array__") else v
+        return _to_list(v)
 
     @model_validator(mode="after")
     def validate_page_by_logic(self):

@@ -101,6 +101,60 @@ def test_assignment_is_like_the_constructor(component, values):
     assert assigned == component()
 
 
+def test_modified_default_values(figure):
+    """A default value that is modified, and not assigned, is a value of the user."""
+    page = rtf.RTFPage()
+    page.margin[0] = 3
+    page.nrow = 30
+    assert page.margin[0] == 3
+    page.orientation = "landscape"
+    assert page.margin[0] == 3
+    assert page.width == 11
+
+    document = rtf.RTFDocument(df=DATA)
+    document.rtf_body.text_font_size[0][0] = 14.0
+    assert rtf.RTFBody(**document.rtf_body.model_dump()).text_font_size == [[14]]
+    copied = rtf.RTFDocument(**document.model_dump())
+    assert copied.rtf_encode() == document.rtf_encode()
+    document.rtf_body.text_font_size = None
+    assert document.rtf_encode() == rtf.RTFDocument(df=DATA).rtf_encode()
+
+    # Other default values are not values of the user
+    components = [component() for component in COMPONENTS]
+    for component in (*components, rtf.RTFFigure(figures=figure)):
+        assert component.model_dump().keys() == component.model_fields_set
+
+
+def test_subclass_with_other_arguments():
+    class StudyFootnote(rtf.RTFFootnote):
+        def __init__(self, study, **data):
+            super().__init__(text=f"Study {study}", **data)
+            self.text_format = "b"
+
+    footnote = StudyFootnote("001", text_font=4)
+    footnote.as_table = False
+    footnote.text_font = None
+    expected = rtf.RTFFootnote(text="Study 001", text_format="b", as_table=False)
+    assert footnote.model_dump() == expected.model_dump()
+    assert footnote.border_left == expected.border_left
+    assert type(footnote) is StudyFootnote
+
+
+def test_rejected_assignment_to_a_document():
+    """The values that are set by the user are the same as before."""
+    tables = {"df": [DATA, DATA], "rtf_body": [rtf.RTFBody(), rtf.RTFBody()]}
+    document = rtf.RTFDocument(**tables)
+    expected = document.rtf_encode()
+    headers = [[rtf.RTFColumnHeader(text="a | b")], None, None]
+    for name, value in (("rtf_column_header", headers), ("df", DATA)):
+        with pytest.raises(ValueError):
+            setattr(document, name, value)
+        assert document.model_fields_set == set(tables)
+        assert document.rtf_encode() == expected
+    with pytest.raises(ValueError, match="rtf_body must be a single RTFBody"):
+        document.df = DATA
+
+
 def test_assignment_to_a_component_of_a_document():
     document = rtf.RTFDocument(df=DATA)
     document.rtf_page.orientation = "landscape"
@@ -230,6 +284,22 @@ def test_nested_values_for_lines(component):
     )
 
 
+@pytest.mark.parametrize("value", [pl.Series(["table"]), DATA, np.array(5)])
+@pytest.mark.parametrize(
+    ("component", "name"),
+    [
+        (rtf.RTFPage, "orientation"),
+        (rtf.RTFTitle, "text_indent_reference"),
+        (rtf.RTFFootnote, "text_indent_reference"),
+        (rtf.RTFFootnote, "as_table"),
+        (rtf.RTFBody, "rows_per_page"),
+    ],
+)
+def test_column_as_a_single_value(component, name, value):
+    with pytest.raises(ValueError, match=rf"\n{name}\b"):
+        component(**{name: value})
+
+
 def test_empty_column_widths():
     for kwargs in (
         {"rtf_body": rtf.RTFBody(col_rel_width=[])},
@@ -251,6 +321,8 @@ def test_components_of_tables_with_a_figure(figure):
             rtf.RTFDocument(rtf_figure=rtf_figure, **kwargs)
         document = rtf.RTFDocument(rtf_figure=rtf_figure, **{name: None})
         assert document == rtf.RTFDocument(rtf_figure=rtf_figure)
+    # The default components have no effect
+    assert rtf.RTFDocument(**dict(document)).rtf_encode() == document.rtf_encode()
 
 
 def test_columns_assigned_after_construction():
@@ -272,8 +344,18 @@ def test_wrong_types_of_functions(tmp_path):
         rtf.RTFFigure(figures=text)
     for function, name in (
         (lambda: rtf.rtf_read_figure(None), "file_paths"),
+        (lambda: rtf.rtf_read_figure([None]), "file_paths"),
         (lambda: rtf.assemble_rtf(None, tmp_path / "out.rtf"), "input_files"),
+        (lambda: rtf.assemble_rtf([None], tmp_path / "out.rtf"), "input_files"),
         (lambda: rtf.get_string_width(None), "text"),
+        (lambda: rtf.get_string_width("a", font_size="9"), "font_size"),
+        (lambda: rtf.get_string_width("a", font_size=True), "font_size"),
+        (
+            lambda: rtf.RTFDocument(df=DATA).write_pdf(
+                tmp_path / "out.pdf", converter=rtf.LibreOfficeConverter
+            ),
+            "converter",
+        ),
         (
             lambda: rtf.RTFDocument(df=DATA).write_pdf(
                 tmp_path / "out.pdf", converter="/usr/bin/soffice"

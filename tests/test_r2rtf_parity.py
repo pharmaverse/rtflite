@@ -1038,8 +1038,13 @@ def test_footnote_lines_with_braces_and_backslash(r_snapshot):
     # library(r2rtf)
     # data.frame(a = "v") |>
     #   rtf_body() |>
-    #   rtf_footnote(c("Program: C:\\study\\prog\\", "{N} = subjects", "x^2")) |>
-    #   rtf_source(c("First line", "{N} = n"), as_table = TRUE, text_convert = FALSE) |>
+    #   rtf_footnote(c(
+    #     "Program: C:\\study\\prog\\", "{N} = subjects", "x^2", "a\\_b \\^ c"
+    #   )) |>
+    #   rtf_source(
+    #     c("First line", "{N} = n", "a\\_b \\^ c"),
+    #     as_table = TRUE, text_convert = FALSE
+    #   ) |>
     #   rtf_encode() |>
     #   write_rtf(tempfile()) |>
     #   readLines() |>
@@ -1048,10 +1053,17 @@ def test_footnote_lines_with_braces_and_backslash(r_snapshot):
     document = rtf.RTFDocument(
         df=pl.DataFrame({"a": ["v"]}),
         rtf_footnote=rtf.RTFFootnote(
-            text=["Program: C:\\study\\prog\\", "{N} = subjects", "x^2"]
+            text=[
+                "Program: C:\\study\\prog\\",
+                "{N} = subjects",
+                "x^2",
+                "a\\_b \\^ c",
+            ]
         ),
         rtf_source=rtf.RTFSource(
-            text=["First line", "{N} = n"], as_table=True, text_convert=False
+            text=["First line", "{N} = n", "a\\_b \\^ c"],
+            as_table=True,
+            text_convert=False,
         ),
     )
     assert_parity(r_snapshot, document, "footnote_lines_with_braces_and_backslash")
