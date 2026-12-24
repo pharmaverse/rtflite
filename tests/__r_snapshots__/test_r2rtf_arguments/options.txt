@@ -1,10 +1,10 @@
 text_font: 1|2|3|4|5|6|7|8|9|10|11
 text_format: |b|i|u|s|^|_
 text_justification: l|c|r|d|j
-border_top: |single|double|dot|dash|small dash|dot dash|dot dot|dotted|dashed|small-dash|dash-dotted|dash-dot-dotted
+border_top: |single|double|dot|dash|small dash|dot dash|dot dot|thick|triple|wavy|double-wavy|striped|embossed|engraved|frame|dotted|dashed|small-dash|dash-dotted|dash-dot-dotted
 cell_vertical_justification: top|middle|bottom|merge_first|merge_rest|center
 text_indent_reference: table|page_margin
 cell_justification: l|c|r
-text_color: black
-text_background_color: black
-border_color_top: black
+text_color: empty|black
+text_background_color: empty|black
+border_color_top: empty|black
