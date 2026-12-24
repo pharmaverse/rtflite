@@ -231,6 +231,29 @@ class TestDocument:
         assert color_of(output, "hot") == RED
         assert color_of(output, "cold") == BLUE
 
+    @pytest.mark.parametrize(
+        "style",
+        [
+            {"format": "b"},
+            {"font_size": 12},
+            {"color": "red"},
+            {"background_color": "yellow"},
+            {"color": "red", "background_color": "yellow", "format": "b"},
+        ],
+    )
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("{.x {1, 2}}", " {1, 2}}}\\cell"),
+            ("{.x \\{1, 2\\}}", " \\{1, 2\\}}}\\cell"),
+            ("{.x a {1, 2}}", " a \\{1, 2\\}}}\\cell"),
+        ],
+    )
+    def test_braces_after_a_tag(self, style, text, expected):
+        """Braces directly after a tag are RTF code with every style."""
+        df = pl.DataFrame({"a": [rtf.rich_text(text, {".x": style})]})
+        assert expected in rtf.RTFDocument(df=df).rtf_encode()
+
     def test_black_background_is_visible(self):
         theme = {".zebra": {"color": "white", "background_color": "black"}}
         df = pl.DataFrame({"a": [rtf.rich_text("{.zebra ZEBRA}", theme)]})

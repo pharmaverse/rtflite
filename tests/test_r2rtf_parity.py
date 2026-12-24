@@ -421,6 +421,46 @@ def test_rich_text(r_snapshot):
     assert_parity(r_snapshot, document, "rich_text")
 
 
+def test_rich_text_with_braces(r_snapshot):
+    # ```{r, rich_text_with_braces}
+    # library(r2rtf)
+    # theme <- list(
+    #   .big = list(font_size = 12), .blue = list(color = "blue"),
+    #   .mark = list(color = "blue", background_color = "yellow", format = "b")
+    # )
+    # text <- c(
+    #   "{.strong {1, 2}}", "{.big {1, 2}}", "{.blue {1, 2}}", "{.mark {1, 2}}",
+    #   "{.blue \\{1, 2\\}}", "{.blue x {1, 2}}", "{.blue  a}"
+    # )
+    # data.frame(x = rtf_rich_text(text, theme)) |>
+    #   rtf_page(use_color = TRUE) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    theme = {
+        ".big": {"font_size": 12},
+        ".blue": {"color": "blue"},
+        ".mark": {"color": "blue", "background_color": "yellow", "format": "b"},
+    }
+    text = [
+        "{.strong {1, 2}}",
+        "{.big {1, 2}}",
+        "{.blue {1, 2}}",
+        "{.mark {1, 2}}",
+        "{.blue \\{1, 2\\}}",
+        "{.blue x {1, 2}}",
+        "{.blue  a}",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": rtf.rich_text(text, theme)}),
+        rtf_page=rtf.RTFPage(use_color=True),
+    )
+    assert_parity(r_snapshot, document, "rich_text_with_braces")
+
+
 def test_page_header_and_footer(r_snapshot):
     # ```{r, page_header_and_footer}
     # library(r2rtf)

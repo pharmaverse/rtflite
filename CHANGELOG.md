@@ -235,6 +235,9 @@ These changes match the output of r2rtf for the same arguments.
 - LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
   is one character or command. Before, they were displayed on the character before it
   (#400).
+- Braces directly after a tag of `rich_text()` are never displayed, like in r2rtf. Before,
+  they were displayed if the tag had a color. Use `\{` and `\}` to display them, as in
+  `{.alert \{1, 2\}}` (#399).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).

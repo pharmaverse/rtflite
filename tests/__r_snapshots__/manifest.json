@@ -91,6 +91,7 @@
     "test_r2rtf_parity/page_numbers_in_page_header": "a14d1f6384dd9754",
     "test_r2rtf_parity/page_setup_of_each_page": "1f8c9a49d7084e39",
     "test_r2rtf_parity/rich_text": "854d066356ea3797",
+    "test_r2rtf_parity/rich_text_with_braces": "070458dd93edd06e",
     "test_r2rtf_parity/simsun": "a88d4639d757eb08",
     "test_r2rtf_parity/spaces_of_column_names": "f297adae99f8eb5f",
     "test_r2rtf_parity/spaces_of_header_cells": "b628f44af3b7e434",
