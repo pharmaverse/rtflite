@@ -121,6 +121,8 @@ INVALID_VALUES = [
     (rtf.RTFBody, "border_color_left", "redd"),
     (rtf.RTFBody, "border_width", 0),
     (rtf.RTFBody, "cell_height", -1),
+    (rtf.RTFBody, "cell_height", [0.15, 0.3]),
+    (rtf.RTFBody, "cell_justification", ["l", "c"]),
     (rtf.RTFBody, "cell_nrow", 0),
     (rtf.RTFBody, "cell_justification", "j"),
     (rtf.RTFBody, "cell_vertical_justification", "left"),

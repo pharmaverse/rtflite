@@ -197,6 +197,43 @@ def test_width_matches_r2rtf(r_snapshot):
     r_snapshot.assert_match_text("\n".join(lines), name="string_width", ext=".csv")
 
 
+def test_width_of_formats_matches_r2rtf(r_snapshot):
+    # ```{r, string_width_formats}
+    # text <- c(
+    #   "Tract AVA", "n = 5 {\\b (75%)}", "{\\f3\\fs24 large {\\i italic}} text",
+    #   "{\\ul a\n{\\fs19 longer line}} b"
+    # )
+    # for (font in c(1, 4)) {
+    #   for (format in c("", "b", "i", "bi")) {
+    #     x <- structure(
+    #       text,
+    #       text_font = rep(font, 4), text_font_size = rep(9, 4),
+    #       text_format = rep(format, 4), text_indent_first = rep(0, 4)
+    #     )
+    #     width <- r2rtf:::rtf_strwidth(x)
+    #     cat(font, format, sprintf("%.2f", width), "\n")
+    #   }
+    # }
+    # ```
+    texts = [
+        "Tract AVA",
+        r"n = 5 {\b (75%)}",
+        r"{\f3\fs24 large {\i italic}} text",
+        "{\\ul a\n{\\fs19 longer line}} b",
+    ]
+    lines = []
+    for font in (1, 4):
+        for text_format in ("", "b", "i", "bi"):
+            widths = [
+                f"{get_string_width(text, font, 9, text_format=text_format):.2f}"
+                for text in texts
+            ]
+            lines.append(f"{font} {text_format} {' '.join(widths)} ")
+    r_snapshot.assert_match_text(
+        "\n".join(lines), name="string_width_formats", ext=".txt"
+    )
+
+
 def test_width_does_not_depend_on_layout_engine(monkeypatch):
     """Pillow uses a different default if its raqm library is not available."""
     from rtflite import strwidth

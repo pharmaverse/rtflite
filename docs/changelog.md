@@ -81,6 +81,8 @@ output that was not as requested.
   `nrow="12"` or `nrow=True`, and booleans can only be `True` or `False`, not `"off"`
   or `1`. Before, these values were converted (#319).
 - `text_space` can only be 1, 1.5, or 2, like in r2rtf (#319).
+- `cell_height` and `cell_justification` must be the same for all cells of a row. Before,
+  only the value of the first column was used (#319).
 - `fig_width` and `fig_height` of `RTFFigure` must have one value, or one value for
   each figure. Before, missing values were filled with the last value, and additional
   values were ignored (#322).
