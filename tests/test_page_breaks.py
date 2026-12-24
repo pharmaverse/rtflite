@@ -510,6 +510,22 @@ class TestSeveralTables:
         )
         assert len(get_rows(document)) == pages
 
+    def test_too_many_lines_without_rows(self):
+        def encode(nrow):
+            return rtf.RTFDocument(
+                df=numbers(0),
+                rtf_page=rtf.RTFPage(nrow=nrow),
+                rtf_title=rtf.RTFTitle(text=["1", "2"]),
+                rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+            ).rtf_encode()
+
+        assert "\\page{" not in encode(4)
+        message = (
+            r"at least 4 lines are required for title \(2\), column header \(1\), foot"
+        )
+        with pytest.raises(ValueError, match=message):
+            encode(3)
+
     def test_first_table_fills_the_first_page(self):
         document = rtf.RTFDocument(
             df=[

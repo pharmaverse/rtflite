@@ -11,8 +11,9 @@ from collections.abc import Iterator
 
 from .symbols import LATEX_COMMAND, LaTeXSymbolMapper
 
-# An escaped backslash does not start a command
-_LATEX_PATTERN = re.compile(rf"\\[\\{{}}]|{LATEX_COMMAND.pattern}")
+# These do not start a command: an escaped backslash, and `\lang1033`, which is an RTF
+# control word, although `\lang` is the name of a symbol
+_LATEX_PATTERN = re.compile(rf"\\[\\{{}}]|\\lang-?\d|{LATEX_COMMAND.pattern}")
 
 
 class TextConverter:

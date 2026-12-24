@@ -62,19 +62,24 @@ def _get_character_width(
 
     A program displays characters that the font does not have with another font.
     Full-width characters, such as Chinese ones and emoji, have a width of 1 em in all
-    fonts. 0.5 em is the width of half-width forms, and an estimate for other
-    characters.
+    fonts, and half-width forms of 0.5 em. The width of "n" is an estimate for other
+    characters, as in r2rtf.
     """
     # Accents that are added to a character, and characters that are not displayed
     if character > "\xff" and category(character) in ("Mn", "Me", "Cf"):
         return 0.0
-    if not character.isascii() and _get_east_asian_width(character) in "FW":
-        return 1.0
+    if not character.isascii():
+        kind = _get_east_asian_width(character)
+        if kind in "FW":
+            return 1.0
+        # The won sign U+20A9 also has this width, but it is in the fonts
+        if kind == "H" and character > "\uff00":
+            return 0.5
 
     font = _load_font(FontMapping.get_font_path(font_name, bold, italic))
     # The font has no character for U+FFFF, so this is the box of a missing glyph
     if not character.isascii() and font.getbbox(character) == font.getbbox("\uffff"):
-        return 0.5
+        character = "n"
     if font_name == "Courier New":
         # The metric-compatible font has 1229 / 2048
         return 0.6
@@ -150,9 +155,9 @@ def get_string_width(
     Uses metric-compatible fonts that match the metrics of common proprietary fonts.
 
     Characters with the East Asian width "wide" or "full-width", such as Chinese
-    characters and emoji, have a width of 1 em, which is the font size. Other
-    characters that the font does not have, such as half-width katakana, have a width
-    of 0.5 em.
+    characters and emoji, have a width of 1 em, which is the font size, and half-width
+    forms of 0.5 em. Other characters that the font does not have, such as some
+    mathematical symbols, have the width of "n".
 
     Args:
         text: The string to measure. Formatting added by `rich_text()` is used, but

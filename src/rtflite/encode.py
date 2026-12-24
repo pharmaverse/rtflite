@@ -110,7 +110,8 @@ class RTFDocument(RTFComponent):
         rtf_title: Document title(s) displayed at the top.
 
         rtf_column_header: Column headers for the table. Can be a single header
-            or list of headers for multi-row headers.
+            or list of headers for multi-row headers. By default, each table has the
+            names of its columns.
 
         rtf_body: Table body configuration including column widths, formatting,
             borders, and special features like group_by and subline_by.

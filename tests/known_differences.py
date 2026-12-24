@@ -31,17 +31,9 @@ KNOWN_DIFFERENCES = [
     ),
     KnownDifference(
         "r2rtf repeats the page setup for each table of a page",
-        snapshots="test_pagination_parity/several_tables",
+        snapshots="test_pagination_parity/several_tables*",
         r2rtf=r"(?<=\\row\\pard\n)\\paperw.*\n\\margl.*\n",
         rtflite="",
-    ),
-    KnownDifference(
-        "r2rtf writes `?` for programs without Unicode after characters of the text, "
-        "and `*` after LaTeX commands",
-        snapshots="test_r2rtf_parity/characters",
-        r2rtf=r"(\\uc1\\u-?\d+)\?",
-        rtflite=r"\1*",
-        issue=293,
     ),
 ]
 

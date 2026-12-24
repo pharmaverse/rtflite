@@ -87,6 +87,12 @@ class TestPageNumbers:
             ("\\\\totalpage", "\\\\totalpage"),
             ("\\\\\\totalpage", "\\\\9"),
             ("\\totalpages", "\\totalpages"),
+            # The number is not a part of the control word before it
+            ("\\tab\\totalpage", "\\tab 9"),
+            ("{\\b\\fs18\\pgnhardcoding}", "{\\b\\fs18 3}"),
+            ("\\tab \\pgnhardcoding", "\\tab 3"),
+            ("\\pgnhardcoding\\totalpage", "39"),
+            ("\\\\tab\\totalpage", "\\\\tab9"),
         ],
     )
     def test_insert_page_numbers(self, text, expected):

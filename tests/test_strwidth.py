@@ -342,9 +342,10 @@ class TestCharactersOfOtherFonts:
         # Chinese, Korean, full-width forms, emoji
         for character in ("\u4e2d", "\uac00", "\uff21", "\u3000", "\U0001f600"):
             assert get_string_width(character * 36, font, 9) == 4.5
-        # Half-width katakana, Thai, a character that does not exist
-        for character in ("\uff76", "\u0e01", "\ufffe"):
-            assert get_string_width(character * 36, font, 9) == 2.25
+        assert get_string_width("\uff76" * 36, font, 9) == 2.25
+        # Thai, a mathematical symbol, a character that does not exist
+        for character in ("\u0e01", "\u2ab0", "\ufffe"):
+            assert get_string_width(character, font) == get_string_width("n", font)
 
     def test_width_with_characters_of_the_font(self):
         text = "Placebo \u03b1"
@@ -391,6 +392,24 @@ class TestCharactersOfOtherFonts:
     def test_characters_fill_a_line(self):
         assert get_line_count("\u4e2d" * 36, width=18 * 9 / 72, font_size=9) == 2
         assert get_line_count("\u4e2d" * 37, width=18 * 9 / 72, font_size=9) == 3
+
+    def test_page_breaks_of_latex_commands(self):
+        """The name of a command is not displayed, unless `text_convert` is off."""
+
+        def count_pages(**attributes):
+            return (
+                rtf.RTFDocument(
+                    df=pl.DataFrame({"x": ["\\alpha \\beta \\gamma " * 6] * 39}),
+                    rtf_page=rtf.RTFPage(col_width=2),
+                    rtf_body=rtf.RTFBody(**attributes),
+                )
+                .rtf_encode()
+                .count("\\page{")
+                + 1
+            )
+
+        assert count_pages() == 1
+        assert count_pages(text_convert=False) > 1
 
     def test_page_breaks(self):
         """A page has 13 rows with 3 lines."""
