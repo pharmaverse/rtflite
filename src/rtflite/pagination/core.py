@@ -539,7 +539,7 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
         width: Width of the page without margins in inches, or of the table for text in
             a table
         indent: Space between the page margin and the table in inches, for text that is
-            not in a table
+            aligned with the side of the table, but not in a table
 
     Returns:
         Number of lines, 0 without text
@@ -563,10 +563,12 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
         )
         space = width - _CELL_PADDING
         if hasattr(component, "as_table"):
-            space -= indent + left + right
+            space -= left + right
             if component.as_table:
                 n_lines += get_line_count(text, space, font, font_size, first)
                 continue
+            if lookup_value(component.text_justification, i) in ("l", "r"):
+                space -= indent
         # Like in r2rtf, the average width of the characters gives the width of a line
         text_width = get_string_width(text, font, font_size) + first
         lengths = [len(line) for line in split_lines(text)]

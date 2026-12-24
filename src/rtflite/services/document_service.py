@@ -25,12 +25,7 @@ class RTFDocumentService:
                 return count_text_lines(component, page.col_width)
             if not hasattr(component, "as_table"):
                 return count_text_lines(component, page_width)
-            is_aligned = component.text_justification[0] in ("l", "r")
-            indent = (
-                self.encoding_service._get_table_indent(component, page)
-                if is_aligned
-                else 0
-            )
+            indent = self.encoding_service._get_table_indent(component, page)
             return count_text_lines(
                 component, page_width, indent / RTFConstants.TWIPS_PER_INCH
             )

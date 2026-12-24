@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 import rtflite as rtf
+from rtflite.strwidth import get_string_width
 
 HEADER = rtf.RTFColumnHeader(text=["ID", "X"])
 
@@ -133,6 +134,33 @@ class TestRowsPerPage:
         assert count() == [8, 8]
         assert count(cell_nrow=5) == [5, 5, 5, 1]
         assert count(cell_nrow=1) == [9, 7]
+
+    @pytest.mark.parametrize(
+        ("attributes", "expected"),
+        [
+            ({}, [8, 8]),
+            ({"text_justification": "r"}, [8, 8]),
+            ({"text_justification": "c"}, [9, 7]),
+            ({"text_indent_reference": "page_margin"}, [9, 7]),
+        ],
+    )
+    def test_footnote_starts_at_the_side_of_the_table(self, attributes, expected):
+        # The text is 8.6 inches wide. The page has 8.8 inches, or 8.55 inches without
+        # the space beside the table, which is 0.25 inches
+        text = "word " * 29 + "word"
+        footnote = rtf.RTFFootnote(text=text, as_table=False, **attributes)
+        assert 8.55 < get_string_width(text, font_size=9) < 8.8
+        assert (
+            count_rows(
+                df=pl.DataFrame({"x": range(16)}),
+                rtf_column_header=[],
+                rtf_page=rtf.RTFPage(
+                    orientation="landscape", nrow=10, page_footnote="all"
+                ),
+                rtf_footnote=footnote,
+            )
+            == expected
+        )
 
     def test_row_does_not_fit_on_the_page(self):
         df = numbers(20).with_columns(
