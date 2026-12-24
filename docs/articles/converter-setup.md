@@ -54,7 +54,16 @@ except FileNotFoundError:
 
 ### Custom installation paths
 
-If LibreOffice is installed in a non-standard location, you can specify the path:
+rtflite uses the first program that it finds:
+
+1. `soffice` or `libreoffice` in the `PATH` (on Windows, `soffice.com` first).
+2. A name with a version in the `PATH`, such as `libreoffice24.8`, with the latest
+   version first.
+3. The default installation path of the operating system, for example
+   `/usr/bin/soffice`.
+
+If LibreOffice is installed in another location, or if you have several versions, you
+can specify the path:
 
 ```python
 converter = rtf.LibreOfficeConverter(executable_path="/custom/path/to/soffice")
@@ -97,8 +106,9 @@ for available filters. Availability depends on the installed LibreOffice version
 
 ### Timeouts and isolated conversions
 
-Each LibreOffice process has a 120 second timeout, including the version check.
-For larger documents, increase the limit when creating the converter:
+Each conversion has a 120 second timeout, like the version check. LibreOffice is
+stopped after this time. For larger documents, increase the limit when creating the
+converter:
 
 ```python
 converter = rtf.LibreOfficeConverter(timeout=300)
@@ -151,7 +161,7 @@ RUN apt-get update && apt-get install -y libreoffice
 1. Ensure LibreOffice is installed
 2. Restart your terminal/IDE
 3. Check if `soffice` is in your PATH:
-   - macOS/Linux: `which soffice`
+   - macOS/Linux: `which soffice libreoffice`
    - Windows: `where soffice`
 4. If not in PATH, specify the full path when creating the converter
 

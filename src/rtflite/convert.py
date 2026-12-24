@@ -2,13 +2,110 @@ import os
 import platform
 import re
 import shutil
+import signal
 import subprocess
+import sys
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from math import isfinite
 from pathlib import Path
 
 from .dictionary.libreoffice import DEFAULT_PATHS, MIN_VERSION
+
+
+def run_process(
+    cmd: Sequence[str],
+    timeout: float | None = None,
+    env: Mapping[str, str] | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run a program, and stop it with all processes that it started if it fails.
+
+    This is `subprocess.run()` for programs such as `soffice`, which only starts the
+    process that does the work. `subprocess.run()` does not stop that process.
+
+    Args:
+        cmd: Program and arguments
+        timeout: Maximum seconds, or None for no limit
+        env: Environment variables, or None for the ones of this process
+
+    Raises:
+        subprocess.TimeoutExpired: If the program needs more time.
+        subprocess.CalledProcessError: If the exit code is not 0.
+        OSError: If the program cannot be started.
+    """
+    with subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        env=env,
+    ) as process:
+        try:
+            stdout, stderr = process.communicate(timeout=timeout)
+        except BaseException:  # Also for Ctrl+C
+            _stop_process(process)
+            raise
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, cmd, stdout, stderr)
+    return subprocess.CompletedProcess(cmd, process.returncode, stdout, stderr)
+
+
+def _stop_process(process: subprocess.Popen[str]) -> None:
+    """Stop a process and all processes that it started, and wait for their end."""
+    if sys.platform == "win32":
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)], capture_output=True
+        )
+    else:
+        children = _get_child_processes(process.pid)
+        process.kill()
+        for pid in children:
+            with suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+    # The output is complete when the last process has ended
+    with suppress(subprocess.TimeoutExpired):
+        process.communicate(timeout=10)
+
+
+def _get_child_processes(pid: int) -> list[int]:
+    """Get the processes that a process started, and the processes that these started.
+
+    A new group of processes would be easier to stop, but it does not get the signals
+    that stop this process and its group, for example from the program `timeout`.
+    """
+    parents: dict[int, int] = {}
+    if sys.platform == "linux":
+        for path in Path("/proc").glob("[0-9]*/stat"):
+            with suppress(OSError):  # A process that has ended
+                # The name of the program in parentheses can have spaces
+                values = path.read_text(errors="replace").rpartition(")")[2].split()
+                parents[int(path.parent.name)] = int(values[1])
+    else:
+        command = ["ps", "-A", "-o", "pid=,ppid="]
+        output = subprocess.run(command, capture_output=True, text=True).stdout
+        for line in output.splitlines():
+            process, parent = line.split()
+            parents[int(process)] = int(parent)
+
+    children = [child for child, parent in parents.items() if parent == pid]
+    for process in children:  # The list grows in the loop
+        children += [child for child, parent in parents.items() if parent == process]
+    return children
+
+
+def _find_versioned_names() -> list[str]:
+    """Find the names of LibreOffice with a version in the directories of the PATH."""
+    versions = {}
+    for directory in filter(None, os.get_exec_path()):
+        names: list[str] = []
+        with suppress(OSError):  # A directory that is missing or cannot be read
+            names = os.listdir(directory)
+        for name in names:
+            if match := re.fullmatch(r"libreoffice(\d+)\.(\d+)", name, re.ASCII):
+                versions[name] = (int(match[1]), int(match[2]))
+    return sorted(versions, key=versions.__getitem__, reverse=True)
 
 
 class LibreOfficeConverter:
@@ -19,7 +116,8 @@ class LibreOfficeConverter:
 
     Requirements:
         - LibreOffice 7.1 or later must be installed.
-        - Automatically finds LibreOffice in standard installation paths.
+        - Automatically finds LibreOffice in the `PATH` and in standard
+          installation paths.
         - For custom installations, provide `executable_path` parameter.
 
     Note:
@@ -38,8 +136,9 @@ class LibreOfficeConverter:
         Args:
             executable_path: Path (or executable name) to LibreOffice. If None,
                 searches standard installation locations for each platform.
-            timeout: Maximum seconds for each LibreOffice process, including
-                the version check. Defaults to 120. Use None to disable.
+            timeout: Maximum seconds for each conversion, and for the version
+                check. LibreOffice is stopped after this time. Defaults to 120.
+                Use None to disable.
 
         Raises:
             FileNotFoundError: If LibreOffice executable cannot be found.
@@ -94,6 +193,12 @@ class LibreOfficeConverter:
             if resolved is not None:
                 return Path(resolved).absolute()
 
+        # Names with a version, such as libreoffice24.8, with the latest version first
+        for name in _find_versioned_names():
+            resolved = shutil.which(name)
+            if resolved is not None:
+                return Path(resolved).absolute()
+
         if system not in DEFAULT_PATHS:
             raise RuntimeError(f"Unsupported operating system: {system}.")
 
@@ -104,18 +209,11 @@ class LibreOfficeConverter:
         return None
 
     def _run_command(
-        self, cmd: list[str], action: str
+        self, cmd: list[str], action: str, env: Mapping[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
         """Run LibreOffice with bounded execution and useful diagnostics."""
         try:
-            return subprocess.run(
-                cmd,
-                capture_output=True,
-                text=True,
-                errors="replace",
-                check=True,
-                timeout=self.timeout,
-            )
+            return run_process(cmd, timeout=self.timeout, env=env)
         except subprocess.TimeoutExpired as e:
             raise RuntimeError(
                 f"LibreOffice {action} timed out after {self.timeout} seconds."
@@ -268,7 +366,15 @@ class LibreOfficeConverter:
 
         # Stage output so an old file cannot be mistaken for a successful export.
         # Keep it on the destination filesystem for the final file replacement.
-        with tempfile.TemporaryDirectory(prefix=".rtflite-", dir=output_dir) as tmpdir:
+        # LibreOffice does not remove its own temporary files if it is stopped.
+        with (
+            tempfile.TemporaryDirectory(
+                prefix=".rtflite-", dir=output_dir, ignore_cleanup_errors=True
+            ) as tmpdir,
+            tempfile.TemporaryDirectory(
+                prefix="rtflite-", ignore_cleanup_errors=True
+            ) as system_tmpdir,
+        ):
             work_dir = Path(tmpdir).resolve()
             converted_dir = work_dir / "output"
             converted_dir.mkdir()
@@ -284,7 +390,8 @@ class LibreOfficeConverter:
                 str(converted_dir),
                 str(input_file.absolute()),
             ]
-            result = self._run_command(cmd, "conversion")
+            env = os.environ | dict.fromkeys(("TMPDIR", "TMP", "TEMP"), system_tmpdir)
+            result = self._run_command(cmd, "conversion", env)
             converted_file = converted_dir / output_file.name
             if not converted_file.is_file():
                 raise RuntimeError(

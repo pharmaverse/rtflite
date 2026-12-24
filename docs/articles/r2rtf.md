@@ -98,7 +98,7 @@ Arguments have the same name in both packages, except for:
 |---|---|---|
 | `rtf_page()` | `page_title`, `page_footnote`, `page_source` | Arguments of `rtf_encode()` in r2rtf |
 | `rtf_figure()` | `figures` | The files of the figures, which are the first argument of `rtf_figure()` |
-| `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter`, for example with the path of LibreOffice |
+| `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter` with the path of LibreOffice, which is `options(r2rtf.libreoffice = )` in r2rtf, and with a time limit |
 
 `concatenate_docx()` also has no function in r2rtf.
 
@@ -130,6 +130,7 @@ These differences are intended:
 - **Empty column header.** `RTFColumnHeader(text="")` displays no header. `rtf_colheader("")` displays the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
 - **Several tables.** A document has one title, subline, footnote, and source for all of its tables, and `RTFPage` defines the pages that display them. In r2rtf, each table can have a title and subline, and only `page_title = "all"`, `page_footnote = "last"`, and `page_source = "last"` are supported.
 - **Assembled files.** `assemble_rtf()` writes the page settings once for each file. r2rtf writes them for each page. The pages are the same.
+- **Conversion with LibreOffice.** A conversion stops after 120 seconds. Use `LibreOfficeConverter(timeout=None)` for no limit, as in r2rtf. If a computer has several versions, rtflite uses `soffice` or `libreoffice` before names with a version such as `libreoffice24.8`, and r2rtf after them.
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 
 The tests of rtflite compare the output with r2rtf. The file [`known_differences.py`](https://github.com/pharmaverse/rtflite/blob/main/tests/known_differences.py) has the exact differences for these tests.
