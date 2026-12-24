@@ -11,8 +11,9 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
-    ValidationError,
+    SerializerFunctionWrapHandler,
     field_validator,
+    model_serializer,
 )
 
 from rtflite.core.constants import RTFConstants
@@ -80,6 +81,10 @@ def to_line_values(v):
     rows = _to_nested_list(v)
     if not rows:
         return rows
+    if any(isinstance(item, (list, tuple)) for row in rows for item in row):
+        raise ValueError(
+            "Expected a single value or a list of values, got nested lists"
+        )
     if len(rows) == 1:
         return rows[0]
     if len(rows[0]) != 1:
@@ -190,23 +195,51 @@ def check_color(color: str, label: str) -> str:
 
 
 class RTFComponent(BaseModel):
-    """Base class for documents and their components.
+    """Base class for the components of a document.
 
-    Unknown arguments are errors, and values are also checked when they are assigned.
+    Unknown arguments are errors, and None is the default value of each argument. An
+    assignment has the result of the same value in the constructor, because some default
+    values depend on other values.
+
+    Each component defines `__init__()` again. Type checkers would use the types of the
+    fields otherwise, which are the types after the conversion of a single value.
     """
 
-    model_config = ConfigDict(
-        arbitrary_types_allowed=True, extra="forbid", validate_assignment=True
-    )
+    model_config = ConfigDict(arbitrary_types_allowed=True, extra="forbid")
+
+    @classmethod
+    def _get_defaults(cls, given: Mapping[str, Any]) -> dict[str, Any]:
+        """Get the defaults that depend on the class or on the given values."""
+        return {}
+
+    def __init__(self, **data: Any) -> None:
+        given = {
+            name: value
+            for name, value in data.items()
+            if value is not None or name not in type(self).model_fields
+        }
+        super().__init__(**(self._get_defaults(given) | given))
+        # Default values do not count as set by the user
+        self.model_fields_set.intersection_update(given)
 
     def __setattr__(self, name: str, value: Any) -> None:
-        previous = dict(self.__dict__)
-        try:
+        if name.startswith("_"):
             super().__setattr__(name, value)
-        except ValidationError:
-            # Validators of the model run after the value is assigned
-            self.__dict__.update(previous)
-            raise
+            return
+        values = {name: getattr(self, name) for name in self.model_fields_set}
+        component = type(self)(**(values | {name: value}))
+        self.__dict__.update(component.__dict__)
+        self.model_fields_set.clear()
+        self.model_fields_set.update(component.model_fields_set)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Get the values that are set, which create the same component."""
+        return {
+            name: value
+            for name, value in handler(self).items()
+            if name in self.model_fields_set
+        }
 
 
 # Attributes of a paragraph, which can have several lines

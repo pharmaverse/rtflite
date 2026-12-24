@@ -40,6 +40,7 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
     Raises:
         ValueError: If the number of values of an argument does not match the data.
     """
+    document._check_components()
     for name in _TEXT_COMPONENTS:
         _check_line_attributes(getattr(document, name), name)
 
@@ -51,9 +52,6 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
                 if (component := getattr(document, name)) is not None
             }
         )
-    if document.rtf_body is None:
-        return document
-
     if isinstance(document.df, pl.DataFrame):
         body = cast(RTFBody, document.rtf_body)
         (headers,) = _group_headers(document.rtf_column_header, 1)
@@ -229,7 +227,7 @@ def _resolve_body(
             check_length(f"{name}.{attribute}", len(value[0]), lengths, "column")
             update[attribute] = [add_hidden(row, row[0]) for row in value]
 
-    widths = body.col_rel_width or [1.0]
+    widths = [1.0] if body.col_rel_width is None else body.col_rel_width
     check_length(f"{name}.col_rel_width", len(widths), lengths, "column")
     if len(widths) == 1:
         widths = widths * n_columns

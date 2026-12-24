@@ -84,8 +84,7 @@ class TestRTFColumnHeaderHelpers:
 
     def test_get_column_header_defaults(self):
         """Test column header defaults generation."""
-        column_header = RTFColumnHeader()
-        defaults = column_header._get_column_header_defaults()
+        defaults = RTFColumnHeader._get_defaults({})
 
         assert "border_left" in defaults
         assert "cell_vertical_justification" in defaults

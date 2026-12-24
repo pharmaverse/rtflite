@@ -165,6 +165,11 @@ def assemble_rtf(
 def _check_input_files(input_files: PathInput | Sequence[PathInput]) -> list[Path]:
     if isinstance(input_files, (str, os.PathLike)):
         input_files = [input_files]
+    if not isinstance(input_files, Iterable):
+        raise TypeError(
+            "`input_files` must be a path or a list of paths, got "
+            f"{type(input_files).__name__}"
+        )
     paths = [Path(path).expanduser() for path in input_files]
     if not paths:
         raise ValueError("Input files list cannot be empty")

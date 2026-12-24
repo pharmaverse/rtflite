@@ -10,9 +10,18 @@ from pathlib import Path
 from typing import Any
 
 import polars as pl
-from pydantic import Field, ValidationInfo, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
-from .attributes import RTFComponent
 from .convert import LibreOfficeConverter
 from .dataframe import to_polars
 from .input import (
@@ -30,8 +39,11 @@ from .input import (
 from .paths import get_output_path
 from .resolve import resolve_document
 
+# Components that every document has, so that None is the default component
+_REQUIRED_COMPONENTS = ("rtf_page", "rtf_column_header", "rtf_body")
 
-class RTFDocument(RTFComponent):
+
+class RTFDocument(BaseModel):
     """Main class for creating RTF documents with tables, text, and figures.
 
     RTFDocument is the central class for generating Rich Text Format (RTF) files
@@ -127,6 +139,10 @@ class RTFDocument(RTFComponent):
         write_rtf(file_path): Write the RTF document to a file.
     """
 
+    model_config = ConfigDict(
+        arbitrary_types_allowed=True, extra="forbid", validate_assignment=True
+    )
+
     # Core data
     df: pl.DataFrame | list[pl.DataFrame] | None = Field(
         default=None,
@@ -165,7 +181,7 @@ class RTFDocument(RTFComponent):
             "header for that section."
         ),
     )
-    rtf_body: RTFBody | list[RTFBody] | None = Field(
+    rtf_body: RTFBody | list[RTFBody] = Field(
         default_factory=lambda: RTFBody(),
         description=(
             "Table body section settings including column widths and "
@@ -233,8 +249,13 @@ class RTFDocument(RTFComponent):
         return v
 
     @model_validator(mode="after")
-    def validate_column_names(self):
-        """Validate column references and multi-section consistency."""
+    def validate_components(self):
+        """Report arguments that do not match the data."""
+        resolve_document(self)
+        return self
+
+    def _check_components(self) -> None:
+        """Check the data, the columns in arguments, and the number of sections."""
         # Validate df and rtf_figure usage
         if self.df is None and self.rtf_figure is None:
             raise ValueError("Either 'df' or 'rtf_figure' must be provided")
@@ -245,14 +266,16 @@ class RTFDocument(RTFComponent):
                 "tables or figures in a single document."
             )
 
-        # Skip column validation if no DataFrame provided (figure-only documents)
         if self.df is None:
-            resolve_document(self)
-            return self
+            for name in ("rtf_column_header", "rtf_body"):
+                if name in self.model_fields_set:
+                    raise ValueError(
+                        f"`{name}` is for tables, and cannot be used with `rtf_figure`"
+                    )
+            return
 
         # Multi-section validation
-        is_multi_section = isinstance(self.df, list)
-        if is_multi_section:
+        if isinstance(self.df, list):
             # Validate rtf_body is also a list with matching length
             if not isinstance(self.rtf_body, list):
                 raise ValueError("When df is a list, rtf_body must also be a list")
@@ -284,14 +307,7 @@ class RTFDocument(RTFComponent):
             ):
                 self._validate_section_columns(section_df, section_body, i)
         else:
-            if self.rtf_body is None:
-                raise ValueError("When df is a single DataFrame, rtf_body is required")
-            # Single section validation (existing logic)
             self._validate_section_columns(self.df, self.rtf_body, 0)
-
-        # Report arguments that do not match the data
-        resolve_document(self)
-        return self
 
     def _validate_section_columns(self, df, body, section_index):
         """Validate column references for a single section."""
@@ -327,7 +343,39 @@ class RTFDocument(RTFComponent):
             )
 
     def __init__(self, **data: Any) -> None:
+        for name in _REQUIRED_COMPONENTS:
+            if data.get(name, ...) is None:
+                del data[name]
         super().__init__(**data)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        is_default = value is None and name in _REQUIRED_COMPONENTS
+        if is_default:
+            value = type(self).model_fields[name].get_default(call_default_factory=True)
+
+        previous, previous_set = dict(self.__dict__), set(self.model_fields_set)
+        try:
+            super().__setattr__(name, value)
+        except ValidationError:
+            # Validators of the model run after the value is assigned
+            self.__dict__.update(previous)
+            self.model_fields_set.intersection_update(previous_set)
+            raise
+        if is_default:
+            self.model_fields_set.discard(name)
+
+    @model_serializer(mode="wrap")
+    def _serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Get values that create the same document."""
+        values = handler(self)
+        for name in ("rtf_column_header", "rtf_body"):
+            if name not in self.model_fields_set and name in values:
+                if self.df is None:
+                    del values[name]
+                elif isinstance(self.df, list) and name == "rtf_column_header":
+                    # Each table has the names of its columns
+                    values[name] = [values[name]] * len(self.df)
+        return values
 
     def rtf_encode(self) -> str:
         """Generate the complete RTF document as a string.
@@ -513,6 +561,12 @@ class RTFDocument(RTFComponent):
         target_path = get_output_path(file_path)
         if converter is None:
             converter = LibreOfficeConverter()
+        elif not hasattr(converter, "convert"):
+            raise TypeError(
+                "`converter` must be a LibreOfficeConverter, for example "
+                f"`LibreOfficeConverter({str(converter)!r})`, got "
+                f"{type(converter).__name__}"
+            )
 
         with (
             tempfile.TemporaryDirectory() as rtf_dir,
