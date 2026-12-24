@@ -203,6 +203,64 @@ def test_overwrite_requires_opt_in(converter, source, tmp_path, monkeypatch):
     assert output.read_bytes() == b"new output"
 
 
+@pytest.mark.parametrize("overwrite", [False, True])
+def test_files_with_the_same_output_file(converter, tmp_path, monkeypatch, overwrite):
+    """No file is written if a file would replace the one of another file (#413)."""
+    run = Mock(side_effect=export)
+    monkeypatch.setattr("rtflite.convert.run_process", run)
+    paths = [tmp_path / name for name in ("a/ae.rtf", "b/dm.rtf", "b/ae.rtf")]
+    for path in paths:
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("{\\rtf1}")
+    output_dir = tmp_path / "output"
+    with pytest.raises(ValueError, match="`input_files` has different files") as error:
+        converter.convert(paths, output_dir, overwrite=overwrite)
+    for path in (paths[0], paths[2], output_dir / "ae.pdf"):
+        assert f"'{path}'" in str(error.value)
+    assert not run.called
+    assert not list(output_dir.iterdir())
+
+    # The extension of the input file is not part of the name
+    other = paths[0].with_suffix(".txt")
+    other.write_text("text")
+    with pytest.raises(ValueError, match="`input_files` has different files"):
+        converter.convert([paths[0], other], output_dir, overwrite=overwrite)
+    assert converter.convert(paths[:2], output_dir, overwrite=overwrite) == [
+        output_dir / "ae.pdf",
+        output_dir / "dm.pdf",
+    ]
+    assert sorted(x.name for x in output_dir.iterdir()) == ["ae.pdf", "dm.pdf"]
+
+
+def test_names_in_upper_and_lower_case(converter, tmp_path, monkeypatch):
+    """The file system decides if the names are the same, for example on Windows."""
+    run = Mock(side_effect=export)
+    monkeypatch.setattr("rtflite.convert.run_process", run)
+    paths = [tmp_path / name for name in ("a/AE.rtf", "b/ae.rtf")]
+    for path in paths:
+        path.parent.mkdir()
+        path.write_text("{\\rtf1}")
+    output_dir = tmp_path / "output"
+    if (tmp_path / "A").exists():
+        with pytest.raises(ValueError, match=r"AE\.rtf' and .*ae\.rtf'"):
+            converter.convert(paths, output_dir, overwrite=True)
+        assert not list(output_dir.iterdir())
+    else:
+        converter.convert(paths, output_dir)
+        assert {x.name for x in output_dir.iterdir()} == {"AE.pdf", "ae.pdf"}
+
+
+def test_same_input_file_twice(converter, source, tmp_path, monkeypatch):
+    run = Mock(side_effect=export)
+    monkeypatch.setattr("rtflite.convert.run_process", run)
+    monkeypatch.chdir(tmp_path)
+    paths = [source, Path(source.name), str(source.parent / "." / source.name)]
+    output_dir = tmp_path / "output"
+    output = converter.convert(paths, output_dir, overwrite=True)
+    assert output == [output_dir / "report.pdf"] * 3
+    assert run.call_count == 3
+
+
 def test_timeout_can_be_disabled(converter, source, tmp_path, monkeypatch):
     converter.timeout = None
     run = Mock(side_effect=export)

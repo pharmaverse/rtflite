@@ -134,6 +134,9 @@ converter = rtf.LibreOfficeConverter()
 converter.convert(input_files=files, output_dir="pdfs/", format="pdf", overwrite=True)
 ```
 
+The output files have the names of the input files. If files in different directories have
+the same name, convert them to different output directories.
+
 ## CI/CD integration
 
 For automated workflows:

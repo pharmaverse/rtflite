@@ -331,6 +331,9 @@ These changes match the output of r2rtf for the same arguments.
 - `LibreOfficeConverter` stops all processes of LibreOffice after `timeout` seconds, and
   removes its temporary files. Before, the conversion continued in another process
   (#375).
+- `LibreOfficeConverter.convert()` has an error if different input files have the same
+  output file, for example `a/ae.rtf` and `b/ae.rtf`, and writes no file. Before, only the
+  output of the last file was kept with `overwrite=True` (#413).
 - Values that are assigned to a component have the result of the same values in the
   constructor. For example, `page.orientation = "landscape"` also changes the size and
   the margins of the page. Before, they kept the values of a portrait page (#368).
