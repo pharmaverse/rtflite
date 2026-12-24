@@ -1,247 +1,36 @@
-"""Utilities for snapshot testing with font table removal."""
+"""Comparison of RTF output with the R snapshots."""
 
-import re
+from rtflite import RTFDocument
 
-
-def remove_font_table(rtf_text: str) -> str:
-    """Remove font table from RTF text to focus on structural differences.
-
-    Args:
-        rtf_text: RTF text containing font table
-
-    Returns:
-        RTF text with font table removed
-    """
-
-    # Use regex to remove the entire font table block
-    # Pattern matches {\fonttbl...} including nested braces and newlines
-    pattern = r"\{\\fonttbl[^{}]*(?:\{[^{}]*\}[^{}]*)*\}"
-
-    # Remove font table while preserving line structure
-    result = re.sub(pattern, "", rtf_text, flags=re.MULTILINE | re.DOTALL)
-
-    # Clean up any resulting empty lines from font table removal
-    lines = result.split("\n")
-    cleaned_lines = []
-
-    for line in lines:
-        # Skip lines that only had font table content
-        if line.strip():
-            cleaned_lines.append(line)
-        elif not cleaned_lines or cleaned_lines[-1].strip():
-            # Keep empty lines that provide structure, but not consecutive ones
-            cleaned_lines.append(line)
-
-    return "\n".join(cleaned_lines)
+from .known_differences import apply_known_differences
 
 
-def normalize_rtf_whitespace(rtf_text: str) -> str:
-    """Normalize RTF whitespace patterns for comparison.
+def normalize_whitespace(rtf_text: str) -> str:
+    """Remove empty lines, and spaces at the start and end of lines."""
+    lines = (line.strip() for line in rtf_text.split("\n"))
+    return "\n".join(line for line in lines if line)
+
+
+def assert_parity(r_snapshot, actual: str | RTFDocument, name: str) -> None:
+    """Check that the output of rtflite and r2rtf is the same.
+
+    Only whitespace around lines and the differences in `known_differences.py` are
+    ignored.
 
     Args:
-        rtf_text: RTF text to normalize
-
-    Returns:
-        RTF text with normalized whitespace
+        r_snapshot: Fixture with the output of r2rtf
+        actual: Output of rtflite, or a document
+        name: Label of the R chunk
     """
-    lines = rtf_text.split("\n")
-    normalized_lines = []
+    if isinstance(actual, RTFDocument):
+        actual = actual.rtf_encode()
+    path = r_snapshot.path_for(name, ext=".rtf")
 
-    for line in lines:
-        # Keep non-empty lines
-        if line.strip():
-            normalized_lines.append(line.strip())
+    def normalize(rtf_text: str) -> str:
+        return apply_known_differences(
+            normalize_whitespace(rtf_text), f"{path.parent.name}/{path.stem}"
+        )
 
-    return "\n".join(normalized_lines)
-
-
-def normalize_rtf_structure(rtf_text: str) -> str:
-    """Normalize RTF structural differences for comparison.
-
-    This function handles common structural differences between rtflite and r2rtf:
-    - Page break and page setup ordering
-    - Empty line patterns
-    - RTF command grouping
-
-    Args:
-        rtf_text: RTF text to normalize
-
-    Returns:
-        RTF text with normalized structure
-    """
-    # Remove font table first
-    rtf_text = remove_font_table(rtf_text)
-
-    # Split into lines and normalize
-    lines = rtf_text.split("\n")
-
-    # Extract key structural components
-    rtf_header = []
-    page_setups = []
-    content_blocks = []
-
-    current_block: list[str] = []
-
-    for line in lines:
-        line = line.strip()
-        if not line:
-            continue
-
-        # RTF header components
-        if (
-            line.startswith(r"{\rtf1")
-            or line.startswith(r"\deff0")
-            or line.startswith(r"\deflang")
-        ):
-            rtf_header.append(line)
-        # Page setup components
-        elif any(
-            cmd in line
-            for cmd in [
-                r"\paperw",
-                r"\paperh",
-                r"\margl",
-                r"\margr",
-                r"\margt",
-                r"\margb",
-                r"\headery",
-                r"\footery",
-            ]
-        ):
-            page_setups.append(line)
-        # Page breaks
-        elif r"\page" in line:
-            if current_block:
-                content_blocks.append(current_block)
-                current_block = []
-            content_blocks.append([line])  # Page break as separate block
-            # Add page setup after page break
-            if page_setups:
-                content_blocks.append(page_setups[:])
-        # Content
-        elif (
-            line.startswith(r"\trowd")
-            or line.startswith(r"\cl")
-            or line.startswith(r"\pard")
-            or line.startswith(r"\intbl")
-            or line == "}"
-        ):
-            current_block.append(line)
-        # Everything else
-        else:
-            current_block.append(line)
-
-    # Add final block
-    if current_block:
-        content_blocks.append(current_block)
-
-    # Reconstruct normalized RTF
-    result = []
-    result.extend(rtf_header)
-    if page_setups:
-        result.extend(page_setups)
-    result.append("")  # Empty line after header
-
-    for block in content_blocks:
-        if isinstance(block, list) and len(block) == 1 and r"\page" in block[0]:
-            # Page break - add with surrounding empty lines
-            result.append("")
-            result.extend(block)
-            result.append("")
-        else:
-            result.extend(block)
-
-    return "\n".join(result)
-
-
-def assert_rtf_equals_without_fonts(
-    rtf_output: str,
-    expected: str,
-    test_name: str = "",
-    normalize_whitespace: bool = True,
-):
-    """Compare RTF outputs after removing font tables.
-
-    Args:
-        rtf_output: RTF output from rtflite
-        expected: Expected RTF output from r2rtf
-        test_name: Optional test name for better error messages
-        normalize_whitespace: Whether to normalize whitespace differences
-    """
-    rtf_no_fonts = remove_font_table(rtf_output)
-    expected_no_fonts = remove_font_table(expected)
-
-    if normalize_whitespace:
-        rtf_no_fonts = normalize_rtf_whitespace(rtf_no_fonts)
-        expected_no_fonts = normalize_rtf_whitespace(expected_no_fonts)
-
-    # Add test name to assertion message if provided
-    message = "RTF content should match after removing font tables"
-    if test_name:
-        message = f"{test_name}: {message}"
-
-    if normalize_whitespace:
-        message += " (whitespace normalized)"
-
-    assert rtf_no_fonts == expected_no_fonts, message
-
-
-def assert_rtf_equals_structural(rtf_output: str, expected: str, test_name: str = ""):
-    """Compare RTF outputs after structural normalization.
-
-    This is more aggressive than font table removal and handles:
-    - Font table removal
-    - Page break and page setup ordering differences
-    - Whitespace normalization
-    - Structural RTF command grouping
-
-    Args:
-        rtf_output: RTF output from rtflite
-        expected: Expected RTF output from r2rtf
-        test_name: Optional test name for better error messages
-    """
-    rtf_normalized = normalize_rtf_structure(rtf_output)
-    expected_normalized = normalize_rtf_structure(expected)
-
-    # Add test name to assertion message if provided
-    message = "RTF content should match after structural normalization"
-    if test_name:
-        message = f"{test_name}: {message}"
-
-    assert rtf_normalized == expected_normalized, message
-
-
-def normalize_rtf_semantic(rtf_text: str) -> str:
-    """Normalize RTF output for comparison with an r2rtf snapshot.
-
-    Only differences that do not depend on the content of the document are ignored:
-    the font table, the order of page setup commands, and whitespace. Everything
-    else must be equal, including border styles, hyphenation, and cell widths.
-    """
-    return normalize_rtf_structure(rtf_text)
-
-
-def assert_rtf_equals_semantic(rtf_output: str, expected: str, test_name: str = ""):
-    """Compare RTF output with an r2rtf snapshot after `normalize_rtf_semantic()`.
-
-    Args:
-        rtf_output: RTF output from rtflite
-        expected: Expected RTF output from r2rtf
-        test_name: Optional test name for better error messages
-    """
-    message = "RTF content should match after semantic normalization"
-    if test_name:
-        message = f"{test_name}: {message}"
-
-    assert normalize_rtf_semantic(rtf_output) == normalize_rtf_semantic(expected), (
-        message
-    )
-
-
-def assert_parity(
-    r_snapshot, document, name: str, normalize=normalize_rtf_semantic
-) -> None:
-    """Compare the output of a document with an R snapshot."""
-    r_snapshot.assert_match_text(
-        document.rtf_encode(), name=name, ext=".rtf", normalize=normalize
-    )
+    # A known difference is only in the output of r2rtf
+    assert normalize(actual) == normalize_whitespace(actual)
+    r_snapshot.assert_match_text(actual, name=name, ext=".rtf", normalize=normalize)

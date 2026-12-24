@@ -527,7 +527,9 @@ class RTFTableTextComponent(TableAttributes):
                 "figures"
             )
         values = {name: getattr(self, name) for name in self.model_fields_set}
-        return type(self)(**values, as_table=False)
+        # Like in r2rtf, there is no table that the text can be aligned with
+        values |= {"as_table": False, "text_indent_reference": "page_margin"}
+        return type(self)(**values)
 
     def _get_component_table_defaults(self, as_table: bool) -> dict[str, Any]:
         """Get defaults with component-specific overrides."""

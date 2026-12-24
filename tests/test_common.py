@@ -116,3 +116,9 @@ def test_broadcast_value_edge_cases():
     result_single_row = table_single_row.to_list()
     expected_single_row = [["A", "B"]]
     assert result_single_row == expected_single_row
+
+
+def test_update_rows_and_columns():
+    value = BroadcastValue(value=[[1, 2]], dimension=(2, 2))
+    assert value.update_row(1, [3, 4]) == [[1, 2], [3, 4]]
+    assert value.update_column(0, [5, 6]) == [[5, 2], [6, 4]]

@@ -98,12 +98,24 @@ sh docs/scripts/sync.sh
 
 ### Formatting
 
-Use isort and ruff to sort imports and format Python code:
+Use ruff to sort imports and format Python code:
 
 ```bash
-isort .
-ruff format
+ruff check --fix .
+ruff format .
 ```
+
+### Comparison with r2rtf
+
+Some tests compare the output with [r2rtf](https://merck.github.io/r2rtf/). Their
+R code is in comments, and the output of r2rtf is in `tests/__r_snapshots__/`.
+If you change the R code, record the output again. This needs R with r2rtf:
+
+```bash
+python -m tests.r_snapshots
+```
+
+`AGENTS.md` describes the structure of the code and the rules for changes.
 
 ### Pull request
 

@@ -139,18 +139,9 @@ class TextContent(BaseModel):
         # Font
         rtf.append(f"{{\\f{int(self.font - 1)}")
 
-        # Color
-        if self.color:
-            rtf.append(f"\\cf{Utils._get_color_index(self.color)}")
-
-        # Background color
-        if self.background_color:
-            bp_color = Utils._get_color_index(self.background_color)
-            rtf.append(f"\\chshdng0\\chcbpat{bp_color}\\cb{bp_color}")
-
-        # Format (bold, italic, etc)
+        # Format (bold, italic, etc), where the last one of sub- and superscript is used
         if self.format:
-            for fmt in sorted(list(set(self.format))):
+            for fmt in dict.fromkeys(self.format):
                 if fmt in FORMAT_CODES:
                     rtf.append(FORMAT_CODES[fmt])
                 else:
@@ -159,6 +150,16 @@ class TextContent(BaseModel):
                         "Text: Invalid format character "
                         f"'{fmt}' in '{self.format}'. Must be one of: {allowed}"
                     )
+
+        # Text is black by default, also on a background with a dark color
+        color = self.color or ("black" if self.background_color else None)
+        if color:
+            rtf.append(f"\\cf{Utils._get_color_index(color)}")
+
+        # Background color
+        if self.background_color:
+            bp_color = Utils._get_color_index(self.background_color)
+            rtf.append(f"\\chshdng0\\chcbpat{bp_color}\\cb{bp_color}")
 
         return "".join(rtf)
 

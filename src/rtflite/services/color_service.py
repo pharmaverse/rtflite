@@ -10,7 +10,6 @@ from typing import Any
 import polars as pl
 
 from rtflite.dictionary.color_table import (
-    color_table,
     name_to_rgb,
     name_to_rtf,
     name_to_type,
@@ -29,7 +28,6 @@ class ColorService:
 
     def __init__(self):
         """Initialize the color service with the comprehensive color table."""
-        self._color_table = color_table
         self._name_to_type = name_to_type
         self._name_to_rgb = name_to_rgb
         self._name_to_rtf = name_to_rtf

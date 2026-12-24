@@ -1,5 +1,8 @@
 """Tests for RTF constants and configuration modules."""
 
+import pytest
+
+import rtflite
 from rtflite.core.config import (
     BorderConfiguration,
     ColorConfiguration,
@@ -204,11 +207,14 @@ class TestConstantsIntegration:
 
     def test_constants_accessible_from_main_module(self):
         """Test that constants are accessible from main rtflite module."""
-        from rtflite import RTFConfiguration, RTFConstants
+        from rtflite import RTFConstants
 
         # Should be able to access constants
         assert RTFConstants.TWIPS_PER_INCH == 1440
 
-        # Should be able to create configurations
-        config = RTFConfiguration.create_default()
-        assert config is not None
+    def test_configuration_is_deprecated(self):
+        with pytest.warns(DeprecationWarning, match="has no effect on documents"):
+            assert rtflite.RTFConfiguration is RTFConfiguration
+        assert "RTFConfiguration" not in rtflite.__all__
+        with pytest.raises(AttributeError, match="no attribute 'RTFConfig'"):
+            _ = rtflite.RTFConfig

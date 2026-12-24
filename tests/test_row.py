@@ -2,7 +2,7 @@ import pytest
 
 from rtflite.row import Border, Cell, Row, TextContent, Utils
 
-from .utils_snapshot import normalize_rtf_semantic
+from .utils_snapshot import assert_parity
 
 
 # Test Utils class
@@ -44,13 +44,7 @@ def test_text_initialization(r_snapshot):
     #   space_after = 15
     # )[1, 1] |> cat(sep = "\n")
     # ```
-    # Use semantic comparison for RTF content
-    r_snapshot.assert_match_text(
-        text._as_rtf(method="cell"),
-        name="rtf_cell",
-        ext=".rtf",
-        normalize=normalize_rtf_semantic,
-    )
+    assert_parity(r_snapshot, text._as_rtf(method="cell"), "rtf_cell")
     # ```{r, rtf_paragraph}
     # r2rtf:::rtf_paragraph(
     #   r2rtf:::rtf_text("title", font_size = 9),
@@ -60,13 +54,7 @@ def test_text_initialization(r_snapshot):
     #   space_after = 15
     # )[1, 1] |> cat(sep = "\n")
     # ```
-    # Use semantic comparison for RTF content
-    r_snapshot.assert_match_text(
-        text._as_rtf(method="paragraph"),
-        name="rtf_paragraph",
-        ext=".rtf",
-        normalize=normalize_rtf_semantic,
-    )
+    assert_parity(r_snapshot, text._as_rtf(method="paragraph"), "rtf_paragraph")
 
 
 def test_border_initialization():
@@ -112,13 +100,7 @@ def test_row_initialization(r_snapshot):
     #   r2rtf::rtf_body()
     # r2rtf:::rtf_encode_table(tbl, verbose = TRUE)$colheader |> cat(sep = "\n")
     # ```
-    # Use semantic comparison for complex RTF structures
-    r_snapshot.assert_match_text(
-        "\n".join(row._as_rtf()),
-        name="rtf_row",
-        ext=".rtf",
-        normalize=normalize_rtf_semantic,
-    )
+    assert_parity(r_snapshot, "\n".join(row._as_rtf()), "rtf_row")
 
 
 def test_text_justification():
@@ -159,11 +141,11 @@ def test_get_text_formatting():
     # Test multiple format characters
     assert (
         TextContent(text="Bold text", format="ibi")._as_rtf("plain")
-        == "\\fs18{\\f0\\b\\i Bold text}"
+        == "\\fs18{\\f0\\i\\b Bold text}"
     )
     assert (
         TextContent(text="Bold text", format="b^i")._as_rtf("plain")
-        == "\\fs18{\\f0\\super\\b\\i Bold text}"
+        == "\\fs18{\\f0\\b\\super\\i Bold text}"
     )
 
     # Test with different font and size
@@ -175,7 +157,3 @@ def test_get_text_formatting():
     # Test invalid format character
     with pytest.raises(ValueError):
         TextContent(text="test", format="xi")._get_text_formatting()
-
-
-# Note: Text color tests removed as feature is not implemented yet.
-# When implemented, tests should use semantic comparison, not exact string matching.

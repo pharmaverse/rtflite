@@ -153,10 +153,9 @@ class PageBreakCalculator(BaseModel):
             - `data_rows`: lines of the row
             - `pageby_header_rows`: lines of the group labels above the row
             - `total_rows`: lines of the row and the labels
-            - `page`: page number. Numbers can be missing if a row has more lines than
-              fit on a page.
-            - `pageby_level`: number of the first `page_by` column that starts a new
-              group at this row, or the number of `page_by` columns
+            - `page`: page number, with gaps if a row has more lines than a page
+            - `pageby_level`: index of the first `page_by` column with a new group in
+                this row, or the number of `page_by` columns
             - `is_group_start`, `is_subline_start`: whether a new group starts here
             - `is_label`: whether the row is the label of its group
         """

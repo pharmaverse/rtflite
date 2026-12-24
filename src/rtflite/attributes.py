@@ -432,7 +432,7 @@ class TableAttributes(TextAttributes):
         default=[[0.15]], description="Cell height in inches"
     )
     cell_justification: list[list[str]] = Field(
-        default=[["l"]],
+        default=[["c"]],
         description="Table row alignment ('l'=left, 'c'=center, 'r'=right)",
     )
     cell_vertical_justification: list[list[str]] = Field(

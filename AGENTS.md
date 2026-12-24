@@ -1,77 +1,65 @@
-# Agent Instructions for rtflite
+# Agent instructions for rtflite
 
-## Project overview
-- `rtflite` is a lightweight Python library for composing rich-text-format (RTF) documents used for production-quality tables and figures.
-- Runtime code lives under `src/rtflite/` and is packaged via `pyproject.toml` with Python 3.10+ support.
-- Automated tests live in `tests/` and cover pagination, encoding, services, and snapshot comparisons of generated RTF strings.
+rtflite is a Python port of the R package [r2rtf](https://github.com/Merck/r2rtf). It writes tables and figures for clinical trial reports as RTF files. r2rtf is the reference for the behavior: the same input must give the same output, unless the difference is intended and documented.
 
-## Code organization highlights
-- **Core models & configuration**: `src/rtflite/core/` exposes reusable constants and configuration structures consumed across services.
-- **Input schemas**: `src/rtflite/input.py` and related modules define Pydantic models (`RTFBody`, `RTFFigure`, `RTFPage`, etc.) that describe incoming table/figure data.
-- **Composition logic**: Modules such as `encode.py`, `pagination/`, `row.py`, `attributes.py`, and `services/` transform structured data into final RTF output. They make heavy use of Pydantic validators, typed helper classes, and string-building utilities.
-- **Font and color utilities**: `fonts/`, `fonts_mapping.py`, `text_convert.py`, `text_conversion/`, and `services/color_service.py` manage font metrics, color lookup, and text normalization.
-- **Conversion helpers**: `convert.py` provides integration with LibreOffice for PDF conversion, while scripts in `scripts/` (e.g., `verify_ascii.py`) support validation workflows.
-- **Documentation**: `docs/` hosts the Zensical site. Markdown articles may execute Python snippets via `markdown-exec` during site builds.
+## Setup
 
-## Development workflow expectations
-- Use [uv](https://docs.astral.sh/uv/) for environment management. Run `uv sync` to create/refresh the local virtual environment before developing.
-- Keep imports sorted with `isort .` and format code with `ruff format`. Follow existing typing conventions---prefer explicit type hints and Pydantic field validators over dynamic typing.
-- Maintain consistency with existing error handling (primarily `ValueError`/`TypeError` for validation issues) and adhere to the RTF command patterns already present in helper modules.
-- When touching Markdown files in the repository root, run `sh docs/scripts/sync.sh` to propagate changes into the documentation site.
-- Do not automatically commit changes. Always leave changes unstaged for the user to review and commit manually, unless explicitly instructed to commit.
+- `uv sync --all-extras` creates the environment.
+- LibreOffice is needed for conversions, for example to PDF. Tests that need it are skipped without it.
+- R with r2rtf is only needed to record new R snapshots.
 
-## Testing & quality gates
-- Execute `pytest` (or targeted subsets) before committing. Snapshot-style tests compare normalized RTF output; update fixtures thoughtfully and document rationale when expectations change.
-- If functionality affects documentation examples, rebuild the docs locally with `zensical build --clean` (or preview via `zensical serve`) to confirm rendered outputs.
-- Keep dependency metadata (`uv.lock`) in sync when upgrading libraries; use `uv lock --upgrade` followed by `uv sync` if dependency changes are intentional.
+## Commands
 
-## Additional tips
-- Reuse utility functions in `tests/utils.py` and `tests/utils_snapshot.py` when authoring new tests to ensure consistent normalization of RTF strings.
-- Consult `scripts/update_color_table.R` and `scripts/update_unicode_latex.py` when modifying color tables or Unicode handling to avoid drifting from validated data sources.
-- Public API exports are centralized in `src/rtflite/__init__.py`; update `__all__` when adding new user-facing classes or helpers.
+CI runs these commands:
 
-## System Architecture: Pagination & Rendering
+```bash
+uv run pytest
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy .
+uv run vulture
+```
 
-The project uses a modular, strategy-based architecture for pagination and rendering.
+Use `uv run ruff check --fix .` and `uv run ruff format .` to sort imports and format code.
 
-### 1. Strategy Registry & Index
-- **Pagination Logic**: Decoupled from the core distributor.
-- **Strategies**:
-    - `DefaultPaginationStrategy`: Standard row-limit based pagination.
-    - `PageByStrategy`: Handles `page_by` grouping logic.
-    - `SublineStrategy`: Handles `subline_by` logic.
-- **Registry**: `StrategyRegistry` resolves strategies based on configuration.
+## Repository map
 
-### 2. Unified Rendering Pipeline
-- **`UnifiedRTFEncoder`**: Handles all document encoding (replacing legacy split strategies).
-- **Flow**:
-    1.  **Paginate**: Select strategy -> Split DataFrame into `List[PageContext]`.
-    2.  **Process**: Apply per-page features (borders, headers, dynamic attributes) via `PageFeatureProcessor`.
-    3.  **Render**: Use `PageRenderer` to convert each `PageContext` to RTF.
-    4.  **Assemble**: Concatenate page RTF chunks.
+- `src/rtflite/input.py`: Pydantic models for the components of a document, such as `RTFPage` and `RTFBody`. The base classes are in `src/rtflite/attributes.py`.
+- `src/rtflite/encode.py`: `RTFDocument` with the functions that write files.
+- `src/rtflite/resolve.py`: Checks the arguments with the data, and expands them to one value for each row and column.
+- `src/rtflite/encoding/`: Writes a document. `unified_encoder.py` does these steps: resolve the document, assign the rows to pages, set the borders of each page, and render the pages with `renderer.py`.
+- `src/rtflite/pagination/`: Number of lines of each row, and page breaks.
+- `src/rtflite/services/`: RTF code of the components, groups, colors, and figures.
+- `src/rtflite/row.py`: RTF code of texts, cells, and rows.
+- `src/rtflite/text_conversion/` and `src/rtflite/rich_text.py`: Escaping, LaTeX symbols, and inline markup.
+- `src/rtflite/assemble.py` and `src/rtflite/convert.py`: Combine files, and convert them with LibreOffice.
+- `src/rtflite/dictionary/unicode_latex.py`: Generated by `scripts/update_unicode_latex.py`.
+- `tests/`: Tests, with the R snapshots in `tests/__r_snapshots__/`.
+- `docs/`: Documentation website. The code of the articles in `docs/articles/` is run by `tests/test_docs_examples.py`.
 
-### 3. Feature Isolation
-- Page-specific features (top/bottom borders, spanning rows, footnotes) are calculated and finalized on the `PageContext` object before rendering.
+## Parity with r2rtf
 
-## Recent Updates (Dec 2025): Metadata-Driven Pagination
+- A parity test has R code in a comment that starts with ` ```{r, label} `. `assert_parity()` in `tests/utils_snapshot.py` compares the output of rtflite with the output of the R code. See `tests/test_r2rtf_parity.py` for examples.
+- The snapshots are generated. Do not edit them. After a change of R code, run `uv run python -m tests.r_snapshots`, which records all snapshots and the version of r2rtf in `tests/__r_snapshots__/manifest.json`.
+- Add a parity test for each change of the output that r2rtf supports too.
+- If the output must be different from r2rtf, add the difference to `tests/known_differences.py`, and to `docs/articles/r2rtf.md` if users can notice it.
+- New arguments have the name of the r2rtf argument. `tests/test_r2rtf_arguments.py` checks that all differences are in `docs/articles/r2rtf.md`.
+- Every week, a workflow compares the snapshots with the released version and the development version of r2rtf.
 
-### Overview
-Pagination logic has been refactored to be **metadata-driven**, centralizing row height and page break calculations into `PageBreakCalculator`.
+## Rules
 
-### Key Components
-- **`RowMetadata`**: A Pydantic model (in `core.py`) defining the structure of each row's pagination data (row index, data rows, header rows, page assignment, group start flags).
-- **`PageBreakCalculator.calculate_row_metadata`**: The core method that generates a Polars DataFrame of `RowMetadata`. It handles:
-    - Content row height calculation (respecting fonts and column widths).
-    - Header row estimation.
-    - Page assignment logic (respecting `nrow`, `additional_rows_per_page`, `new_page`).
-    - Group start detection for `page_by` and `subline_by`.
+- Do not commit, push, or open pull requests unless you are asked to.
+- Do not skip or weaken a test to make it pass.
+- Invalid input is an error with the name of the argument. Do not ignore it, and do not print messages. Use `warnings.warn()` if the user must know something.
+- `RTFDocument` does not change its components or the data frame.
+- Source files have only ASCII characters. Check it with `uv run python scripts/verify_ascii.py`.
+- Public functions and classes are in `__all__` of `src/rtflite/__init__.py`, and have a page in `docs/reference/`.
+- `README.md`, `CHANGELOG.md`, and `CONTRIBUTING.md` are copied to `docs/`. Run `sh docs/scripts/sync.sh` after you change them.
+- Run `uv lock` after you change dependencies in `pyproject.toml`.
 
-### Strategy Updates
-- **`DefaultPaginationStrategy`**: Uses `calculate_row_metadata` to determine page breaks based on content height.
-- **`PageByStrategy`**: Uses `calculate_row_metadata` with `page_by` columns to handle grouping and potential page breaks.
-- **`SublineStrategy`**: Uses `calculate_row_metadata` with `subline_by` (passed as `subline_by` arg) and `new_page=True` to enforce page breaks on subline changes.
+## Before you finish
 
-### Validation Status
-- **Tests**: All 394 tests passed, including regression tests for pagination and grouping.
-- **Linting**: Codebase is clean (`ruff check` passed).
-- **Types**: Type checking passed (`mypy .` passed), with explicit casting used for Polars aggregation results.
+1. All commands above pass.
+2. There are tests for the change. For bugs, they fail without the fix.
+3. If the RTF output of the articles changes, update it with `RTFLITE_UPDATE_DOCS=1 uv run pytest tests/test_docs_examples.py`, and check each difference.
+4. `CHANGELOG.md` describes changes that users can notice.

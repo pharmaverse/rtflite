@@ -30,7 +30,7 @@ class TextConversionService:
     def convert_text_content(
         self, text: str | Sequence[str] | None, enable_conversion: bool = True
     ) -> str | Sequence[str] | None:
-        """
+        r"""
         Convert text content with LaTeX commands to Unicode.
 
         This method handles various text input formats commonly found
@@ -45,11 +45,11 @@ class TextConversionService:
 
         Examples:
             >>> service = TextConversionService()
-            >>> service.convert_text_content("\\alpha test", True)
-            "\\u03b1 test"
+            >>> print(ascii(service.convert_text_content(r"\alpha test", True)))
+            '\u03b1 test'
 
-            >>> service.convert_text_content(["\\alpha", "\\beta"], True)
-            ["\\u03b1", "\\u03b2"]
+            >>> print(ascii(service.convert_text_content([r"\alpha", r"\beta"], True)))
+            ['\u03b1', '\u03b2']
         """
         if not enable_conversion or text is None:
             return text
@@ -95,15 +95,6 @@ class TextConversionService:
             List of converted text strings
         """
         return [self._convert_single_text(item) for item in text_list]
-
-    def get_supported_symbols(self) -> Sequence[str]:
-        """
-        Get a list of all supported LaTeX symbols.
-
-        Returns:
-            List of supported LaTeX commands
-        """
-        return self.symbol_mapper.get_all_supported_commands()
 
     def get_symbol_categories(self) -> Mapping[str, Sequence[str]]:
         """

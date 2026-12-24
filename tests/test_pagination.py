@@ -2,7 +2,7 @@ import polars as pl
 
 import rtflite as rtf
 
-from .utils_snapshot import normalize_rtf_semantic
+from .utils_snapshot import assert_parity
 
 
 class TestPaginationData:
@@ -17,11 +17,6 @@ class TestPaginationData:
                 "Col2": ["A", "B", "C", "D", "E", "F"],
             }
         )
-
-    @staticmethod
-    def df_2_rows():
-        """DataFrame with 2 rows for testing single page scenarios"""
-        return pl.DataFrame({"Col1": ["Row1", "Row2"], "Col2": ["A", "B"]})
 
 
 def test_pagination_basic_with_headers(r_snapshot):
@@ -64,9 +59,4 @@ def test_pagination_basic_with_headers(r_snapshot):
 
     # Use exact assertion with semantic normalization (handles font tables,
     # page breaks, border styles, etc.)
-    r_snapshot.assert_match_text(
-        rtf_output,
-        name="basic_with_headers",
-        ext=".rtf",
-        normalize=normalize_rtf_semantic,
-    )
+    assert_parity(r_snapshot, rtf_output, "basic_with_headers")

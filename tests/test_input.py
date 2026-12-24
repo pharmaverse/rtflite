@@ -15,7 +15,7 @@ from rtflite.input import (
 )
 
 from .utils import TestData
-from .utils_snapshot import normalize_rtf_semantic
+from .utils_snapshot import assert_parity
 
 
 class BodySequence(Sequence[RTFBody]):
@@ -61,14 +61,7 @@ def test_rtf_encode_minimal(r_snapshot):
 
     rtf_output = rtf_doc.rtf_encode()
 
-    # Use semantic RTF comparison (handles font tables, borders, whitespace,
-    # and page breaks)
-    r_snapshot.assert_match_text(
-        rtf_output,
-        name="rtf_minimal",
-        ext=".rtf",
-        normalize=normalize_rtf_semantic,
-    )
+    assert_parity(r_snapshot, rtf_output, "rtf_minimal")
 
 
 def test_rtf_encode_with_title():
@@ -301,13 +294,7 @@ def test_rtf_footnote_source_as_table(
 
     rtf_output = doc.rtf_encode()
 
-    # Use semantic RTF comparison
-    r_snapshot.assert_match_text(
-        rtf_output,
-        name=fixture_name,
-        ext=".rtf",
-        normalize=normalize_rtf_semantic,
-    )
+    assert_parity(r_snapshot, rtf_output, fixture_name)
 
 
 def test_rtf_footnote_as_table_boolean_storage():

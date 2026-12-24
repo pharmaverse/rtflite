@@ -1,20 +1,12 @@
 """Page breaks and groups that must match the output of r2rtf."""
 
-import re
-
 import polars as pl
 
 import rtflite as rtf
 
-from .utils_snapshot import assert_parity, normalize_rtf_semantic
+from .utils_snapshot import assert_parity
 
 HEADER = rtf.RTFColumnHeader(text=["ID", "X"])
-
-
-def table_rows(output: str) -> str:
-    """Get only the table rows and page breaks."""
-    pattern = r"\\trowd.*?\\row|\\page(?![a-z])"
-    return "\n".join(re.findall(pattern, normalize_rtf_semantic(output), re.DOTALL))
 
 
 def test_page_by(r_snapshot):
@@ -340,5 +332,4 @@ def test_several_tables(r_snapshot):
         rtf_body=[rtf.RTFBody() for _ in range(3)],
         rtf_footnote=rtf.RTFFootnote(text="Footnote"),
     )
-    # r2rtf repeats the page setup, and has titles only above some tables
-    assert_parity(r_snapshot, document, "several_tables", normalize=table_rows)
+    assert_parity(r_snapshot, document, "several_tables")

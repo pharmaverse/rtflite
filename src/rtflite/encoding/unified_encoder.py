@@ -208,13 +208,10 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
     def _encode_document(self, document: Any) -> str:
         """Encode the document based on its content type."""
-
-        # 1. Figure-only handling
         if document.df is None:
-            return self._encode_figure_only(document)
-
-        # 2. Tables
-        chunks = self._encode_tables(document)
+            chunks = self._encode_figures(document)
+        else:
+            chunks = self._encode_tables(document)
         return self._assemble(document, *self._number_pages(document, chunks))
 
     def _number_pages(self, document: Any, chunks: list[str]) -> tuple[list[str], int]:
@@ -261,99 +258,21 @@ class UnifiedRTFEncoder(EncodingStrategy):
             ]
         )
 
-    def _encode_figure_only(self, document: RTFDocument):
-        """Encode a figure-only document."""
-        from ..figure import rtf_read_figure
-
+    def _encode_figures(self, document: RTFDocument) -> list[str]:
+        """Encode the pages of a document with figures."""
         if document.rtf_figure is None:
             raise ValueError("Either 'df' or 'rtf_figure' must be provided")
 
-        figs, formats = rtf_read_figure(document.rtf_figure.figures)
-        num = len(figs)
-
-        # Pre-calculate shared elements
-        title = self.encoding_service.encode_title(
-            document.rtf_title, method="line", page_config=document.rtf_page
-        )
-
-        # Determine which elements should show on each page
-        show_title_on_all = document.rtf_page.page_title == "all"
-        show_footnote_on_all = document.rtf_page.page_footnote == "all"
-        show_source_on_all = document.rtf_page.page_source == "all"
-
-        # Build
-        pages = []
-        for i in range(num):
-            parts: list[str] = []
-            is_first = i == 0
-            is_last = i == num - 1
-
-            # Title
-            if (
-                show_title_on_all
-                or (document.rtf_page.page_title == "first" and is_first)
-                or (document.rtf_page.page_title == "last" and is_last)
-            ):
-                parts.append(title)
-                parts.append("\n")
-
-            # Subline
-            if is_first and document.rtf_subline:
-                parts.append(
-                    self.encoding_service.encode_subline(
-                        document.rtf_subline,
-                        method="line",
-                        page_config=document.rtf_page,
-                    )
-                )
-
-            # Figure
-            w = self.figure_service._get_dimension(document.rtf_figure.fig_width, i)
-            h = self.figure_service._get_dimension(document.rtf_figure.fig_height, i)
-            parts.append(
-                self.figure_service._encode_single_figure(
-                    figs[i], formats[i], w, h, document.rtf_figure.fig_align
-                )
+        figures = self.figure_service.encode_figures(document.rtf_figure)
+        chunks = []
+        for i, figure in enumerate(figures, 1):
+            page = PageContext(
+                page_number=i,
+                total_pages=len(figures),
+                data=pl.DataFrame(),
+                is_first_page=i == 1,
+                is_last_page=i == len(figures),
+                col_widths=[],
             )
-            parts.append(r"\par ")
-
-            # Footnote based on page settings
-            if document.rtf_footnote is not None and (
-                show_footnote_on_all
-                or (document.rtf_page.page_footnote == "first" and is_first)
-                or (document.rtf_page.page_footnote == "last" and is_last)
-            ):
-                footnote_content = "\n".join(
-                    self.encoding_service.encode_footnote(
-                        document.rtf_footnote,
-                        page_number=i + 1,
-                        page_col_width=document.rtf_page.col_width,
-                        page_config=document.rtf_page,
-                    )
-                )
-                if footnote_content:
-                    parts.append(footnote_content)
-
-            # Source based on page settings
-            if document.rtf_source is not None and (
-                show_source_on_all
-                or (document.rtf_page.page_source == "first" and is_first)
-                or (document.rtf_page.page_source == "last" and is_last)
-            ):
-                source_content = "\n".join(
-                    self.encoding_service.encode_source(
-                        document.rtf_source,
-                        page_number=i + 1,
-                        page_col_width=document.rtf_page.col_width,
-                        page_config=document.rtf_page,
-                    )
-                )
-                if source_content:
-                    parts.append(source_content)
-
-            if not is_last:
-                parts.append(r"\page ")
-
-            pages.append(insert_page_numbers("".join(parts), i + 1, num))
-
-        return self._assemble(document, ["".join(pages)], num)
+            chunks.extend(self.renderer.render(document, page, figure=figure))
+        return chunks

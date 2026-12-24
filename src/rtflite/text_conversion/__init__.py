@@ -16,7 +16,7 @@ from .symbols import LaTeXSymbolMapper
 
 # Main public interface
 def convert_text(text: str | None, enable_conversion: bool = True) -> str | None:
-    """
+    r"""
     Convert LaTeX symbols in text to Unicode characters.
 
     This function provides the main text conversion interface used throughout
@@ -31,11 +31,11 @@ def convert_text(text: str | None, enable_conversion: bool = True) -> str | None
         Text with LaTeX commands converted to Unicode (if enabled)
 
     Examples:
-        >>> convert_text("Area: \\pm 0.05", True)
-        "Area: +/- 0.05"
+        >>> print(ascii(convert_text(r"Area: \pm 0.05", True)))
+        'Area: \xb1 0.05'
 
-        >>> convert_text("\\alpha + \\beta", False)
-        "\\alpha + \\beta"
+        >>> print(convert_text(r"\alpha + \beta", False))
+        \alpha + \beta
     """
     if not enable_conversion or not text:
         return text

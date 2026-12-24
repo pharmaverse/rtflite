@@ -628,3 +628,92 @@ def test_first_and_last_row_borders(r_snapshot):
         rtf_footnote=rtf.RTFFootnote(text="Footnote"),
     )
     assert_parity(r_snapshot, document, "first_and_last_row_borders")
+
+
+def test_component_locations(r_snapshot):
+    # ```{r, component_locations}
+    # library(r2rtf)
+    # data.frame(x = 1:9) |>
+    #   rtf_page(nrow = 6) |>
+    #   rtf_title("Title") |>
+    #   rtf_body() |>
+    #   rtf_footnote("Footnote") |>
+    #   rtf_source("Source") |>
+    #   rtf_encode(
+    #     page_title = "first",
+    #     page_footnote = "last",
+    #     page_source = "all"
+    #   ) |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": range(1, 10)}),
+        rtf_page=rtf.RTFPage(
+            nrow=6, page_title="first", page_footnote="last", page_source="all"
+        ),
+        rtf_title=rtf.RTFTitle(text="Title"),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+        rtf_source=rtf.RTFSource(text="Source"),
+    )
+    assert_parity(r_snapshot, document, "component_locations")
+
+
+def test_group_by_on_several_pages(r_snapshot):
+    # ```{r, group_by_on_several_pages}
+    # library(r2rtf)
+    # data.frame(g = c("A", "A", "A", "B", "B"), h = c(1, 1, 1, 1, 2), x = 1:5) |>
+    #   rtf_page(nrow = 3) |>
+    #   rtf_body(group_by = c("g", "h")) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"g": list("AAABB"), "h": [1, 1, 1, 1, 2], "x": range(1, 6)}),
+        rtf_page=rtf.RTFPage(nrow=3),
+        rtf_body=rtf.RTFBody(group_by=["g", "h"]),
+    )
+    assert_parity(r_snapshot, document, "group_by_on_several_pages")
+
+
+def test_colors_and_formats(r_snapshot):
+    # ```{r, colors_and_formats}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2"), b = c("x", "y")) |>
+    #   rtf_title("Title", text_color = "red") |>
+    #   rtf_colheader("A | B", text_background_color = "gray90", text_format = "i") |>
+    #   rtf_body(
+    #     text_color = c("blue", "black"),
+    #     text_background_color = matrix(c("white", "yellow", "white", "white"), 2),
+    #     text_format = c("b", "_^"),
+    #     text_font = c(1, 9),
+    #     text_justification = c("l", "r")
+    #   ) |>
+    #   rtf_footnote("Footnote", text_color = "darkgreen", border_color_left = "red") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"], "b": ["x", "y"]}),
+        rtf_page=rtf.RTFPage(use_color=True),
+        rtf_title=rtf.RTFTitle(text="Title", text_color="red"),
+        rtf_column_header=rtf.RTFColumnHeader(
+            text=["A", "B"], text_background_color="gray90", text_format="i"
+        ),
+        rtf_body=rtf.RTFBody(
+            text_color=[["blue", "black"]],
+            text_background_color=[["white", "white"], ["yellow", "white"]],
+            text_format=[["b", "_^"]],
+            text_font=[[1, 9]],
+            text_justification=[["l", "r"]],
+        ),
+        rtf_footnote=rtf.RTFFootnote(
+            text="Footnote", text_color="darkgreen", border_color_left="red"
+        ),
+    )
+    assert_parity(r_snapshot, document, "colors_and_formats")
