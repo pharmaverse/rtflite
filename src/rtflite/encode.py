@@ -317,6 +317,8 @@ class RTFDocument(BaseModel):
         """Validate column references for a single section."""
         columns = df.columns
         section_label = f"section {section_index}" if section_index > 0 else "df"
+        if not columns:
+            raise ValueError(f"{section_label} has no columns")
 
         if body.group_by is not None:
             for column in body.group_by:

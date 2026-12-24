@@ -14,7 +14,7 @@ document = rtf.RTFDocument(
     rtf_column_header=rtf.RTFColumnHeader(text=["Arm", "n", "(%)"]),
     rtf_body=rtf.RTFBody(
         col_rel_width=[2, 1, 1],
-        text_justification=[["l", "c", "c"]],
+        text_justification=["l", "c", "c"],
     ),
     rtf_footnote=rtf.RTFFootnote(text="Footnote"),
 )
@@ -38,7 +38,7 @@ data.frame(arm = c("Placebo", "Drug"), n = c(86, 84), pct = c(1.2, 3.6)) |>
   write_rtf("table.rtf")
 ```
 
-A list with one value for each column is a vector in r2rtf, and a list in a list in rtflite. Column headers have the widths of the table body if they have the same number of columns.
+A vector with one value for each column is a list in rtflite. See [Values for columns, rows, and cells](#values-for-columns-rows-and-cells) for the other forms. Column headers have the widths of the table body if they have the same number of columns.
 
 ## Functions
 
@@ -65,6 +65,8 @@ A list with one value for each column is a vector in r2rtf, and a list in a list
 | `assemble_rtf()` | `assemble_rtf` |
 | `assemble_docx()` | `assemble_docx` |
 | `utf8Tortf()` | Not needed, because all text is converted |
+
+These functions and classes of rtflite have no function in r2rtf: `concatenate_docx`, `LibreOfficeConverter`, `get_string_width`, `PageBreakCalculator`, `RTFPagination`, `RTFEncodingEngine`, `TableAttributes`, and `RTFConstants`.
 
 ## Arguments
 
@@ -100,8 +102,6 @@ Arguments have the same name in both packages, except for:
 | `rtf_figure()` | `figures` | The files of the figures, which are the first argument of `rtf_figure()` |
 | `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter` with the path of LibreOffice, which is `options(r2rtf.libreoffice = )` in r2rtf, and with a time limit |
 
-`concatenate_docx()` also has no function in r2rtf.
-
 ## Option values
 
 These values are accepted by one of the packages only:
@@ -112,25 +112,44 @@ These values are accepted by one of the packages only:
 | `cell_justification`, `cell_vertical_justification` | `""`, for no code in the RTF file | - |
 | `text_indent_reference` | `"page"`, the earlier name of the option for the page margin | - |
 
-Numbers and lists have the same meaning, with these differences:
+Numbers have the same meaning, with these differences:
 
-- **Whole numbers.** Spaces, indentations, and `border_width` are whole numbers. r2rtf rounds other numbers, and rtflite has an error.
+- **Whole numbers.** Spaces, indentations, `border_width`, and `nrow` are whole numbers. r2rtf accepts other numbers, and rtflite has an error.
 - **Values for each column.** With `page_by` or `subline_by`, a list can have a value for each column of the data, or for each column that is displayed. In r2rtf, only `col_rel_width` can have a value for each displayed column.
 - **Values that are not set.** `None` is the default value of every argument. In r2rtf, `NULL` is an error for some arguments, such as `as_table`, and the first and last row of the table keep their own border if `border_first` and `border_last` of `rtf_page()` are `NULL`. Use `""` for no border in both packages.
-- **Line spacing.** `text_space` can have a value for each column. `rtf_body()` and `rtf_colheader()` accept a single value.
+- **Arguments without a value.** `RTFPageFooter()` and `RTFSubline()` display nothing. The argument `text` of `rtf_page_footer()` and `rtf_subline()` has no default value.
 - **Text below figures.** `as_table=True` is an error for the footnote and source of a figure. In r2rtf, it has no effect for the footnote, and the source is a row of a table.
+
+## Values for columns, rows, and cells
+
+A value for the whole table is the same in both packages. Other values have these forms, here for a table with two columns and two rows:
+
+| Values | r2rtf | rtflite |
+|---|---|---|
+| One for each column | A vector: `c("b", "i")` | A list: `["b", "i"]` |
+| One for each row | - | A tuple: `("b", "i")` |
+| One for each cell | A matrix, or a vector with the values row by row: `c("b", "i", "", "b")` | A list with a list for each row: `[["b", "i"], ["", "b"]]` |
+
+Some arguments have other forms:
+
+- **`cell_height`, `cell_justification`.** All cells of a row have the same value. Values for each row are a vector in r2rtf, and a tuple in rtflite. A list for each row is also possible in rtflite, if its values are the same.
+- **`cell_nrow`.** Values for each row of the table body are a vector in r2rtf, and a tuple in rtflite. In rtflite, a cell can have its own value, and the row has the largest value of its cells. The lines of a footnote or source can also have their own values.
+- **`text_space`.** `rtf_body()` and `rtf_colheader()` accept a single value. rtflite accepts all forms of the table.
 
 ## Output
 
 These differences are intended:
 
-- **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Large numbers are `100000`, not `1e+05`. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
+- **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Numbers such as `100000` and `0.0001` are not `1e+05` and `1e-04`. NaN is an empty cell, and infinite numbers are `inf`, not `NaN` and `Inf`. A duration is `1 day, 2:00:00`, not a number without its unit. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
 - **Colors.** The color table has only the colors of the document. Black is one of them, and r2rtf writes no color table if a document has only black. The table has all colors of r2rtf with `RTFPage(use_color=True)`, or if a text has the number of a color, such as `{\cf552 High}`.
-- **Page breaks.** A page break can be at another row if a text almost fills its lines, because the measured width of some characters is different. rtflite measures symbols such as `≥` and Greek letters with the font, and r2rtf uses the width of the letter n. r2rtf also measures Calibri with the width of Times New Roman, and Georgia and Cambria with the width of Arial. See [Pagination](pagination.md).
-- **Empty column header.** `RTFColumnHeader(text="")` displays no header. `rtf_colheader("")` displays the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
+- **Page breaks.** A page break can be at another row if a text almost fills its lines, because the measured width of some characters is different. rtflite measures mathematical symbols and Greek letters with the font, and r2rtf uses the width of the letter n. r2rtf also measures Calibri with the width of Times New Roman, and Georgia and Cambria with the width of Arial. See [Pagination](pagination.md).
+- **Empty column header.** `RTFColumnHeader(text="")` and `RTFColumnHeader(text=[])` display no header. `rtf_colheader("")` and `rtf_colheader(character(0))` display the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
 - **Several tables.** A document has one title, subline, footnote, and source for all of its tables, and `RTFPage` defines the pages that display them. In r2rtf, each table can have a title and subline, and only `page_title = "all"`, `page_footnote = "last"`, and `page_source = "last"` are supported.
 - **Assembled files.** `assemble_rtf()` writes the page settings once for each file. r2rtf writes them for each page. The pages are the same.
+- **Output files.** `write_rtf()` needs the path of a file. In r2rtf, it can also be a connection, or `""` for the console.
+- **HTML files.** `write_html()` does not change the output of LibreOffice. r2rtf moves titles, footnotes, and page headers into the table, and removes the height of lines.
 - **Conversion with LibreOffice.** A conversion stops after 120 seconds. Use `LibreOfficeConverter(timeout=None)` for no limit, as in r2rtf. If a computer has several versions, rtflite uses `soffice` or `libreoffice` before names with a version such as `libreoffice24.8`, and r2rtf after them.
+- **Content of figures.** `RTFFigure` needs the paths of the files. `rtf_figure()` also accepts the result of `rtf_read_figure()`.
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 
 The tests of rtflite compare the output with r2rtf. The file [`known_differences.py`](https://github.com/pharmaverse/rtflite/blob/main/tests/known_differences.py) has the exact differences for these tests.

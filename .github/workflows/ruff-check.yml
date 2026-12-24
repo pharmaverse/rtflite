@@ -28,3 +28,6 @@ jobs:
       - name: Find unused code
         run: |
           vulture
+      - name: Find characters that are not ASCII
+        run: |
+          python scripts/verify_ascii.py

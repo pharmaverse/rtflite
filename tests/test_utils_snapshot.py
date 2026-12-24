@@ -42,7 +42,7 @@ def snapshot(r_snapshot, monkeypatch):
 def test_equal_output(snapshot):
     output = SNAPSHOT.replace("ffroman", "froman")
     assert_parity(snapshot, output, "name")
-    assert_parity(snapshot, output.replace("\n\n", "\n  "), "name")
+    assert_parity(snapshot, output.replace("\n\n", "\n  \n\n"), "name")
 
 
 @pytest.mark.parametrize(
@@ -54,6 +54,8 @@ def test_equal_output(snapshot):
         ("4500", "4501"),
         ("Cambria", "Calibri"),
         ("\\cell\n", ""),
+        ("\\cellx4500\n", "\\cellx4500 \n"),
+        ("\n\\clbrdrb", "\n \\clbrdrb"),
     ],
 )
 def test_differences_are_not_ignored(snapshot, old, new):

@@ -14,6 +14,7 @@ This example shows how to create a simplified adverse events summary table.
 from importlib.resources import files
 
 import polars as pl
+import polars.selectors as cs
 
 import rtflite as rtf
 ```
@@ -38,9 +39,15 @@ ae_t1 = (
     df.group_by(["TRTA", "AEDECOD"])
     .agg(pl.col("USUBJID").n_unique().alias("n_ae"))
     .join(subjects_per_trt, on="TRTA")
-    .with_columns((pl.col("n_ae") / pl.col("n_subj") * 100).round(2).alias("pct"))
-    # Only show AE terms with at least 5 subjects in one treatment group
+    # Only show AE terms with more than 5 subjects in one treatment group
     .filter(pl.col("n_ae") > 5)
+    # Convert the numbers to text, so that each column has its number of decimals
+    .with_columns(
+        pl.col("n_ae").cast(pl.String),
+        (pl.col("n_ae") / pl.col("n_subj") * 100)
+        .map_elements(lambda x: f"{x:.2f}", return_dtype=pl.String)
+        .alias("pct"),
+    )
 )
 
 # Pivot the data to create wide format with n and pct for each treatment
@@ -56,7 +63,10 @@ ae_long = ae_t1.select(["TRTA", "AEDECOD", "n_ae", "pct"]).unpivot(
 ae_long = ae_long.with_columns((pl.col("TRTA") + "_" + pl.col("var")).alias("temp"))
 
 # Pivot to wide format
-ae_wide = ae_long.pivot(values="value", index="AEDECOD", on="temp").fill_null(0)
+ae_wide = ae_long.pivot(values="value", index="AEDECOD", on="temp").with_columns(
+    cs.ends_with("n_ae").fill_null("0"),
+    cs.ends_with("pct").fill_null("0.00"),
+)
 
 # Ensure columns are in the correct order
 col_order = [
@@ -69,11 +79,7 @@ col_order = [
     "Xanomeline Low Dose_pct",
 ]
 
-ae_t1_final = (
-    ae_wide.select(col_order)
-    .with_columns(pl.col(pl.Float64).cast(pl.String))
-    .sort("AEDECOD")
-)
+ae_t1_final = ae_wide.select(col_order).sort("AEDECOD")
 
 print(ae_t1_final.head(10))
 ```

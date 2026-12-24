@@ -89,7 +89,7 @@ class RTFSyntaxGenerator:
         margin_twips = [int(Utils._inch_to_twip(m)) for m in margins]
 
         # Add landscape command if needed
-        landscape_cmd = "\\landscape " if orientation == "landscape" else ""
+        landscape_cmd = "\\landscape" if orientation == "landscape" else ""
 
         return (
             f"\\paperw{width_twips}\\paperh{height_twips}{landscape_cmd}\n"

@@ -18,6 +18,7 @@ uv run ruff check .
 uv run ruff format --check .
 uv run mypy .
 uv run vulture
+uv run python scripts/verify_ascii.py
 ```
 
 Use `uv run ruff check --fix .` and `uv run ruff format .` to sort imports and format code.
@@ -53,7 +54,7 @@ Use `uv run ruff check --fix .` and `uv run ruff format .` to sort imports and f
 - Do not skip or weaken a test to make it pass.
 - Invalid input is an error with the name of the argument. Do not ignore it, and do not print messages. Use `warnings.warn()` if the user must know something.
 - `RTFDocument` does not change its components or the data frame.
-- Source files have only ASCII characters. Check it with `uv run python scripts/verify_ascii.py`.
+- Source files have only ASCII characters. `scripts/verify_ascii.py` checks it.
 - Public functions and classes are in `__all__` of `src/rtflite/__init__.py`, and have a page in `docs/reference/`.
 - `README.md`, `CHANGELOG.md`, and `CONTRIBUTING.md` are copied to `docs/`. Run `sh docs/scripts/sync.sh` after you change them.
 - Run `uv lock` after you change dependencies in `pyproject.toml`.

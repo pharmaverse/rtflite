@@ -409,3 +409,27 @@ def test_types_of_arguments(figure: Path) -> None:
         rtf.RTFFigure(figures=figure, fig_width=2),
     ):
         assert component == type(component)(**component.model_dump())
+
+
+def test_paths_and_formats_of_figures(figure, monkeypatch):
+    """Like in r2rtf, `~` is the home directory, and the extension is the format."""
+    monkeypatch.setenv("HOME", str(figure.parent))
+    monkeypatch.setenv("USERPROFILE", str(figure.parent))
+    path = f"~/{figure.name}"
+    assert rtf.rtf_read_figure(path) == rtf.rtf_read_figure(figure)
+    outputs = [
+        rtf.RTFDocument(rtf_figure=rtf.RTFFigure(figures=file)).rtf_encode()
+        for file in (path, figure)
+    ]
+    assert outputs[0] == outputs[1]
+
+    for name in ("figure.jpe", "figure.jfif", "figure.png.gz", "figure"):
+        other = figure.with_name(name)
+        other.write_bytes(figure.read_bytes())
+        for function in (rtf.rtf_read_figure, lambda x: rtf.RTFFigure(figures=x)):
+            with pytest.raises(ValueError, match="Unsupported image format"):
+                function(other)
+    for name in ("figure.JPG", "figure.jpeg", "figure.Emf"):
+        other = figure.with_name(name)
+        other.write_bytes(figure.read_bytes())
+        rtf.RTFFigure(figures=other)

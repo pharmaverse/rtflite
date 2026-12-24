@@ -210,11 +210,17 @@ def _split_colors(table: str) -> list[str]:
 
 
 def _read_rtf(path: Path) -> _Rtf:
-    text = path.read_text(encoding="utf-8").strip()
     try:
+        # An editor can add a byte order mark to the file
+        text = path.read_text(encoding="utf-8-sig").strip()
         if not text.startswith("{\\rtf"):
             raise ValueError("the file does not start with {\\rtf")
         text = text[1 : _find_group_end(text, 0) - 1]
+    except UnicodeDecodeError as error:
+        raise ValueError(
+            f"'{path}' is not a valid RTF file: the byte at position {error.start} is "
+            "not ASCII or UTF-8"
+        ) from error
     except ValueError as error:
         raise ValueError(f"'{path}' is not a valid RTF file: {error}") from error
 

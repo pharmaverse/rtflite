@@ -8,9 +8,8 @@ from .known_differences import apply_known_differences
 
 
 def normalize_whitespace(rtf_text: str) -> str:
-    """Remove empty lines, and spaces at the start and end of lines."""
-    lines = (line.strip() for line in rtf_text.split("\n"))
-    return "\n".join(line for line in lines if line)
+    """Remove lines without text."""
+    return "\n".join(line for line in rtf_text.split("\n") if line.strip())
 
 
 def resolve_colors(rtf_text: str) -> str:
@@ -30,8 +29,7 @@ def assert_parity(
 ) -> None:
     """Check that the output of rtflite and r2rtf is the same.
 
-    Only whitespace around lines and the differences in `known_differences.py` are
-    ignored.
+    Only empty lines and the differences in `known_differences.py` are ignored.
 
     Args:
         r_snapshot: Fixture with the output of r2rtf

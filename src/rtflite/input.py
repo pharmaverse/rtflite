@@ -1039,10 +1039,11 @@ class RTFFigure(RTFComponent):
     @model_validator(mode="after")
     def validate_figure_data(self):
         """Validate that the files exist and have a size."""
-        for path in self.figures:
-            if not Path(path).exists():
+        for file in self.figures:
+            path = Path(file).expanduser()
+            if not path.exists():
                 raise FileNotFoundError(f"Figure file not found: {path}")
-            get_image_format(Path(path))
+            get_image_format(path)
 
         for name in ("fig_height", "fig_width"):
             check_length(

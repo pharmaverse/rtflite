@@ -374,6 +374,24 @@ class TestAssembleRtf:
         with pytest.raises(ValueError, match=r"1\.rtf' is not a valid RTF file"):
             assemble_rtf(path, tmp_path / "output.rtf")
 
+    def test_byte_order_mark(self, tmp_path):
+        """An editor can add it to a file with the encoding UTF-8."""
+        path = rtf.RTFDocument(df=pl.DataFrame({"a": ["x"]})).write_rtf(
+            tmp_path / "1.rtf"
+        )
+        expected = assemble_rtf([path, path], tmp_path / "expected.rtf").read_bytes()
+        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+        output = assemble_rtf([path, path], tmp_path / "output.rtf").read_bytes()
+        assert output == expected
+
+    def test_other_encoding(self, tmp_path):
+        path = tmp_path / "latin1.rtf"
+        path.write_bytes(b"{\\rtf1\\ansi caf\xe9}")
+        with pytest.raises(
+            ValueError, match=r"latin1\.rtf' .* position 15 is not ASCII"
+        ):
+            assemble_rtf(path, tmp_path / "output.rtf")
+
     @pytest.mark.requires("libreoffice")
     def test_pages_in_libreoffice(self, tmp_path):
         """Each file starts on a new page with its orientation, and adds no page."""

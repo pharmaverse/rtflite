@@ -4,7 +4,6 @@ This module provides functions for reading and processing images
 for embedding in RTF documents.
 """
 
-import mimetypes
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -50,19 +49,12 @@ def rtf_read_figure(
 
 
 def get_image_format(path: Path) -> str:
-    """Determine image format from file extension or MIME type."""
+    """Determine image format from the file extension, like r2rtf."""
     extension = path.suffix.lower()
     format_map = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".emf": "emf"}
 
     if extension in format_map:
         return format_map[extension]
-
-    # Fallback to MIME type detection
-    mime_type, _ = mimetypes.guess_type(str(path))
-    mime_to_format = {"image/png": "png", "image/jpeg": "jpeg", "image/jpg": "jpeg"}
-
-    if mime_type in mime_to_format:
-        return mime_to_format[mime_type]
 
     raise ValueError(
         f"Unsupported image format: {path}. Supported formats: PNG, JPEG, EMF"

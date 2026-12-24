@@ -42,8 +42,8 @@ Load the adverse events dataset and create a subset for demonstration:
 data_path = files("rtflite.data").joinpath("adae.parquet")
 df = pl.read_parquet(data_path)
 
-# Take a subset of the data for this example (rows 200-260)
-ae_subset = df.slice(200, 60)
+# Take a subset of the data for this example (rows 200 to 260 of 1191)
+ae_subset = df.slice(199, 61)
 ```
 
 Create additional columns for a more comprehensive listing format:
@@ -263,10 +263,10 @@ converter.convert(
 
 <embed src="pdf/advanced-group-by-group-newpage.pdf" style="width:100%; height:400px" type="application/pdf">
 
-## Demonstrating subline_by with subheader generation
+## Text above the table with subline_by
 
-The `subline_by` feature creates visually distinct subheader rows that
-group related data, making listings easier to read and follow:
+The `subline_by` feature writes the value of a column as a line of text above the
+table, and starts a new page for each value:
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 # Create data with clear grouping structure for subline demonstration
@@ -303,7 +303,7 @@ doc_subline = rtf.RTFDocument(
         text_justification=["l", "l", "c", "c"],
     ),
     rtf_body=rtf.RTFBody(
-        subline_by=["SUBLINEBY"],  # Creates subheader rows from SUBLINEBY values
+        subline_by=["SUBLINEBY"],  # Writes the values above the table
         col_rel_width=[
             3,
             2,
@@ -314,10 +314,9 @@ doc_subline = rtf.RTFDocument(
     ),
     rtf_footnote=rtf.RTFFootnote(
         text=[
-            "Note: subline_by creates subheader rows that span all columns",
-            "- SUBLINEBY column values become bold subheader text",
+            "Note: subline_by writes a line of text above the table for each group",
+            "- Each value of the SUBLINEBY column starts a new page",
             "- Original SUBLINEBY column is removed from table data",
-            "- Subheaders provide clear visual grouping of related records",
         ],
         text_convert=False,
     ),
@@ -384,7 +383,7 @@ doc_comprehensive = rtf.RTFDocument(
         text_justification=["l", "c", "l", "c"],
     ),
     rtf_body=rtf.RTFBody(
-        subline_by=["SUBLINEBY"],  # Creates trial/site subheaders
+        subline_by=["SUBLINEBY"],  # Writes the trial and site above the table
         group_by=["USUBJID"],  # Suppresses duplicate subject IDs
         col_rel_width=[
             3,
@@ -397,7 +396,7 @@ doc_comprehensive = rtf.RTFDocument(
     rtf_footnote=rtf.RTFFootnote(
         text=[
             "Advanced example combining subline_by and group_by:",
-            "- SUBLINEBY creates bold subheader rows for trial/site information",
+            "- SUBLINEBY has the trial and site in a line of text above the table",
             "- group_by suppresses duplicate USUBJID values within each group",
             "- Result: Clear visual hierarchy with minimal redundancy",
         ],
@@ -423,7 +422,7 @@ converter.convert(
 ## page_by with divider row filtering
 
 A common scenario in clinical reporting is data that includes divider rows marked with "-----" to visually separate sections. 
-The page_by feature automatically filters these divider rows to create clean output while preserving all associated data.
+The page_by feature does not display these labels, and keeps all associated data.
 
 ### Example: Data with divider rows
 
@@ -440,7 +439,7 @@ df = pl.DataFrame(
 df
 ```
 
-When using `page_by` on data containing "-----" divider rows, rtflite automatically:
+With `page_by`, the value "-----" is not displayed as the label of a group, and its rows stay in the table:
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 doc_divider = rtf.RTFDocument(

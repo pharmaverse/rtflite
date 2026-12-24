@@ -16,6 +16,8 @@ from pydantic import ValidationError
 import rtflite as rtf
 from rtflite.dataframe import format_data, to_polars
 
+from .conftest import import_module
+
 DATA = {"a": [1, 2], "b": ["x", None], "c": [0.5, 1.25]}
 
 
@@ -25,8 +27,8 @@ def make_frame(kind: str, data: dict):
     if kind == "polars lazy":
         return pl.LazyFrame(data)
     if kind == "pandas":
-        return pytest.importorskip("pandas").DataFrame(data)
-    return pytest.importorskip("pyarrow").table(data)
+        return import_module("pandas").DataFrame(data)
+    return import_module("pyarrow").table(data)
 
 
 all_kinds = pytest.mark.parametrize("kind", ["polars lazy", "pandas", "pyarrow"])
@@ -75,13 +77,13 @@ def test_data_frame_as_column_header(kind):
 
 
 def test_pandas_index_is_dropped():
-    pd = pytest.importorskip("pandas")
+    pd = import_module("pandas")
     frame = pd.DataFrame({"a": [1, 2]}, index=["row 1", "row 2"])
     assert to_polars(frame).columns == ["a"]
 
 
 def test_dates_are_preserved():
-    pd = pytest.importorskip("pandas")
+    pd = import_module("pandas")
     dates = [dt.date(2024, 1, 31), dt.date(2024, 2, 29)]
     assert to_polars(pd.DataFrame({"d": dates}))["d"].to_list() == dates
 
@@ -131,7 +133,7 @@ class TestTypes:
 
     @staticmethod
     def make_pandas(kind: str):
-        pd = pytest.importorskip("pandas")
+        pd = import_module("pandas")
         periods = pd.period_range("2024-01", periods=2, freq="M")
         values = {
             "period": periods,
@@ -151,7 +153,7 @@ class TestTypes:
 
     def test_types_of_pyarrow(self):
         """narwhals does not know some types that polars has."""
-        pa = pytest.importorskip("pyarrow")
+        pa = import_module("pyarrow")
         table = pa.table(
             {
                 "date": pa.array([dt.date(2024, 1, 2)], pa.date64()),
@@ -164,13 +166,13 @@ class TestTypes:
 
     @pytest.mark.parametrize("names", [[0, "0"], ["a", "a"]])
     def test_equal_names(self, names):
-        pd = pytest.importorskip("pandas")
+        pd = import_module("pandas")
         with pytest.raises(ValidationError, match="(?s)Several|unique"):
             rtf.RTFDocument(df=pd.DataFrame([[1, 2]], columns=names))
 
     def test_internal_values_of_polars(self):
         """polars can be configured to load the numbers of a type of pandas."""
-        pytest.importorskip("pandas")
+        import_module("pandas")
         code = (
             "import pandas as pd; from rtflite.dataframe import to_polars; "
             "to_polars(pd.DataFrame({'x': pd.period_range('2024', periods=2)}))"
@@ -184,7 +186,7 @@ class TestTypes:
 
     @pytest.mark.parametrize("values", [["a", 1, 2.5], [1, "a"], [True, "a"]])
     def test_mixed_values(self, values):
-        df = pytest.importorskip("pandas").DataFrame({"y": values, "x": values})
+        df = import_module("pandas").DataFrame({"y": values, "x": values})
         df["y"] = 1
         message = (
             "Cannot convert the values of column 'x': .*Convert the column to text"
@@ -194,13 +196,13 @@ class TestTypes:
         assert to_polars(df.astype(str))["x"].to_list() == [str(x) for x in values]
 
     def test_mixed_numbers(self):
-        df = pytest.importorskip("pandas").DataFrame({"x": [1, 2.5]}, dtype=object)
+        df = import_module("pandas").DataFrame({"x": [1, 2.5]}, dtype=object)
         assert to_polars(df)["x"].to_list() == [1, 2.5]
 
 
 @pytest.mark.parametrize("columns", [[0, 1], ["a", 1]])
 def test_column_names_of_pandas_are_text(columns):
-    frame = pytest.importorskip("pandas").DataFrame([[1, 2]], columns=columns)
+    frame = import_module("pandas").DataFrame([[1, 2]], columns=columns)
     assert to_polars(frame).columns == [str(name) for name in columns]
 
 
@@ -217,8 +219,19 @@ class TestFormatData:
         [
             ([3.0, 0.1 + 0.2, 1e5, None], pl.Float64, ["3", "0.3", "100000", None]),
             ([float("nan"), -0.0, 2.50], pl.Float64, [None, "0", "2.5"]),
-            ([1e15, 1e-5, float("inf")], pl.Float64, ["1e+15", "1e-05", "inf"]),
-            ([0.1, 3.3], pl.Float32, ["0.1", "3.3"]),
+            ([1e-4, 1e-5, float("inf")], pl.Float64, ["0.0001", "1e-05", "inf"]),
+            (
+                [1e15, 2.0**53, -1234567890123456.0, 123456789012345680.0],
+                pl.Float64,
+                [
+                    "1000000000000000",
+                    "9007199254740992",
+                    "-1234567890123456",
+                    "123456789012345680",
+                ],
+            ),
+            ([1e19, 1.5e300], pl.Float64, ["1e+19", "1.5e+300"]),
+            ([0.1, 3.3, 16777216], pl.Float32, ["0.1", "3.3", "16777216"]),
             ([2**53 + 1, -1], pl.Int64, ["9007199254740993", "-1"]),
             ([True, False, None], pl.Boolean, ["True", "False", None]),
             ([Decimal("1.50")], pl.Decimal(10, 2), ["1.50"]),
@@ -229,9 +242,33 @@ class TestFormatData:
                 pl.Datetime,
                 ["2024-01-15", "2024-01-15 09:30:00"],
             ),
-            ([dt.time(9, 30)], pl.Time, ["09:30:00"]),
+            (
+                [
+                    dt.datetime(2024, 1, 15, 9, 30, 15, 500000),
+                    dt.datetime(2024, 1, 15, 9, 30, 10),
+                ],
+                pl.Datetime,
+                ["2024-01-15 09:30:15.5", "2024-01-15 09:30:10"],
+            ),
+            (
+                [
+                    dt.datetime(2024, 1, 15, 14, 30, tzinfo=dt.timezone.utc),
+                    dt.datetime(2024, 1, 15, 5, tzinfo=dt.timezone.utc),
+                ],
+                pl.Datetime(time_zone="America/New_York"),
+                ["2024-01-15 09:30:00", "2024-01-15"],
+            ),
+            (
+                [dt.time(9, 30), dt.time(9, 30, 10, 20)],
+                pl.Time,
+                ["09:30:00", "09:30:10.00002"],
+            ),
             ([None, None], pl.Null, [None, None]),
-            ([dt.timedelta(hours=1)], pl.Duration, ["1:00:00"]),
+            (
+                [dt.timedelta(hours=26), dt.timedelta(seconds=0.5)],
+                pl.Duration,
+                ["1 day, 2:00:00", "0:00:00.500000"],
+            ),
             (["b"], pl.Enum(["b"]), ["b"]),
         ],
     )
@@ -239,6 +276,11 @@ class TestFormatData:
         df = format_data(pl.DataFrame({"x": pl.Series(values, dtype=dtype)}))
         assert df["x"].dtype == pl.String
         assert df["x"].to_list() == expected
+
+    def test_whole_numbers_of_pandas(self):
+        """A column of integers with a missing value has floating-point numbers."""
+        df = import_module("pandas").DataFrame({"id": [1234567890123456, None]})
+        assert format_data(to_polars(df))["id"].to_list() == ["1234567890123456", None]
 
     def test_values_of_document(self):
         df = pl.DataFrame(

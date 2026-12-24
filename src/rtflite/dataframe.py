@@ -121,15 +121,25 @@ def format_value(value: Any, digits: int = 15) -> str | None:
 
     - Floating-point numbers have up to 15 significant digits and no zeros at the end,
       for example `3` instead of `3.0`, and `0.3` instead of `0.30000000000000004`.
-    - Dates with a time have no time if it is midnight.
+      Whole numbers in the range of 64-bit integers have all digits.
+    - Dates with a time have no time if it is midnight. They are in their time zone,
+      without its name or offset.
+    - Seconds have no zeros at the end, for example `09:30:15.5`.
     - Missing values, including NaN, have no text.
     - Other values are converted with `str()`.
     """
     if value is None:
         return None
     if isinstance(value, float):
-        # Adding zero removes the sign of a negative zero
-        return None if math.isnan(value) else f"{value + 0.0:.{digits}g}"
-    if isinstance(value, datetime) and value.time() == time():
-        return str(value.date())
+        if math.isnan(value):
+            return None
+        if value.is_integer() and abs(value) < 2**63:
+            return str(int(value))
+        return f"{value:.{digits}g}"
+    if isinstance(value, datetime):
+        if value.time() == time():
+            return str(value.date())
+        value = value.replace(tzinfo=None)
+    if isinstance(value, (datetime, time)) and value.microsecond:
+        return str(value).rstrip("0")
     return str(value)
