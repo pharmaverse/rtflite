@@ -611,12 +611,10 @@ class TestSinglePageTextConversion:
             rtf_footnote=rtf.RTFFootnote(text="\\dagger p < 0.05", text_convert=[True]),
         )
 
-        # Commands that are not converted are displayed. r2rtf writes them as RTF
-        # control words, which are ignored.
+        # Commands that are not converted are displayed
         rtf_output = doc.rtf_encode()
         for command in ("alpha", "beta", "LaTeX"):
             assert f"\\\\{command}" in rtf_output
-            rtf_output = rtf_output.replace(f"\\\\{command}", f"\\{command}")
 
         assert_parity(r_snapshot, rtf_output, "conversion_toggle")
 

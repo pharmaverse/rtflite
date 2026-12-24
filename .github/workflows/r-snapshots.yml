@@ -1,6 +1,10 @@
 name: R snapshots
 
-# Compares the files in tests/__r_snapshots__/ with the output of r2rtf
+# Compares the files in tests/__r_snapshots__/ with the output of r2rtf:
+# - recorded: The version in the manifest. The job fails if the output is different.
+# - development: The latest commit of the repository in the manifest. The scheduled job
+#   fails if the output is different, so that rtflite can follow the change.
+# - released: The version on CRAN. The differences are only in the summary.
 on:
   schedule:
     - cron: "23 4 * * 1"
@@ -21,11 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        include:
-          - version: released
-            install: install.packages("r2rtf")
-          - version: development
-            install: remotes::install_github("Merck/r2rtf", upgrade = "never")
+        version: [recorded, development, released]
       fail-fast: false
 
     steps:
@@ -41,18 +41,51 @@ jobs:
       - name: Install dependencies
         env:
           GITHUB_PAT: ${{ github.token }}
+          VERSION: ${{ matrix.version }}
         run: |
           pip install -e . pytest pytest-r-snapshot
-          Rscript -e 'install.packages("remotes"); ${{ matrix.install }}'
+          manifest=tests/__r_snapshots__/manifest.json
+          repository=$(jq -r .r2rtf_repository "$manifest")
+          commit=$(jq -r .r2rtf_commit "$manifest")
+          case "$VERSION" in
+            recorded) package="$repository@$commit" ;;
+            development) package="$repository" ;;
+            released) package="" ;;
+          esac
+          Rscript -e 'install.packages("remotes")'
+          if [ -n "$package" ]; then
+            Rscript -e 'remotes::install_github(commandArgs(TRUE), upgrade = "never")' "$package"
+          else
+            Rscript -e 'install.packages("r2rtf")'
+          fi
       - name: Record the output of r2rtf
+        env:
+          VERSION: ${{ matrix.version }}
         run: |
-          python -m tests.r_snapshots
-          head -4 tests/__r_snapshots__/manifest.json
+          # The released version does not have all functions and arguments
+          python -m tests.r_snapshots || [ "$VERSION" = released ]
+          head -5 tests/__r_snapshots__/manifest.json
       - name: Compare it with the snapshots
+        env:
+          VERSION: ${{ matrix.version }}
+          EVENT: ${{ github.event_name }}
         run: |
           git add --intent-to-add tests/__r_snapshots__
-          git diff --exit-code -- tests/__r_snapshots__ \
-            ':!tests/__r_snapshots__/manifest.json'
+          manifest=tests/__r_snapshots__/manifest.json
+          compare() { git diff "$@" -- tests/__r_snapshots__ ":!$manifest"; }
+          {
+            echo "### r2rtf $(jq -r '.r2rtf, .r2rtf_repository, .r2rtf_commit' "$manifest" | paste -sd ' ')"
+            echo "rtflite $(python -c 'import rtflite; print(rtflite.__version__)')"
+            echo '```'
+            if compare --quiet; then echo "No differences"; else compare --stat; fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          compare
+          if compare --quiet; then exit 0; fi
+          case "$VERSION-$EVENT" in
+            recorded-* | development-schedule) exit 1 ;;
+            *) echo "::notice::The output of the $VERSION version of r2rtf is different" ;;
+          esac
 
   report:
     needs: compare

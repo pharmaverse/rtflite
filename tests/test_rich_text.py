@@ -141,7 +141,7 @@ class TestDocument:
     def test_text_conversion_applies_inside_tags(self):
         content = TextContent(text=rtf.rich_text("{.strong \\alpha{^a}} >= 1"))
         assert content._as_rtf("plain") == (
-            "\\fs18{\\f0 {\\b \\uc1\\u945*{\\super a}} \\uc1\\u8805*  1}"
+            "\\fs18{\\f0 {\\b \\uc1\\u945*{\\super a}} \\uc1\\u8805* 1}"
         )
 
     @pytest.mark.parametrize(

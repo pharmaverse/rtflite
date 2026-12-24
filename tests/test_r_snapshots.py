@@ -6,7 +6,14 @@ import re
 import pytest
 
 from .known_differences import KNOWN_DIFFERENCES, get_known_differences
-from .r_snapshots import MANIFEST, TESTS, find_snapshots, get_hash, get_r_code
+from .r_snapshots import (
+    MANIFEST,
+    TESTS,
+    find_snapshots,
+    get_hash,
+    get_manifest,
+    get_r_code,
+)
 from .utils_snapshot import normalize_whitespace
 
 RECORD = "Record the snapshots with `python -m tests.r_snapshots`"
@@ -17,6 +24,32 @@ def test_snapshots_have_the_output_of_the_r_code():
     code = {name: get_hash(code) for name, code in get_r_code().items()}
     assert code == manifest["r_code"], RECORD
     assert code.keys() == find_snapshots().keys(), RECORD
+
+
+def test_manifest_has_the_source_of_r2rtf():
+    manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
+    assert manifest["r2rtf_repository"]
+    if manifest["r2rtf"].count(".") > 2:
+        assert re.fullmatch("[0-9a-f]{40}", manifest["r2rtf_commit"])
+
+
+def test_commit_of_development_version_is_needed(monkeypatch):
+    monkeypatch.delenv("R2RTF_REPOSITORY", raising=False)
+    monkeypatch.delenv("R2RTF_COMMIT", raising=False)
+    released = get_manifest("1.3.1\nCRAN\n\n4.5.3\n", {})
+    assert released["r2rtf_repository"] == "CRAN"
+    assert released["r2rtf_commit"] is None
+
+    with pytest.raises(ValueError, match="commit of r2rtf 1.3.1.9000 is not known"):
+        get_manifest("1.3.1.9000\n\n\n4.5.3\n", {})
+
+    monkeypatch.setenv("R2RTF_REPOSITORY", "elong0527/r2rtf")
+    monkeypatch.setenv("R2RTF_COMMIT", "abc")
+    local = get_manifest("1.3.1.9000\n\n\n4.5.3\n", {})
+    assert (local["r2rtf_repository"], local["r2rtf_commit"]) == (
+        "elong0527/r2rtf",
+        "abc",
+    )
 
 
 def test_snapshots_are_used():

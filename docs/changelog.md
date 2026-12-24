@@ -101,6 +101,8 @@ These changes match the output of r2rtf for the same arguments.
 - Text with several formats, such as `"^_"`, has them in the order of the argument.
   Before, the order was alphabetical. Text with a background color and without a
   text color is black (#255).
+- `>=` and `<=` are replaced by the symbol only. Before, a space was added after the
+  symbol (#309).
 
 ### Bug fixes
 
@@ -127,6 +129,7 @@ These changes match the output of r2rtf for the same arguments.
 - Convert LaTeX commands like r2rtf if they are followed by a group or a unit, such
   as `\mu{g}` and `\mug`, or have an argument in brackets, such as `\sqrt[3]`.
   Write `\_` and `\^` for an underscore and a caret (#233).
+- Convert `\times` and `\div`, like in r2rtf (#312).
 - Report the name of the argument and the allowed values for invalid values,
   instead of `AttributeError: __field_name__`. Negative margins, figure sizes that
   are not positive, and `RTFFigure` without figures are errors (#234).
@@ -178,8 +181,11 @@ These changes match the output of r2rtf for the same arguments.
 - Add the `all` extra, which installs all optional dependencies (#251).
 - Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
-- `scripts/update_unicode_latex.py` reads a local file, and keeps the table of LaTeX
-  symbols if the file does not have the expected data (#254).
+- Compare the output with the development version of r2rtf, 1.3.1.9000. The manifest
+  of the R snapshots has the repository and commit of r2rtf (#325, #326).
+- Edit the table of LaTeX symbols by hand, and compare it with the table of r2rtf in the
+  tests. Remove `scripts/update_unicode_latex.py` (#254, #312).
+- The version is a development version between releases (#327).
 - Check the bodies of functions without type annotations with mypy (#251).
 
 ## rtflite 2.6.0

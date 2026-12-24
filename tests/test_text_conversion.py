@@ -385,7 +385,6 @@ class TestRTFCharacterMapping:
         content = TextContent(text="Test >= condition", convert=True)
         result = content._convert_special_chars()
 
-        # Should follow the pipeline: >= -> \geq -> Unicode U+2265 -> RTF \uc1\u8805*
         assert ">=" not in result  # Should not have original >=
         assert result != "Test >= condition"  # Should be different from input
         assert "Test" in result  # Preserve other text

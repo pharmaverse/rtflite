@@ -138,8 +138,6 @@ class RTFConstants:
     RTF_CHAR_MAPPING: Final[Mapping[str, str]] = {
         "^": "\\super ",
         "_": "\\sub ",
-        ">=": "\\geq ",
-        "<=": "\\leq ",
         "\n": "\\line ",
         "\\pagenumber": "\\chpgn ",
         # These are replaced by numbers after the table is divided into pages
