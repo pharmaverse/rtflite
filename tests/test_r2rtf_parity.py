@@ -706,6 +706,61 @@ def test_border_color_of_page_without_header(r_snapshot):
     assert_parity(r_snapshot, document, "border_color_of_page_without_header")
 
 
+def test_page_border_above_first_label(r_snapshot):
+    """Without a column header, the first row of the table is a label."""
+    # ```{r, page_border_above_first_label}
+    # library(r2rtf)
+    # data.frame(g = "G1", h = rep(c("H1", "H2"), c(2, 6)), a = 1:8) |>
+    #   rtf_page(nrow = 8, border_first = "dash", border_color_first = "red") |>
+    #   rtf_body(
+    #     page_by = c("g", "h"), as_colheader = FALSE,
+    #     border_first = "dot", border_color_first = "blue"
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {"g": ["G1"] * 8, "h": ["H1"] * 2 + ["H2"] * 6, "a": range(1, 9)}
+        ),
+        rtf_page=rtf.RTFPage(
+            nrow=8, border_first="dash", border_color_first="red", use_color=True
+        ),
+        rtf_body=rtf.RTFBody(
+            page_by=["g", "h"],
+            as_colheader=False,
+            border_first="dot",
+            border_color_first="blue",
+        ),
+    )
+    assert_parity(r_snapshot, document, "page_border_above_first_label")
+
+
+def test_page_border_above_first_group_without_label(r_snapshot):
+    # ```{r, page_border_above_first_group_without_label}
+    # library(r2rtf)
+    # data.frame(s = rep(c("S1", "S2"), each = 2), g = c("-----", "G1"), a = 1:4) |>
+    #   rtf_body(subline_by = "s", page_by = "g", as_colheader = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "s": ["S1", "S1", "S2", "S2"],
+                "g": ["-----", "G1"] * 2,
+                "a": range(1, 5),
+            }
+        ),
+        rtf_body=rtf.RTFBody(subline_by="s", page_by="g", as_colheader=False),
+    )
+    assert_parity(r_snapshot, document, "page_border_above_first_group_without_label")
+
+
 def test_page_by_border_color_and_width(r_snapshot):
     # ```{r, page_by_border_color_and_width}
     # library(r2rtf)

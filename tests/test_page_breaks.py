@@ -754,6 +754,38 @@ class TestGroups:
         with pytest.raises(ValueError, match="not properly grouped by 'g'. Row 3"):
             self.groups(["G1", "G2", "G1", "G2"], **{name: "g"})
 
+    @pytest.mark.parametrize("n_tables", [1, 2])
+    def test_page_border_without_column_header(self, n_tables):
+        """The first row of the document has the border of the page, not its copies."""
+
+        def get_borders(first: str, **kwargs) -> list[tuple[str, str]]:
+            df = pl.DataFrame({"g": [first] * 4 + ["G2"] * 2, "id": range(1, 7)})
+            output = rtf.RTFDocument(
+                df=[df] * n_tables,
+                rtf_page=rtf.RTFPage(nrow=5 if n_tables == 1 else 40),
+                rtf_body=[
+                    rtf.RTFBody(page_by="g", as_colheader=False, **kwargs)
+                    for _ in range(n_tables)
+                ],
+            ).rtf_encode()
+            return [
+                (
+                    re.findall(r"\{\\f0 ([^}]*)\}", row)[0],
+                    re.findall(r"\\clbrdrt(?:\\(brdr(?!w)[a-z]+))?\\brdrw", row)[0],
+                )
+                for row in output.split("\\trowd")[1:]
+            ]
+
+        borders = get_borders("G1")
+        assert borders[:3] == [("G1", "brdrdb"), ("1", "brdrs"), ("2", "")]
+        # The label on the next page, or in the next table
+        i = borders.index(("G1", "brdrs"))
+        assert borders[i + 1][1] == "brdrs"
+
+        assert get_borders("-----")[:3] == [("1", "brdrdb"), ("2", ""), ("3", "")]
+        borders = get_borders("G1", pageby_row="first_row")
+        assert borders[:3] == [("1", "brdrdb"), ("2", ""), ("3", "")]
+
     def test_groups_without_label(self):
         labels = self.groups(["-----", "G1", "-----", "G2"], page_by="g")
         assert labels == [["1", "G1", "2", "3", "G2", "4"]]

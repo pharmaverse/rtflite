@@ -177,7 +177,8 @@ class PageRenderer:
         elements: list[str] = []
         for start, stop in pairwise(sorted({0, *labels, page.data.height})):
             if start in labels:
-                elements.extend(self._render_labels(document, labels[start]))
+                borders = page.component_borders.get("label") if start == 0 else None
+                elements.extend(self._render_labels(document, labels[start], borders))
             elements.extend(
                 attributes._encode(
                     page.data[start:stop], page.col_widths, row_offset=start
@@ -185,10 +186,15 @@ class PageRenderer:
             )
         return elements
 
-    def _render_labels(self, document: Any, label: dict) -> list[str]:
-        """Encode a table row for each `page_by` column with a label."""
+    def _render_labels(
+        self, document: Any, label: dict, borders: dict[str, str] | None = None
+    ) -> list[str]:
+        """Encode a table row for each `page_by` column with a label.
+
+        The first row can have borders of the page.
+        """
         elements: list[str] = []
-        for column, value in label["group_values"].items():
+        for i, (column, value) in enumerate(label["group_values"].items()):
             elements.extend(
                 self.encoding_service.encode_spanning_row(
                     text=str(value),
@@ -196,6 +202,7 @@ class PageRenderer:
                     rtf_body_attrs=document.rtf_body,
                     col_idx=document.df.columns.index(column),
                     row_idx=label["group_rows"][column],
+                    borders=borders if i == 0 else None,
                 )
             )
         return elements

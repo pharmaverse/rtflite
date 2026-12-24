@@ -280,8 +280,9 @@ These changes match the output of r2rtf for the same arguments.
   font family of Cambria in the font table (#246).
 - Fix pandas DataFrames, pyarrow Tables, and polars LazyFrames being rejected as
   input. Other data frames supported by narwhals work as well (#227).
-- Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first body row now
-  has the top border of the table when there is no column header (#228).
+- Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first row of the table,
+  which can be a `page_by` label, now has the top border of the table when there is no
+  column header (#228, #410).
 - `write_docx()`, `write_html()`, and `write_pdf()` raise `IsADirectoryError` if the
   path is an existing directory, like `write_rtf()`. Before, they wrote a file into the
   directory (#323). A path such as `"new/"` is an error as well (#363).

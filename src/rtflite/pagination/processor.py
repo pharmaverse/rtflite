@@ -123,7 +123,7 @@ class PageFeatureProcessor:
                         colors[row][column] = color
 
         # The page borders go on the first and last row of the table, which can be a
-        # column header, footnote, or source.
+        # column header, `page_by` label, footnote, or source.
         borders = {
             "border_top": border_top,
             "border_bottom": border_bottom,
@@ -131,7 +131,12 @@ class PageFeatureProcessor:
             "border_color_bottom": border_color_bottom,
         }
         if page.is_first_page and page.starts_page and not document.rtf_column_header:
-            for name, value in get_page_borders(document.rtf_page, "first").items():
+            page_borders_first = get_page_borders(document.rtf_page, "first")
+            if (page.pageby_header_info or {}).get("group_values"):
+                # The first row is a `page_by` label
+                page.component_borders["label"] = page_borders_first
+                page_borders_first = {}
+            for name, value in page_borders_first.items():
                 borders[name][0] = [value] * n_cols
         if last_component is None:
             for name, value in page_borders_last.items():
