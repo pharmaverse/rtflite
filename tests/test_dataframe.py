@@ -1,6 +1,7 @@
 """Tests for data frames of different types as input."""
 
 import datetime as dt
+import math
 import os
 import re
 import subprocess
@@ -233,9 +234,10 @@ class TestFormatData:
             ),
             ([1e18, 1.5e300], pl.Float64, ["1e+18", "1.5e+300"]),
             (
-                [0.1, 3.3, 16777216, 123456789, 1e11, None],
+                [0.1, 3.3, 1 / 3, 16777216, 20000002, 123456789, 1e11, None, -math.inf],
                 pl.Float32,
-                ["0.1", "3.3", "16777216", "123456800", "100000000000", None],
+                ["0.1", "3.3", "0.3333333", "16777216", "20000002", "123456790"]
+                + ["100000000000", None, "-inf"],
             ),
             ([2**53 + 1, -1], pl.Int64, ["9007199254740993", "-1"]),
             ([True, False, None], pl.Boolean, ["True", "False", None]),

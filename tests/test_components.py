@@ -273,8 +273,8 @@ def test_column_as_text(component):
         with pytest.raises(ValueError, match=r"\ntext\b"):
             component(text=value)
     if component is not rtf.RTFColumnHeader:
-        polars_frame = pl.DataFrame({"a": values})
-        for frame in (polars_frame, polars_frame.to_pandas()):
+        pandas = import_module("pandas")
+        for frame in (pl.DataFrame({"a": values}), pandas.DataFrame({"a": values})):
             with pytest.raises(ValueError, match=r"\ntext\b"):
                 component(text=frame)
 
@@ -282,7 +282,8 @@ def test_column_as_text(component):
 @pytest.mark.parametrize("name", ["group_by", "page_by", "subline_by"])
 def test_column_names_of_a_data_frame(name):
     expected = rtf.RTFBody(**{name: ["g"]})
-    for value in ("g", ("g",), DATA.to_pandas().columns[:1], np.array(["g"])):
+    columns = import_module("pandas").Index(["g"])
+    for value in ("g", ("g",), columns, np.array(["g"])):
         assert rtf.RTFBody(**{name: value}) == expected
 
 

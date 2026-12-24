@@ -6,11 +6,16 @@ from pathlib import Path
 
 
 def expand_user(file: str | os.PathLike[str]) -> Path:
-    """Replace `~` at the start of a path by the home directory.
+    """Replace `~` or `~user` at the start of a path by the home directory.
 
     In contrast to `Path.expanduser()`, a name such as `~plot.png` does not change.
     """
-    return Path(os.path.expanduser(file))
+    path = Path(file)
+    first = path.parts[0] if path.parts else ""
+    # On Windows, every name after `~` has a home directory
+    if first == "~" or os.path.isdir(os.path.expanduser(first)):
+        return Path(os.path.expanduser(path))
+    return path
 
 
 def get_input_paths(files: object, argument: str) -> list[Path]:

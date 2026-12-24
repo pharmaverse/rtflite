@@ -259,7 +259,7 @@ Values that are not text are converted with these rules:
 
 | Value | Text in the table |
 |---|---|
-| Floating-point number | Up to 15 significant digits without zeros at the end, for example `3` for `3.0`, and `0.3` for `0.1 + 0.2`. Whole numbers with up to 18 digits have all digits, for example `100000` |
+| Floating-point number | Up to 15 significant digits without zeros at the end, for example `3` for `3.0`, and `0.3` for `0.1 + 0.2`. Whole numbers with up to 18 digits have all digits, for example `100000`. Floating-point numbers with 32 bits have 7 significant digits, or up to 9 for whole numbers |
 | Date with a time | `2024-01-15 09:30:00`, or `2024-01-15` if the time is midnight. Parts of a second have no zeros at the end, for example `09:30:15.5`. The time is the one of the time zone of the column, without its name |
 | Duration | The result of `str()`, for example `1 day, 2:00:00` |
 | Missing value or NaN | An empty cell |

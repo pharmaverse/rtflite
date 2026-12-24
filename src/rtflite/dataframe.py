@@ -1,6 +1,7 @@
 """Conversion of user-supplied data frames to polars, and of their values to text."""
 
 import math
+import struct
 from datetime import datetime, time
 from typing import Any
 
@@ -120,9 +121,17 @@ def format_data(df: pl.DataFrame) -> pl.DataFrame:
 
 
 def _round_single_precision(value: float) -> float:
-    """Round a number to the 7 significant digits of numbers with single precision."""
-    is_exact = value.is_integer() and abs(value) <= 2**24
-    return value if is_exact else float(f"{value:.7g}")
+    """Round a number with single precision to its 7 significant digits.
+
+    Whole numbers can have up to 9 digits, if the number is not the same with 7 digits.
+    """
+    for digits in (7, 8, 9):
+        rounded = float(f"{value:.{digits}g}")
+        if not value.is_integer() or struct.pack("f", rounded) == struct.pack(
+            "f", value
+        ):
+            break
+    return rounded
 
 
 def format_value(value: Any) -> str | None:
