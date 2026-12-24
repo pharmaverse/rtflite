@@ -27,8 +27,9 @@ import rtflite as rtf
 ## Border styles
 
 !!! warning "PDF conversion limitation"
-    Prefer reviewing the `.rtf` output. Some border styles may not render
-    perfectly in PDF due to LibreOffice conversion quirks.
+    LibreOffice 24.2 does not display the border styles `"thick"`, `"triple"`,
+    `"wavy"`, `"double-wavy"`, `"striped"`, and `"frame"`, so they are missing in
+    converted PDF files. Review the `.rtf` file in the program that your readers use.
 
 Demonstrate different border types:
 

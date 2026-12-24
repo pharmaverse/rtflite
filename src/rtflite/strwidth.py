@@ -112,10 +112,12 @@ def measure_lines(
     font: FontName | FontNumber = "Times New Roman",
     font_size: float = 12,
     text_format: str = "",
+    indent: float = 0,
 ) -> list[tuple[str, float]]:
     """Get the visible text and the width in inches of each line of a text.
 
-    The arguments are the same as in `get_string_width()`.
+    The arguments are the same as in `get_string_width()`. `indent` is the indentation
+    of the first line in inches. A line after a line break does not have it.
     """
     font_number = font if isinstance(font, int) else RTF_FONT_NUMBERS.get(font)
     if font_number is None or font_number not in RTF_FONT_NAMES:
@@ -134,7 +136,7 @@ def measure_lines(
         bold="b" in text_format,
         italic="i" in text_format,
     )
-    lines = [("", 0.0)]
+    lines = [("", float(indent))]
     for part, part_style in split_rich_text(text, style):
         for i, value in enumerate(part.split("\n")):
             line, width = ("", 0.0) if i else lines.pop()
@@ -213,19 +215,19 @@ def get_line_count(
         width: Available width in inches.
         font: RTF font name or RTF font number (1-11).
         font_size: Font size in points.
-        indent: Indentation of the first line in inches, also after a line break.
+        indent: Indentation of the first line in inches. A line after a line break does
+            not have it.
         text_format: Text format, for example `"b"` for bold text.
 
     Returns:
         Number of lines, at least 1.
     """
-    lines = measure_lines(text, font, font_size, text_format)
+    lines = measure_lines(text, font, font_size, text_format, indent)
     if width <= 0:
         return len(lines)
 
     n_lines = 0
     for line, line_width in lines:
-        line_width += indent
         if line_width / width - _TOLERANCE > 1:
             max_length = _get_text_length(line) / line_width * width + _TOLERANCE
             n_lines += _count_wrapped_lines(line, int(max_length))

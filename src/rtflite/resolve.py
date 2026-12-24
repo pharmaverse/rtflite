@@ -123,6 +123,7 @@ def _group_headers(headers: Any, n_sections: int) -> list[list[RTFColumnHeader]]
     """Get the headers of each section of a document."""
     if not any(isinstance(item, list) for item in headers):
         # The headers belong to the first section
+        headers = [header for header in headers if header is not None]
         return [headers, *([] for _ in range(n_sections - 1))]
 
     sections = [

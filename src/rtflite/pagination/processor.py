@@ -10,7 +10,8 @@ def get_page_borders(
 ) -> dict[str, str]:
     """Get the attributes for the border above the first or below the last table row.
 
-    Like in r2rtf, the color is only used if there is a border.
+    Like in r2rtf, the color is only used if there is a border. An empty color does not
+    replace the color of the table row.
     """
     side = "top" if position == "first" else "bottom"
     style = getattr(rtf_page, f"border_{position}")
@@ -18,7 +19,7 @@ def get_page_borders(
     if style is None:
         return {}
     borders = {f"border_{side}": style}
-    if color is not None:
+    if color:
         borders[f"border_color_{side}"] = color
     return borders
 
@@ -63,12 +64,13 @@ class PageFeatureProcessor:
 
         if n_rows == 0:
             # The borders below the body go on the last column header
-            if page_borders_last and last_component is None:
-                page.component_borders["column_header"] = page_borders_last
-            elif attrs.border_last:
-                page.component_borders["column_header"] = {
-                    "border_bottom": lookup_value(attrs.border_last, 0)
-                }
+            if document.rtf_column_header:
+                header_borders: dict[str, Any] = self._get_header_borders(
+                    attrs, n_cols, document.rtf_column_header[-1]
+                )
+                if last_component is None:
+                    header_borders |= page_borders_last
+                page.component_borders["column_header"] = header_borders
             return attrs
 
         # Expand the borders to one value for each cell of the page
@@ -136,6 +138,31 @@ class PageFeatureProcessor:
                 borders[name][-1] = [value] * n_cols
 
         return attrs.model_copy(update=borders)
+
+    @staticmethod
+    def _get_header_borders(attrs, n_cols: int, header) -> dict[str, Any]:
+        """Get the last border of the body for the header of a table without rows.
+
+        The header keeps its own color if the body has no color for the last border.
+        """
+        n_header_cols = len(header.text)
+
+        def lookup_last(name: str, column: int) -> str:
+            # A header with other columns has the border of the first column
+            body_column = column if n_header_cols == n_cols else 0
+            return lookup_value(getattr(attrs, name), 0, body_column) or ""
+
+        return {
+            "border_bottom": [
+                lookup_last("border_last", column) for column in range(n_header_cols)
+            ],
+            "border_color_bottom": [
+                lookup_last("border_color_last", column)
+                or lookup_value(header.border_color_bottom, 0, column)
+                or ""
+                for column in range(n_header_cols)
+            ],
+        }
 
     @staticmethod
     def _has_label_rows(document) -> bool:

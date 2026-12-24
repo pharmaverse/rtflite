@@ -140,7 +140,7 @@ class PageRenderer:
         header_elements: list[str] = []
 
         for i, header in enumerate(document.rtf_column_header):
-            borders: dict[str, str] = {}
+            borders: dict[str, Any] = {}
 
             # The page border goes on the first row of the table
             if page.is_first_page and page.starts_page and i == 0:
@@ -152,7 +152,10 @@ class PageRenderer:
 
             if borders:
                 header = header.model_copy(
-                    update={name: [[value]] for name, value in borders.items()}
+                    update={
+                        name: [value if isinstance(value, list) else [value]]
+                        for name, value in borders.items()
+                    }
                 )
 
             header_elements.extend(

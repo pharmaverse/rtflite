@@ -97,10 +97,7 @@ Arguments have the same name in both packages, except for:
 | r2rtf function | Argument in rtflite | Description |
 |---|---|---|
 | `rtf_page()` | `page_title`, `page_footnote`, `page_source` | Arguments of `rtf_encode()` in r2rtf |
-| `rtf_page_header()`, `rtf_page_footer()` | `text_hyphenation`, `text_indent_reference` | The same as for `RTFTitle` |
-| `rtf_body()`, `rtf_footnote()`, `rtf_source()` | `text_hyphenation` | The same as for `RTFTitle` |
 | `rtf_figure()` | `figures` | The files of the figures, which are the first argument of `rtf_figure()` |
-| `rtf_figure()` | `fig_align` | Alignment of the figures |
 | `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter`, for example with the path of LibreOffice |
 
 `concatenate_docx()` also has no function in r2rtf.
@@ -112,10 +109,16 @@ These values are accepted by one of the packages only:
 | Argument | rtflite only | r2rtf only |
 |---|---|---|
 | `text_justification` | `""`, for no code in the RTF file | - |
-| `border_top` and other borders | `"thick"`, `"triple"`, `"wavy"`, `"double-wavy"`, `"striped"`, `"embossed"`, `"engraved"`, `"frame"` | - |
 | `cell_justification`, `cell_vertical_justification` | `""`, for no code in the RTF file | - |
-| `text_color`, `text_background_color`, `border_color_top`, and other border colors | `""`, for no color | - |
 | `text_indent_reference` | `"page"`, the earlier name of the option for the page margin | - |
+
+Numbers and lists have the same meaning, with these differences:
+
+- **Whole numbers.** Spaces, indentations, and `border_width` are whole numbers. r2rtf rounds other numbers, and rtflite has an error.
+- **Values for each column.** With `page_by` or `subline_by`, a list can have a value for each column of the data, or for each column that is displayed. In r2rtf, only `col_rel_width` can have a value for each displayed column.
+- **Values that are not set.** `None` is the default value of an argument. In r2rtf, the first and last row of the table keep their own border if `border_first` and `border_last` of `rtf_page()` are `NULL`. Use `""` for no border in both packages.
+- **Line spacing.** `text_space` can have a value for each column. `rtf_body()` and `rtf_colheader()` accept a single value.
+- **Text below figures.** `as_table=True` is an error for the footnote and source of a figure. In r2rtf, it has no effect for the footnote, and the source is a row of a table.
 
 ## Output
 
@@ -125,7 +128,6 @@ These differences are intended:
 - **Colors.** The color table has only the colors of the document. Use `RTFPage(use_color=True)` for all colors of r2rtf.
 - **Page breaks.** A page break can be at another row if a text almost fills its lines, because the measured width of some characters is different. rtflite measures symbols such as `≥` and Greek letters with the font, and r2rtf uses the width of the letter n. r2rtf also measures Calibri with the width of Times New Roman, and Georgia and Cambria with the width of Arial. See [Pagination](pagination.md).
 - **Empty column header.** `RTFColumnHeader(text="")` displays no header. `rtf_colheader("")` displays the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
-- **Line spacing.** `text_space` can have a value for each column. `rtf_body()` and `rtf_colheader()` accept a single value.
 - **Several tables.** A document has one title, subline, footnote, and source for all of its tables, and `RTFPage` defines the pages that display them. In r2rtf, each table can have a title and subline, and only `page_title = "all"`, `page_footnote = "last"`, and `page_source = "last"` are supported.
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 

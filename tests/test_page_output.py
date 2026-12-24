@@ -1,6 +1,7 @@
 """Page numbers, alignment with the table, borders, colors, and page setup."""
 
 import re
+from typing import Any
 
 import polars as pl
 import pytest
@@ -284,6 +285,109 @@ class TestBorders:
         )
         assert border_styles(output, "t") == ["brdrdb", "brdrs", "brdrs"]
         assert border_styles(output, "b") == ["", styles[border], styles[border]]
+
+    def test_header_with_other_columns_of_table_without_rows(self):
+        """The header has the border of the first column, and keeps its color."""
+        output = encode(
+            pl.DataFrame({"a": [], "b": []}),
+            rtf_column_header=rtf.RTFColumnHeader(text="H", border_color_bottom="red"),
+            rtf_body=rtf.RTFBody(border_last=["dash", "dot"]),
+            rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+        )
+        assert border_styles(output, "b") == ["brdrdash", "brdrdb"]
+        assert "\\clbrdrb\\brdrdash\\brdrw15\\brdrcf" in output
+
+    @pytest.mark.parametrize(
+        "text, body, expected",
+        [
+            ("A | B", {"border_last": ["dash", "dot"]}, ["red", "blue"]),
+            ("A | B | C", {"border_last": ["dash", "dot"]}, ["red", "blue", "gold"]),
+            ("A | B", {"border_color_last": ["", "green"]}, ["red", "green"]),
+            ("A | B | C", {"border_color_last": ["green", ""]}, ["green"] * 3),
+        ],
+    )
+    def test_header_colors_of_table_without_rows(self, text, body, expected):
+        """The header keeps its colors where the body has no color."""
+        colors = ["red", "blue", "gold"][: len(text.split("|"))]
+        output = encode(
+            pl.DataFrame({"a": [], "b": []}),
+            rtf_page=rtf.RTFPage(use_color=True),
+            rtf_column_header=rtf.RTFColumnHeader(
+                text=text, border_color_bottom=colors
+            ),
+            rtf_body=rtf.RTFBody(**body),
+            rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+        )
+        header = output[: output.index("Footnote")]
+        index = re.findall(r"\\clbrdrb\\brdr\w+\\brdrw15\\brdrcf(\d+)", header)
+        assert index == [str(color_service.get_color_index(c)) for c in expected]
+
+    @pytest.mark.parametrize("border_last", ["double", "dash", ""])
+    @pytest.mark.parametrize("page_color", [None, "", "gold"])
+    @pytest.mark.parametrize(
+        "body_color",
+        [{}, {"border_color_last": "red"}, {"border_color_last": ["", "blue"]}],
+    )
+    @pytest.mark.parametrize("footnote", [None, rtf.RTFFootnote(text="Footnote")])
+    def test_last_border_without_rows(
+        self, border_last, page_color, body_color, footnote
+    ):
+        """The last border is the same as in a table with one row."""
+        borders: dict[str, Any] = {
+            "border_bottom": "dot",
+            "border_color_bottom": ["green", ""],
+        }
+        body = rtf.RTFBody(**borders, **body_color)
+
+        def get_last_border(n_rows):
+            output = encode(
+                pl.DataFrame({"a": ["1"] * n_rows, "b": ["x"] * n_rows}),
+                rtf_page=rtf.RTFPage(
+                    use_color=True,
+                    border_last=border_last,
+                    border_color_last=page_color,
+                ),
+                rtf_column_header=rtf.RTFColumnHeader(text=["A", "B"], **borders),
+                rtf_body=body,
+                rtf_footnote=footnote,
+            )
+            rows = output.split("\\trowd")
+            last_row = rows[-1 if footnote is None else -2]
+            return re.findall(r"\\clbrdrb.*?(?=\\clvertal)", last_row)
+
+        assert len(get_last_border(0)) == 2
+        assert get_last_border(0) == get_last_border(1)
+
+    def test_column_headers_and_none(self):
+        """The headers of several tables are lists."""
+        header = rtf.RTFColumnHeader(text=["A", "B"])
+        tables = [pl.DataFrame({"a": ["1"], "b": ["x"]})] * 2
+        bodies = [rtf.RTFBody()] * 2
+        output = encode(tables, rtf_body=bodies, rtf_column_header=[[header], None])
+        assert output.count("\\trowd") == 3
+        with pytest.raises(ValueError, match=r"for example `\[\[header\], None\]`"):
+            encode(tables, rtf_body=bodies, rtf_column_header=[header, None])
+
+    def test_no_column_header(self):
+        """`None` is no header, also without a list for each table."""
+        for header in ([None], [[None]], []):
+            output = encode(rtf_column_header=header)
+            assert output.count("\\trowd") == 1
+
+    @pytest.mark.parametrize("n_rows", [0, 1])
+    def test_empty_page_color_keeps_color_of_row(self, n_rows):
+        """An empty color of the page does not remove the color of the row."""
+        document = rtf.RTFDocument(
+            df=pl.DataFrame({"a": ["x"] * n_rows}, schema={"a": pl.String}),
+            rtf_page=rtf.RTFPage(border_color_first="", border_color_last=""),
+            rtf_column_header=rtf.RTFColumnHeader(
+                text="A", border_color_top="red", border_color_bottom="blue"
+            ),
+            rtf_body=rtf.RTFBody(border_color_bottom="blue"),
+        )
+        rows = re.findall(r"\\clbrdr.*cellx", document.rtf_encode())
+        assert re.search(r"\\clbrdrt\\brdrdb\\brdrw15\\brdrcf\d", rows[0])
+        assert re.search(r"\\clbrdrb\\brdrdb\\brdrw15\\brdrcf\d", rows[-1])
 
     def test_footnote_of_table_without_rows(self):
         output = encode(
