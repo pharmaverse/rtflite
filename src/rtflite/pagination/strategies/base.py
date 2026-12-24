@@ -70,9 +70,6 @@ class PaginationContext(BaseModel):
     rtf_page: RTFPage
     col_widths: list[float]
     table_attrs: TableAttributes | None
-    additional_rows_per_page: int = Field(
-        default=0, description="Lines on every page that are not rows, without `space`"
-    )
     removed_column_indices: list[int] | None = None
     space: PageSpace | None = Field(
         default=None, description="Lines of each component on a page"

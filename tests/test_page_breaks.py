@@ -137,6 +137,30 @@ class TestRowsPerPage:
 
     @pytest.mark.parametrize(
         ("attributes", "expected"),
+        [({}, [8, 8]), ({"cell_nrow": 5}, [5, 5, 5, 1]), ({"cell_nrow": 1}, [9, 7])],
+    )
+    def test_cell_nrow_of_column_header(self, attributes, expected):
+        header = rtf.RTFColumnHeader(text="Two\nlines", **attributes)
+        rows = count_rows(
+            df=pl.DataFrame({"x": range(16)}),
+            rtf_column_header=header,
+            rtf_page=rtf.RTFPage(nrow=10),
+        )
+        # The header is a row on each page
+        assert [n - 1 for n in rows] == expected
+
+    def test_cell_nrow_is_not_used_for_labels(self):
+        document = rtf.RTFDocument(
+            df=numbers(12).with_columns(g=pl.Series(["A"] * 6 + ["B"] * 6)),
+            rtf_page=rtf.RTFPage(nrow=12),
+            rtf_column_header=[HEADER],
+            rtf_body=rtf.RTFBody(page_by="g", cell_nrow=(1,) * 6 + (4,) * 6),
+        )
+        # A page has space for the header, a label, and two rows of group B
+        assert [len(page) for page in get_rows(document)] == [8, 4, 4, 4]
+
+    @pytest.mark.parametrize(
+        ("attributes", "expected"),
         [
             ({}, [8, 8]),
             ({"text_justification": "r"}, [8, 8]),
@@ -465,6 +489,19 @@ class TestSeveralTables:
         document = self.document(tables, [HEADER, None, None])
         assert get_labels(document) == [["ID", "1", "2", "3", "4", "Footnote"]]
 
+    def test_first_table_fills_the_first_page(self):
+        document = rtf.RTFDocument(
+            df=[
+                pl.DataFrame({"g": ["G"], "x": ["1\n2\n3\n4"]}),
+                pl.DataFrame({"x": range(5)}),
+            ],
+            rtf_page=rtf.RTFPage(nrow=8, page_title="first"),
+            rtf_title=rtf.RTFTitle(text=["1", "2", "3"]),
+            rtf_column_header=[[None], [None]],
+            rtf_body=[rtf.RTFBody(page_by="g"), rtf.RTFBody()],
+        )
+        assert count_lines(document) == [8, 5]
+
 
 class TestGroups:
     def groups(self, values, **kwargs) -> list[list[str]]:
@@ -572,8 +609,14 @@ class TestGroups:
             [["G"], ["H", "3"], ["", "4"]],
         ]
 
+    def test_first_row_with_a_new_group_below(self):
+        df = pl.DataFrame({"g": ["A"] * 3, "h": ["-----", "H", "H"], "x": ["1"] * 3})
+        body = rtf.RTFBody(page_by=["g", "h"], pageby_row="first_row")
+        with pytest.raises(ValueError, match="the group 'A' of 'g' has no row below"):
+            rtf.RTFDocument(df=df, rtf_body=body).rtf_encode()
+
     def test_first_row_without_other_rows(self):
-        with pytest.raises(ValueError, match="the group 'G2' of 'g' has only one"):
+        with pytest.raises(ValueError, match="the group 'G2' of 'g' has no row"):
             self.groups(["G1", "G1", "G2"], page_by="g", pageby_row="first_row")
 
     def test_label_is_not_at_the_end_of_a_page(self):

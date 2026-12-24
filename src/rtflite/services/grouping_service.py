@@ -53,9 +53,10 @@ def get_label_rows(
                 continue
             if row == df.height - 1 or starts[row + 1] < n_all:
                 raise ValueError(
-                    '`pageby_row="first_row"` needs at least two rows in each group, '
-                    f"but the group {df[column][row]!r} of '{column}' has only one. "
-                    'Use `pageby_row="column"` to display the values of the column.'
+                    '`pageby_row="first_row"` uses the first row of each group as its '
+                    f"label, but the group {df[column][row]!r} of '{column}' has no "
+                    'row below its label. Use `pageby_row="column"` to display the '
+                    "values of the column."
                 )
             is_label[row] = True
     return is_label

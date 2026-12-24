@@ -208,6 +208,9 @@ def _count_moved_rows(
         n_rows += 1 + len(row.labels)
         if n_rows >= 3:
             break
+    if n_moved == len(last_rows) and not lines_before:
+        # The page would be empty, and the new page has the same space
+        return 0
     return n_moved
 
 
@@ -301,7 +304,6 @@ class PageBreakCalculator(BaseModel):
         table_attrs: TableAttributes | None = None,
         removed_column_indices: Sequence[int] | None = None,
         font_size: float = 9,
-        additional_rows_per_page: int = 0,
         new_page: bool = False,
         first_row_header: bool = False,
         repeat_labels: bool = True,
@@ -320,15 +322,13 @@ class PageBreakCalculator(BaseModel):
             table_attrs: Attributes of the displayed columns
             removed_column_indices: Columns that are not displayed
             font_size: Font size in points if there are no attributes
-            additional_rows_per_page: Lines on every page that are not table rows, for
-                example titles and column headers. It is not used with `space`.
             new_page: Whether `page_by` groups start a new page
             first_row_header: Whether the first row is the label of a `page_by` group
             repeat_labels: Whether labels are repeated if a group continues on a page
             label_attrs: Attributes of all columns of the data, for the labels
             rows_per_page: Number of rows on each page, without rows that are labels.
                 By default, `nrow` defines the pages.
-            space: Lines of each component on a page
+            space: Lines of each component on a page. By default, all lines are rows.
             position: Page where the table starts. It is changed to the page where the
                 table ends.
 
@@ -350,10 +350,7 @@ class PageBreakCalculator(BaseModel):
             ValueError: If a page has no space for a row
         """
         page_by, subline_by = page_by or [], subline_by or []
-        space = space or PageSpace(
-            nrow=self.pagination.nrow,
-            components={"other components": additional_rows_per_page},
-        )
+        space = space or PageSpace(nrow=self.pagination.nrow)
         position = position or PagePosition()
         removed = set(removed_column_indices or [])
         lines = self.calculate_content_rows(
@@ -377,6 +374,10 @@ class PageBreakCalculator(BaseModel):
         for row, level in enumerate(levels):
             outer = group_rows[-1][:level] if row else []
             group_rows.append(outer + [row] * (len(page_by) - level))
+
+        if label_attrs is not None:
+            # `cell_nrow` is the height of the rows below the labels
+            label_attrs = label_attrs.model_copy(update={"cell_nrow": None})
 
         @cache
         def count_label_lines(row: int, level: int) -> int:
@@ -590,8 +591,7 @@ def count_header_lines(header: Any, width: float) -> int:
     return _count_row_lines(
         header.text,
         [width * relative / sum(widths) for relative in widths],
-        # Like in r2rtf, `cell_nrow` is only used for the table body
-        header.model_copy(update={"cell_nrow": None}),
+        header,
     )
 
 

@@ -99,9 +99,10 @@ These differences are intended:
 
 - **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Large numbers are `100000`, not `1e+05`. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
 - **Colors.** The color table has only the colors of the document. Use `RTFPage(use_color=True)` for all colors of r2rtf.
-- **Page breaks.** Empty lines of titles and footnotes are counted, and a `page_by` group with the label `"-----"` uses no line. `cell_nrow` can be used with `page_by` and `subline_by`, and for footnotes and sources. See [Pagination](pagination.md). The measured width of a text can also be slightly different, so a page break can move if a text almost fills a line. r2rtf measures text with font sizes in whole points, for example 8 instead of 7.5.
+- **Page breaks.** Empty lines of titles and footnotes are counted, and a `page_by` group with the label `"-----"` uses no line. `cell_nrow` can be used with `page_by` and `subline_by`, and for column headers, footnotes, and sources. If a document has one page, titles that are only on the first page and footnotes that are only on the last page are both counted. See [Pagination](pagination.md). The measured width of a text can also be slightly different, so a page break can move if a text almost fills a line. r2rtf measures text with font sizes in whole points, for example 8 instead of 7.5.
 - **Closing border.** If `page_footnote="first"` and the footnote is a table, the table still has its closing border on the last page.
-- **Several tables.** The titles, sublines, footnotes, and sources are on the pages that `RTFPage` defines. r2rtf displays them on some of these pages only.
+- **Several tables.** The titles, sublines, footnotes, and sources are on the pages that `RTFPage` defines. r2rtf displays the title and subline of each table above this table, and only on its pages.
+- **Rows as labels.** With `pageby_row="first_row"` and several `page_by` columns, a row that is the label of several groups is displayed once. r2rtf displays it for each column.
 - **Assembled files.** Each file keeps its page size, orientation, margins, page header, page footer, and colors. See [Assemble](assemble.md).
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 

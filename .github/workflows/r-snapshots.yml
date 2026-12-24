@@ -56,14 +56,18 @@ jobs:
           if [ -n "$package" ]; then
             Rscript -e 'remotes::install_github(commandArgs(TRUE), upgrade = "never")' "$package"
           else
-            Rscript -e 'install.packages("r2rtf")'
+            Rscript -e 'install.packages("r2rtf"); library(r2rtf)'
           fi
       - name: Record the output of r2rtf
         env:
           VERSION: ${{ matrix.version }}
         run: |
           # The released version does not have all functions and arguments
-          python -m tests.r_snapshots || [ "$VERSION" = released ]
+          python -m tests.r_snapshots 2> errors.txt || [ "$VERSION" = released ] || {
+            cat errors.txt
+            exit 1
+          }
+          cat errors.txt
           head -5 tests/__r_snapshots__/manifest.json
       - name: Compare it with the snapshots
         env:
@@ -78,6 +82,7 @@ jobs:
             echo "rtflite $(python -c 'import rtflite; print(rtflite.__version__)')"
             echo '```'
             if compare --quiet; then echo "No differences"; else compare --stat; fi
+            cat errors.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           compare

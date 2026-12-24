@@ -29,8 +29,9 @@
 - Export `rtf_read_figure()` (#249).
 - Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
   example `rows_per_page=[5, 6]` (#316).
-- `cell_nrow` of `RTFFootnote` and `RTFSource` defines the lines that are counted for
-  page breaks. Before, it had no effect (#297).
+- `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
+  that are counted for page breaks. Before, it had no effect for footnotes and
+  sources (#297).
 
 ### Breaking changes
 
@@ -57,13 +58,13 @@ output that was not as requested.
 - `pageby_row="first_row"` uses the first row of each group as its label, like in
   r2rtf. The value of the `page_by` column is not displayed. Before, the argument had
   no effect, or displayed the value with `new_page=True`. Remove the argument to
-  display the value (#239).
+  display the value. A group without a row below its label is an error (#239).
 - `page_by`, `subline_by`, and `group_by` cannot have the same column. The rows of
   each `page_by` and `subline_by` group must be together, and their values cannot be
   missing. Use `"-----"` for `page_by` groups without a label (#242).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
-- `RTFPage(nrow=...)` without space for one row of the table is an error. Before, each
-  page had more lines than `nrow` (#314).
+- `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
+  pages had more lines than `nrow` (#314).
 - Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
 
 ### Deprecations
