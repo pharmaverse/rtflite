@@ -350,6 +350,8 @@ These changes match the output of r2rtf for the same arguments.
 - The adverse events table of the article "AE summary" has numbers without decimals, and
   percentages with two decimals. Correct the descriptions of `subline_by`, of divider
   rows, and of the values for each cell (#379).
+- The table of the example "Column widths" is not transposed anymore. The quick start
+  describes that the index of a pandas data frame is not displayed (#405).
 
 ### Maintenance
 
