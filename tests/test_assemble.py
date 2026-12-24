@@ -1,4 +1,6 @@
 import re
+import zipfile
+from io import BytesIO
 from pathlib import Path
 
 import numpy as np
@@ -445,6 +447,331 @@ def test_concatenate_docx(sample_docx_files, tmp_path):
     combined_text = " ".join(paragraph.text for paragraph in doc.paragraphs)
     assert "Portrait content" in combined_text
     assert "Landscape content" in combined_text
+
+
+@pytest.mark.requires("docx")
+def test_assemble_docx_page_size(tmp_path):
+    """Each file has its page size, and only the last section has no break."""
+    import docx
+
+    for name, width, height in [("a4", 8.27, 11.69), ("wide", 11, 8.5)]:
+        rtf.RTFDocument(
+            df=pl.DataFrame({"x": ["1"]}),
+            rtf_page=rtf.RTFPage(width=width, height=height),
+        ).write_rtf(tmp_path / f"{name}.rtf")
+    (tmp_path / "none.rtf").write_text(r"{\rtf1 \\paperw1 \paperw0\paperh0 x\par}")
+    # A file of `assemble_rtf()` of r2rtf has the page size of its sections
+    sizes_of_sections = r"\pgwsxn12240\pghsxn20160 x\sect\pgwsxn1\pghsxn1 y"
+    (tmp_path / "sections.rtf").write_text(rf"{{\rtf1 {sizes_of_sections}\par}}")
+
+    names = ["a4", "wide", "none", "sections", "a4"]
+    output = assemble_docx(
+        [tmp_path / f"{name}.rtf" for name in names],
+        tmp_path / "all.docx",
+        landscape=[False, True, False, False, True],
+    )
+    document = docx.Document(str(output))
+    sizes = [
+        (round(section.page_width.inches, 2), round(section.page_height.inches, 2))
+        for section in document.sections
+    ]
+    assert sizes == [(8.27, 11.69), (11, 8.5), (8.5, 11), (8.5, 14), (11.69, 8.27)]
+    assert not document.paragraphs[-1]._p.xpath("w:pPr/w:sectPr")
+
+
+class TestConcatenateDocxContent:
+    """The content of each file is in its own section."""
+
+    @staticmethod
+    def write(path, *, color=None, header=None, link=None, table=False, margin=1.0):
+        import docx
+        from docx.opc.constants import RELATIONSHIP_TYPE
+        from docx.oxml.ns import qn
+        from docx.oxml.shared import OxmlElement
+        from docx.shared import Inches
+
+        document = docx.Document()
+        document.add_paragraph(f"Title {path.stem}")
+        section = document.sections[0]
+        section.left_margin = Inches(margin)
+        if color:
+            figure = path.with_suffix(".png")
+            Image.new("RGB", (6, 4), color).save(figure)
+            document.add_paragraph().add_run().add_picture(str(figure))
+            if header:
+                section.header.paragraphs[0].add_run().add_picture(str(figure))
+        if header:
+            section.header.paragraphs[0].add_run(header)
+            section.footer.paragraphs[0].add_run(f"Footer of {header}")
+        if link:
+            paragraph = document.add_paragraph()
+            hyperlink = OxmlElement("w:hyperlink")
+            number = document.part.relate_to(link, RELATIONSHIP_TYPE.HYPERLINK, True)
+            hyperlink.set(qn("r:id"), number)
+            hyperlink.append(paragraph.add_run("link")._r)
+            paragraph._p.append(hyperlink)
+        if table:
+            document.add_table(1, 1).cell(0, 0).text = "cell"
+        document.save(str(path))
+        return path
+
+    @staticmethod
+    def get_colors(element, part):
+        """Get the colors of all pictures in an element."""
+        colors = []
+        for number in element.xpath(".//a:blip/@r:embed"):
+            with Image.open(BytesIO(part.related_parts[number].blob)) as image:
+                colors.append(image.convert("RGB").getpixel((0, 0)))
+        return colors
+
+    @staticmethod
+    def get_sections(path):
+        """Get the content of each section."""
+        import docx
+
+        with zipfile.ZipFile(path) as file:
+            assert len(set(file.namelist())) == len(file.namelist())
+
+        document = docx.Document(str(path))
+        body = document.element.body
+        assert len(body.xpath("w:sectPr")) == 1
+        assert body[-1] is body.xpath("w:sectPr")[0]
+        numbers = body.xpath("//wp:docPr/@id")
+        assert len(set(numbers)) == len(numbers)
+        return document, document.sections
+
+    @pytest.mark.requires("docx")
+    def test_text(self, tmp_path):
+        files = [
+            self.write(tmp_path / f"{i}.docx", table=i % 2 == 0, margin=i)
+            for i in range(1, 5)
+        ]
+        output = concatenate_docx(
+            files, tmp_path / "all.docx", landscape=[False, True, False, True]
+        )
+        _, sections = self.get_sections(output)
+        titles = [
+            [x.text for x in section.iter_inner_content() if getattr(x, "text", "")]
+            for section in sections
+        ]
+        assert titles == [[f"Title {i}"] for i in range(1, 5)]
+        assert [section.left_margin.inches for section in sections] == [1, 2, 3, 4]
+        widths = [section.page_width.inches for section in sections]
+        assert widths == [8.5, 11, 8.5, 11]
+
+    @pytest.mark.requires("docx")
+    def test_pictures_and_links(self, tmp_path):
+        files = [
+            self.write(tmp_path / "1.docx", color="red"),
+            self.write(tmp_path / "2.docx"),
+            self.write(tmp_path / "3.docx", color="blue", link="https://b.example"),
+            self.write(tmp_path / "4.docx", color="lime", link="https://c.example"),
+        ]
+        output = concatenate_docx(files, tmp_path / "all.docx")
+        document, _ = self.get_sections(output)
+        colors = self.get_colors(document.element.body, document.part)
+        assert colors == [(255, 0, 0), (0, 0, 255), (0, 255, 0)]
+        numbers = document.element.body.xpath("//w:hyperlink/@r:id")
+        links = [document.part.rels[number].target_ref for number in numbers]
+        assert links == ["https://b.example", "https://c.example"]
+
+    @pytest.mark.requires("docx")
+    @pytest.mark.parametrize(
+        "headers",
+        [["A", "B"], ["", "B", ""], ["A", "", "C"], ["A", "", ""], ["", "", "C", "D"]],
+    )
+    def test_page_headers(self, tmp_path, headers):
+        """A file without a page header does not have the one of the file before."""
+        colors = ["red", "blue", "lime", "black"]
+        files = [
+            self.write(tmp_path / f"{i}.docx", header=header, color=color)
+            for i, (header, color) in enumerate(zip(headers, colors, strict=False))
+        ]
+        output = concatenate_docx(files, tmp_path / "all.docx")
+        _, sections = self.get_sections(output)
+        rgb = [(255, 0, 0), (0, 0, 255), (0, 255, 0), (0, 0, 0)]
+        for section, header, color in zip(sections, headers, rgb, strict=False):
+            assert section.header.paragraphs[0].text == header
+            footer = f"Footer of {header}" if header else ""
+            assert section.footer.paragraphs[0].text == footer
+            pictures = self.get_colors(section.header._element, section.header.part)
+            assert pictures == ([color] if header else [])
+
+    @pytest.mark.requires("docx")
+    def test_file_with_several_sections(self, tmp_path):
+        """A file keeps its sections, but starts on a new page."""
+        import docx
+        from docx.enum.section import WD_SECTION
+        from docx.shared import Inches
+
+        document = docx.Document()
+        first = document.sections[0]
+        first.start_type = WD_SECTION.CONTINUOUS
+        first.different_first_page_header_footer = True
+        first.first_page_header.paragraphs[0].text = "First page"
+        first.header.paragraphs[0].text = "Header"
+        document.add_paragraph("Portrait")
+        document.add_section()
+        document.add_paragraph("Landscape")
+        second = document.sections[1]
+        second.page_width, second.page_height = Inches(11), Inches(8.5)
+        second.header.is_linked_to_previous = False
+        document.save(str(tmp_path / "mixed.docx"))
+
+        # The body can end with the properties of a section in a paragraph
+        document.add_section()
+        body = document.element.body
+        body.remove(body[-1])
+        document.save(str(tmp_path / "end.docx"))
+
+        names = ["mixed", "one", "end", "one", "mixed"]
+        self.write(tmp_path / "one.docx")
+        files = [tmp_path / f"{name}.docx" for name in names]
+        for landscape in (False, [False, True, True, True, False]):
+            output = concatenate_docx(files, tmp_path / "all.docx", landscape=landscape)
+            _, sections = self.get_sections(output)
+            starts = [0, 2, 3, 6, 7]
+            assert len(sections) == 9
+            for start in starts[1:]:
+                assert sections[start].start_type == WD_SECTION.NEW_PAGE
+            for start in (0, 3, 7):
+                portrait, landscape_section = list(sections)[start : start + 2]
+                assert portrait.page_width.inches == 8.5
+                assert portrait.different_first_page_header_footer
+                (header,) = portrait.header.paragraphs
+                assert header.text == "Header"
+                assert header.paragraph_format.line_spacing is None
+                assert portrait.first_page_header.paragraphs[0].text == "First page"
+                assert landscape_section.page_width.inches == 11
+                assert landscape_section.header.paragraphs[0].text == ""
+            for start in (2, 6):
+                section = sections[start]
+                assert section.page_width.inches == (11 if landscape else 8.5)
+                for header in (
+                    section.header,
+                    section.first_page_header,
+                    section.even_page_header,
+                ):
+                    (paragraph,) = header.paragraphs
+                    assert paragraph.text == ""
+                    assert paragraph.paragraph_format.line_spacing.pt == 1
+
+        # The first file has no properties of the last section
+        files = [tmp_path / "end.docx", tmp_path / "mixed.docx"]
+        output = concatenate_docx(files, tmp_path / "all.docx")
+        _, sections = self.get_sections(output)
+        assert len(sections) == 5
+        assert sections[3].start_type == WD_SECTION.NEW_PAGE
+
+        # A file without a page size
+        document = docx.Document()
+        document.element.body.remove(document.element.body[-1])
+        document.save(str(tmp_path / "none.docx"))
+        output = concatenate_docx(
+            [tmp_path / "one.docx", tmp_path / "none.docx"],
+            tmp_path / "all.docx",
+            landscape=[False, True],
+        )
+        _, sections = self.get_sections(output)
+        assert sections[1].page_width.inches == 11
+        assert sections[1].page_height.inches == 8.5
+
+    @pytest.mark.requires("docx")
+    def test_empty_paragraph_between_sections(self, tmp_path):
+        """A paragraph is only added below a table, as small as possible."""
+        table = self.write(tmp_path / "table.docx", table=True)
+        text = self.write(tmp_path / "text.docx")
+        output = concatenate_docx([text, table, text], tmp_path / "all.docx")
+        document, _ = self.get_sections(output)
+        paragraphs = document.paragraphs
+        assert [x.text for x in paragraphs] == [
+            "Title text",
+            "Title table",
+            "",
+            "Title text",
+        ]
+        settings = paragraphs[2].paragraph_format
+        assert settings.line_spacing.pt == 1
+        assert settings.space_before.pt == settings.space_after.pt == 0
+
+    @pytest.mark.requires("docx")
+    def test_content_that_cannot_be_copied(self, tmp_path):
+        import docx
+        from docx.oxml.shared import OxmlElement
+
+        first = self.write(tmp_path / "1.docx")
+        output = tmp_path / "all.docx"
+
+        def check(document, message):
+            path = tmp_path / "2.docx"
+            document.save(str(path))
+            assert concatenate_docx(path, output) == output
+            output.unlink()
+            with pytest.raises(ValueError, match=rf"Cannot add '.*2\.docx', {message}"):
+                concatenate_docx([first, path], output)
+            assert not output.exists()
+
+        for name in ("footnote", "endnote", "comment"):
+            document = docx.Document()
+            run = document.add_paragraph().add_run()
+            run._r.append(OxmlElement(f"w:{name}Reference"))
+            check(document, f"because it has {name}s")
+
+        document = docx.Document()
+        paragraph = document.add_paragraph()._p.get_or_add_pPr()
+        paragraph.get_or_add_numPr().get_or_add_numId().val = 1
+        check(document, "because it has lists")
+
+        document = docx.Document()
+        document.settings.odd_and_even_pages_header_footer = True
+        check(document, "because only some of the files have different page headers")
+
+        document = docx.Document(str(self.write(tmp_path / "3.docx", color="red")))
+        for blip in document.element.xpath("//a:blip"):
+            blip.set(next(name for name in blip.attrib if "embed" in name), "rId99")
+        check(document, "because the file refers to the missing part 'rId99'")
+
+    @pytest.mark.requires("docx", "libreoffice")
+    def test_files_of_write_docx(self, tmp_path):
+        """Files keep their pages, pictures, and page headers."""
+
+        def write(name, orientation="portrait", header=None, color=None, **page):
+            content = {"df": pl.DataFrame({"x": [f"Cell {name}"]})}
+            if color:
+                path = tmp_path / f"{name}.png"
+                Image.new("RGB", (6, 4), color).save(path)
+                figure = rtf.RTFFigure(figures=path, fig_width=3, fig_height=2)
+                content = {"rtf_figure": figure}
+            document = rtf.RTFDocument(
+                **content,
+                rtf_page=rtf.RTFPage(orientation=orientation, **page),
+                rtf_page_header=header and rtf.RTFPageHeader(text=header),
+                rtf_title=rtf.RTFTitle(text=f"Title {name}"),
+            )
+            document.write_docx(tmp_path / f"{name}.docx")
+            return tmp_path / f"{name}.docx"
+
+        files = [
+            write("table", header="Header"),
+            write("red", "landscape", color="red"),
+            write("blue", color="blue", header="Other header"),
+            write("a4", width=8.27, height=11.69),
+        ]
+        output = concatenate_docx(
+            files, tmp_path / "all.docx", landscape=[False, True, False, False]
+        )
+        document, sections = self.get_sections(output)
+        titles = [next(iter(section.iter_inner_content())).text for section in sections]
+        assert titles == ["Title table", "Title red", "Title blue", "Title a4"]
+        headers = [section.header.paragraphs[0].text for section in sections]
+        assert headers == ["Header", "", "Other header", ""]
+        colors = self.get_colors(document.element.body, document.part)
+        assert colors == [(255, 0, 0), (0, 0, 255)]
+
+        pdf = rtf.LibreOfficeConverter().convert(output, tmp_path, "pdf").read_bytes()
+        sizes = re.findall(rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", pdf)
+        pages = [(int(width), int(height)) for width, height in sizes]
+        assert pages == [(612, 792), (792, 612), (612, 792), (595, 841)]
 
 
 OUTPUT_FUNCTIONS = [
