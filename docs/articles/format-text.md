@@ -172,7 +172,8 @@ default: `.strong` (bold) and `.emph` (italic).
 
 Use the `theme` argument to define tags with any combination of `font`,
 `font_size`, `format`, `color`, and `background_color`. Properties a tag does not
-set are inherited from the cell. Tags can be nested.
+set are inherited from the cell. Tags can be nested. If the text is a list or a
+column of a data frame, the result is a list.
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 theme = {
@@ -211,8 +212,8 @@ converter.convert(
 
 !!! note
     Braces without a tag, such as `{^a}` or `\mathbb{R}`, are left unchanged.
-    An undefined tag or an unbalanced brace raises a `ValueError`.
-    Write literal braces as `\{` and `\}`.
+    A tag that is not defined or has no text, and a single brace in a text with
+    a tag, raise a `ValueError`. Write single braces as `\{` and `\}`.
 
 ## Indentation
 
@@ -262,6 +263,8 @@ Values that are not text are converted with these rules:
 | Date with a time | `2024-01-15 09:30:00`, or `2024-01-15` if the time is midnight |
 | Missing value or NaN | An empty cell |
 | Other values | The result of `str()`, for example `True` or `2024-01-15` |
+
+Columns with other types are an error, because their values have no clear text. Examples are lists, structs, and binary data, periods and intervals of pandas, and columns of pandas that have both text and numbers. Convert them to text before you create the document, for example with `astype(str)` in pandas.
 
 The numbers of a column can have different numbers of digits. Convert them to text before you create the document if they need the same number of digits:
 

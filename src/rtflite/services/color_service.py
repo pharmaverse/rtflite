@@ -316,16 +316,21 @@ class ColorService:
                 for item in component:
                     extract_colors_from_component(item)
             elif component is not None:
+                # Footnotes and sources only have borders if they are a table
+                has_borders = getattr(component, "as_table", True)
                 for name in type(component).model_fields:
                     if name == "text_color":
                         extract_colors_from_attribute(component.text_color, "black")
-                    elif "_color" in name:
+                    elif "_color" in name and (
+                        has_borders or not name.startswith("border_")
+                    ):
                         extract_colors_from_attribute(getattr(component, name))
                 extract_colors_from_text(getattr(component, "text", None))
 
         extract_colors_from_text(document.df)
         extract_colors_from_component(
             [
+                document.rtf_page,
                 document.rtf_page_header,
                 document.rtf_page_footer,
                 document.rtf_title,

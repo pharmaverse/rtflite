@@ -14,9 +14,15 @@ Shared text styling options consumed by headers, footers, titles, and table cell
 
 ::: rtflite.attributes.TextAttributes
 
+## Cell attributes
+
+Attributes of table cells layered on top of text styling, such as borders. They are used by column headers, footnotes, and sources.
+
+::: rtflite.attributes.CellAttributes
+
 ## Table attributes
 
-Table-specific attributes layered on top of text styling (borders, column widths, pagination flags).
+Attributes of the table body layered on top of the cell attributes (column widths, and the borders of the first and last row of each page).
 
 ::: rtflite.attributes.TableAttributes
 

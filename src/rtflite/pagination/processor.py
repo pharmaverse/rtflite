@@ -1,7 +1,26 @@
-from typing import Any
+from typing import Any, Literal
 
 from ..attributes import lookup_value
+from ..input import RTFPage
 from .strategies.base import PageContext
+
+
+def get_page_borders(
+    rtf_page: RTFPage, position: Literal["first", "last"]
+) -> dict[str, str]:
+    """Get the attributes for the border above the first or below the last table row.
+
+    Like in r2rtf, the color is only used if there is a border.
+    """
+    side = "top" if position == "first" else "bottom"
+    style = getattr(rtf_page, f"border_{position}")
+    color = getattr(rtf_page, f"border_color_{position}")
+    if style is None:
+        return {}
+    borders = {f"border_{side}": style}
+    if color is not None:
+        borders[f"border_color_{side}"] = color
+    return borders
 
 
 class PageFeatureProcessor:
@@ -33,23 +52,23 @@ class PageFeatureProcessor:
         attrs = page.table_attrs or document.rtf_body
 
         n_rows, n_cols = page.data.shape
-        page_border_last = (
-            document.rtf_page.border_last
+        page_borders_last = (
+            get_page_borders(document.rtf_page, "last")
             if page.is_last_page and page.ends_page
-            else None
+            else {}
         )
         last_component = self._last_table_component(document, page)
-        if page_border_last is not None and last_component is not None:
-            page.component_borders[last_component] = page_border_last
+        if page_borders_last and last_component is not None:
+            page.component_borders[last_component] = page_borders_last
 
         if n_rows == 0:
             # The borders below the body go on the last column header
-            if page_border_last is not None and last_component is None:
-                page.component_borders["column_header"] = page_border_last
+            if page_borders_last and last_component is None:
+                page.component_borders["column_header"] = page_borders_last
             elif attrs.border_last:
-                page.component_borders["column_header"] = lookup_value(
-                    attrs.border_last, 0
-                )
+                page.component_borders["column_header"] = {
+                    "border_bottom": lookup_value(attrs.border_last, 0)
+                }
             return attrs
 
         # Expand the borders to one value for each cell of the page
@@ -103,25 +122,20 @@ class PageFeatureProcessor:
 
         # The page borders go on the first and last row of the table, which can be a
         # column header, footnote, or source.
-        page_border_first = document.rtf_page.border_first
-        if (
-            page.is_first_page
-            and page.starts_page
-            and page_border_first is not None
-            and not document.rtf_column_header
-        ):
-            border_top[0] = [page_border_first] * n_cols
-        if page_border_last is not None and last_component is None:
-            border_bottom[-1] = [page_border_last] * n_cols
+        borders = {
+            "border_top": border_top,
+            "border_bottom": border_bottom,
+            "border_color_top": border_color_top,
+            "border_color_bottom": border_color_bottom,
+        }
+        if page.is_first_page and page.starts_page and not document.rtf_column_header:
+            for name, value in get_page_borders(document.rtf_page, "first").items():
+                borders[name][0] = [value] * n_cols
+        if last_component is None:
+            for name, value in page_borders_last.items():
+                borders[name][-1] = [value] * n_cols
 
-        return attrs.model_copy(
-            update={
-                "border_top": border_top,
-                "border_bottom": border_bottom,
-                "border_color_top": border_color_top,
-                "border_color_bottom": border_color_bottom,
-            }
-        )
+        return attrs.model_copy(update=borders)
 
     @staticmethod
     def _has_label_rows(document) -> bool:

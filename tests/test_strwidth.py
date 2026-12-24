@@ -1,6 +1,8 @@
+import polars as pl
 import pytest
 from PIL import ImageFont
 
+import rtflite as rtf
 from rtflite.strwidth import (
     RTF_FONT_NAMES,
     RTF_FONT_NUMBERS,
@@ -9,6 +11,7 @@ from rtflite.strwidth import (
     get_line_count,
     get_string_width,
 )
+from rtflite.text_conversion import encode_text
 
 # Test strings with known characteristics
 TEST_STRINGS = {
@@ -98,7 +101,7 @@ def test_invalid_inputs():
 
     # Invalid font number
     with pytest.raises(ValueError):
-        get_string_width("Test", font=11)  # type: ignore
+        get_string_width("Test", font=12)  # type: ignore
 
     # Invalid unit
     with pytest.raises(ValueError):
@@ -228,6 +231,22 @@ def test_line_breaks(line_break):
     assert get_line_count(f"a{line_break}2{line_break}3", width=5) == 3
 
 
+def test_line_break_at_the_end_of_a_group():
+    assert get_line_count(r"{\b a\line}b", width=5) == 2
+    assert get_line_count(r"{\b a\\line}b", width=5) == 1
+
+
+def test_characters_in_rtf_code():
+    assert get_string_width(r"5 \uc1\u8805* 4") == get_string_width("5 \u2265 4")
+    assert get_string_width(r"\uc1\u-10179*\uc1\u-8704*", font_size=72) == 1
+
+
+def test_text_of_courier_new_fills_a_line():
+    text = "abcd " * 23 + "abcde"
+    assert get_string_width(text, 9, 9) == pytest.approx(9)
+    assert get_line_count(text, width=9, font=9, font_size=9) == 1
+
+
 def test_line_count():
     assert get_line_count("", width=1) == 1
     assert get_line_count("a", width=1) == 1
@@ -235,3 +254,75 @@ def test_line_count():
     assert get_line_count("a " * 100 + "\nb", width=1) == (
         get_line_count("a " * 100, width=1) + 1
     )
+
+
+class TestCharactersOfOtherFonts:
+    """A program displays characters that the font does not have with another font."""
+
+    CHINESE = "\u4e2d\u6587" * 18
+
+    @pytest.mark.parametrize("font", range(1, 12))
+    def test_width(self, font):
+        # Chinese, Korean, full-width forms, emoji
+        for character in ("\u4e2d", "\uac00", "\uff21", "\u3000", "\U0001f600"):
+            assert get_string_width(character * 36, font, 9) == 4.5
+        # Half-width katakana, Thai, a character that does not exist
+        for character in ("\uff76", "\u0e01", "\ufffe"):
+            assert get_string_width(character * 36, font, 9) == 2.25
+
+    def test_width_with_characters_of_the_font(self):
+        text = "Placebo \u03b1"
+        width = get_string_width(text, font_size=9)
+        assert get_string_width("\u03b1", font_size=9) != 9 / 72 / 2
+        for value in (text + self.CHINESE, self.CHINESE + text):
+            assert get_string_width(value, font_size=9) == pytest.approx(width + 4.5)
+
+    @pytest.mark.parametrize(
+        "text", [CHINESE, "\uff76" * 72], ids=["Chinese", "half-width katakana"]
+    )
+    def test_line_count(self, text):
+        assert get_line_count(text, width=4.5, font_size=9) == 1
+        assert get_line_count(text, width=2, font_size=9) == 3
+
+    def test_characters_without_width(self):
+        # Zero-width space and joiner, byte order mark, and an accent that Calibri does
+        # not have
+        assert get_string_width("a\u200b\u2060\ufeffb") == get_string_width("ab")
+        assert get_string_width("e\u0301", font=6) == get_string_width("e", font=6)
+        assert get_string_width("\u304b\u3099") == get_string_width("\u304b")
+
+    @pytest.mark.parametrize(
+        ("text", "n_lines"),
+        [
+            # A line has space for 13.6 characters
+            ("\u4e2d" * 13, 1),
+            ("\u4e2d" * 14, 2),
+            ("\u4e2d" * 26, 2),
+            ("\u4e2d" * 27, 3),
+            # The text has line breaks at spaces, and next to Chinese characters
+            ("Reimbursement of hospitalization expenses $ 100000", 3),
+            ("Reimbursement of hospitalization expenses \u4e2d\u6587 100000", 3),
+            ("Reimbursement\u4e2d\u6587hospitalization\u4e2d\u6587", 2),
+            # The won sign is a symbol in a number
+            ("a" * 20 + " \u20a9100000 " + "b" * 20, 3),
+            ("a" * 20 + " \uffe6100000 " + "b" * 20, 2),
+        ],
+    )
+    def test_line_breaks(self, text, n_lines):
+        # The margins inside of a cell are not part of the width
+        assert get_line_count(text, width=1.7, font_size=9) == n_lines
+
+    def test_characters_fill_a_line(self):
+        assert get_line_count("\u4e2d" * 36, width=18 * 9 / 72, font_size=9) == 2
+        assert get_line_count("\u4e2d" * 37, width=18 * 9 / 72, font_size=9) == 3
+
+    def test_page_breaks(self):
+        """A page has 13 rows with 3 lines."""
+        output = rtf.RTFDocument(
+            df=pl.DataFrame({"x": [self.CHINESE] * 27}),
+            rtf_page=rtf.RTFPage(col_width=2),
+        ).rtf_encode()
+        rows = [
+            page.count(encode_text(self.CHINESE)) for page in output.split("\\page{")
+        ]
+        assert rows == [13, 13, 1]

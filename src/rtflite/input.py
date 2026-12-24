@@ -7,12 +7,20 @@ from typing import Annotated, Any, Literal
 from pydantic import BeforeValidator, Field, field_validator, model_validator
 
 from rtflite.attributes import (
+    Boolean,
+    CellAttributes,
+    Float,
     PositiveFloat,
+    PositiveFloats,
     PositiveInt,
     RTFComponent,
     TableAttributes,
     TextAttributes,
     check_choice,
+    check_color,
+    check_length,
+    check_number,
+    from_numpy,
     to_line_values,
 )
 from rtflite.core.constants import RTFConstants
@@ -155,7 +163,6 @@ class DefaultsFactory:
     def get_table_defaults() -> dict[str, Any]:
         """Get common table attribute defaults."""
         return {
-            "col_rel_width": [1.0],
             "border_width": [[15]],
             "cell_height": [[0.15]],
             "cell_justification": [["c"]],
@@ -265,6 +272,10 @@ class RTFPage(RTFComponent):
         border_last: Border style for the last row of the table.
             Defaults to "double" for closure.
 
+        border_color_first: Color of the border above the first row of the table.
+
+        border_color_last: Color of the border below the last row of the table.
+
     Note:
         The `nrow` parameter represents the total row capacity of a page,
         not just data rows. Plan accordingly when setting this value.
@@ -281,13 +292,12 @@ class RTFPage(RTFComponent):
         default=11,
         description="Page height in inches. Defaults to 8.5 for landscape pages.",
     )
-    margin: list[float] = Field(
+    margin: list[Float] = Field(
         default=_PAGE_DEFAULTS["portrait"]["margin"],
         description="Page margins [left, right, top, bottom, header, footer] in inches",
     )
-    nrow: int = Field(
+    nrow: PositiveInt = Field(
         default=40,
-        gt=0,
         description=(
             "Total rows per page including headers, data, footnotes, and "
             "sources. NOT just data rows - this is the complete page row budget. "
@@ -301,6 +311,12 @@ class RTFPage(RTFComponent):
     border_last: str | None = Field(
         default="double", description="Last row border style"
     )
+    border_color_first: str | None = Field(
+        default=None, description="Color of the border above the first row"
+    )
+    border_color_last: str | None = Field(
+        default=None, description="Color of the border below the last row"
+    )
     col_width: PositiveFloat = Field(
         default=6.25,
         description=(
@@ -308,7 +324,7 @@ class RTFPage(RTFComponent):
             "minus 2.25 for portrait and 2.5 for landscape pages."
         ),
     )
-    use_color: bool = Field(
+    use_color: Boolean = Field(
         default=False,
         description=(
             "Whether to write the table with all colors, with the same indices as in "
@@ -353,6 +369,11 @@ class RTFPage(RTFComponent):
             return v
         return check_choice(v, "border style", BORDER_CODES, BORDER_STYLE_ALIASES)
 
+    @field_validator("border_color_first", "border_color_last")
+    @classmethod
+    def validate_border_color(cls, v):
+        return v if v is None else check_color(v, "border color")
+
     def __init__(self, **data: Any) -> None:
         data = {name: value for name, value in data.items() if value is not None}
         orientation = data.get("orientation")
@@ -363,7 +384,8 @@ class RTFPage(RTFComponent):
         if "col_width" not in data:
             # An invalid width is reported by the validation below
             with suppress(TypeError, ValueError):
-                data["col_width"] = float(data["width"]) - _PAGE_SIDE_SPACE[orientation]
+                width = float(check_number(data["width"]))
+                data["col_width"] = width - _PAGE_SIDE_SPACE[orientation]
         super().__init__(**data)
 
 
@@ -476,7 +498,7 @@ class RTFSubline(RTFTextComponent):
         return DefaultsFactory.get_subline_defaults()
 
 
-class RTFTableTextComponent(TableAttributes):
+class RTFTableTextComponent(CellAttributes):
     """Consolidated base class for table-based text components (footnotes and sources).
 
     This class unifies RTFFootnote and RTFSource which share nearly identical structure
@@ -486,7 +508,7 @@ class RTFTableTextComponent(TableAttributes):
     """
 
     text: Sequence[str] | None = Field(default=None, description="Text content")
-    as_table: bool = Field(
+    as_table: Boolean = Field(
         default=True,
         description="Whether to render as table (True) or plain text (False)",
     )
@@ -507,17 +529,11 @@ class RTFTableTextComponent(TableAttributes):
         lines = _to_lines(v)
         return [] if lines == [""] else lines
 
-    @field_validator("as_table", mode="before")
-    @classmethod
-    def validate_as_table(cls, v):
-        if not isinstance(v, bool):
-            raise ValueError(f"as_table must be a boolean, got {type(v).__name__}: {v}")
-        return v
-
     def __init__(self, **data: Any) -> None:
         # The other defaults depend on `as_table`
         given = {name for name, value in data.items() if value is not None}
-        data.setdefault("as_table", type(self).model_fields["as_table"].default)
+        as_table = data.get("as_table", type(self).model_fields["as_table"].default)
+        data["as_table"] = from_numpy(as_table)
         defaults = self._get_component_table_defaults(data["as_table"] is True)
         super().__init__(**_with_defaults(defaults, data))
         self.model_fields_set.intersection_update(given)
@@ -632,7 +648,7 @@ class RTFSource(RTFTableTextComponent):
         - Text conversion is enabled by default
     """
 
-    as_table: bool = Field(
+    as_table: Boolean = Field(
         default=False,
         description="Whether to render as table (True) or plain text (False)",
     )
@@ -682,7 +698,7 @@ class RTFTitle(RTFTextComponent):
         return DefaultsFactory.get_title_defaults()
 
 
-class RTFColumnHeader(TableAttributes):
+class RTFColumnHeader(CellAttributes):
     """Configure column headers for RTF tables.
 
     The RTFColumnHeader component defines column headers that appear at the
@@ -741,6 +757,9 @@ class RTFColumnHeader(TableAttributes):
             "string with the columns separated by `|`. By default, the column names "
             "of the data are used."
         ),
+    )
+    col_rel_width: PositiveFloats | None = Field(
+        default=None, description="Relative widths of the header cells"
     )
 
     @classmethod
@@ -836,7 +855,7 @@ class RTFBody(TableAttributes):
         - Formatting attributes apply uniformly to the entire table
     """
 
-    as_colheader: bool = Field(
+    as_colheader: Boolean = Field(
         default=True, description="Whether to display column headers"
     )
     group_by: Sequence[str] | None = Field(
@@ -855,14 +874,14 @@ class RTFBody(TableAttributes):
             "not displayed."
         ),
     )
-    new_page: bool = Field(
+    new_page: Boolean = Field(
         default=False,
         description=(
             "Start a new page for each group of `page_by`. Groups of `subline_by` "
             "always start a new page."
         ),
     )
-    pageby_header: bool = Field(
+    pageby_header: Boolean = Field(
         default=True,
         description=(
             "Repeat the labels of `page_by` groups that continue on a new page. Column "
@@ -897,7 +916,7 @@ class RTFBody(TableAttributes):
             "`nrow`. It cannot be used in a list of tables."
         ),
     )
-    last_row: bool = Field(
+    last_row: Boolean = Field(
         default=True,
         description="Whether the table contains the last row of the final table",
     )
@@ -910,7 +929,10 @@ class RTFBody(TableAttributes):
     @field_validator("rows_per_page", mode="before")
     @classmethod
     def convert_rows_per_page(cls, v):
-        return [v] if isinstance(v, Number) else v
+        if isinstance(v, Number):
+            return [v]
+        # Arrays of numpy, and Series
+        return list(v) if hasattr(v, "__array__") else v
 
     @model_validator(mode="after")
     def validate_page_by_logic(self):
@@ -971,12 +993,13 @@ class RTFFigure(RTFComponent):
     )
 
     # Figure dimensions
-    fig_height: list[PositiveFloat] = Field(
+    fig_height: PositiveFloats = Field(
         default=[5.0],
-        description="Height of figures in inches (single value or list)",
+        description="Height in inches: one value, or one value for each figure",
     )
-    fig_width: list[PositiveFloat] = Field(
-        default=[5.0], description="Width of figures in inches (single value or list)"
+    fig_width: PositiveFloats = Field(
+        default=[5.0],
+        description="Width in inches: one value, or one value for each figure",
     )
 
     # Figure positioning
@@ -985,19 +1008,24 @@ class RTFFigure(RTFComponent):
         description="Horizontal alignment of figures ('left', 'center', 'right')",
     )
 
-    @field_validator("figures", "fig_height", "fig_width", mode="before")
+    @field_validator("figures", mode="before")
     @classmethod
     def convert_to_list(cls, v):
         """Convert single value to list if needed."""
-        return [v] if isinstance(v, (int, float, str, Path)) else v
+        return [v] if isinstance(v, (str, Path)) else v
 
     def __init__(self, **data: Any) -> None:
         super().__init__(**data)
 
     @model_validator(mode="after")
     def validate_figure_data(self):
-        """Validate that the files exist."""
+        """Validate that the files exist and have a size."""
         for path in self.figures:
             if not Path(path).exists():
                 raise FileNotFoundError(f"Figure file not found: {path}")
+
+        for name in ("fig_height", "fig_width"):
+            check_length(
+                name, len(getattr(self, name)), (1, len(self.figures)), "figure"
+            )
         return self

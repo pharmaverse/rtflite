@@ -87,6 +87,10 @@ text_path = converter.convert(
 )
 ```
 
+With `format="html"`, LibreOffice writes each picture as a separate file next to the
+HTML file. Use `format="html:HTML:EmbedImages"`, like `write_html()`, for one HTML
+file with the pictures inside.
+
 Filter names and options are passed through to LibreOffice unchanged. See
 [LibreOffice's filter tables](https://help.libreoffice.org/latest/en-US/text/shared/guide/convertfilters.html)
 for available filters. Availability depends on the installed LibreOffice version.

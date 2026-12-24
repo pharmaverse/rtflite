@@ -2,6 +2,7 @@
 
 import re
 
+import pandas as pd
 import polars as pl
 import pytest
 from PIL import Image
@@ -11,6 +12,7 @@ from rtflite.pagination import PageBreakCalculator, RTFPagination
 from rtflite.rich_text import strip_rich_text
 from rtflite.row import TextContent
 from rtflite.services.color_service import color_service
+from rtflite.text_conversion import encode_text
 
 RED = "\\red255\\green0\\blue0;"
 BLUE = "\\red0\\green0\\blue255;"
@@ -61,16 +63,73 @@ class TestMarkup:
     @pytest.mark.parametrize(
         ("text", "message"),
         [
-            ("{.strong x", "Unmatched '{'"),
-            ("x}", "Unmatched '}'"),
+            ("{.strong x", "'.strong' has no closing brace"),
+            ("x} {.strong x}", "Unmatched '}'"),
+            ("{.strong a {.emph b}}}", "Unmatched '}'"),
             ("}{.strong x", "Unmatched '}'"),
+            ("{x {.strong a}", "A '{' has no closing brace"),
+            ("{.strong x {a", "A '{' has no closing brace"),
+            ("{.strong x {a}", "'.strong' has no closing brace"),
+            ("{.strong x {.emph a}", "'.strong' has no closing brace"),
             ("{.unknown x}", "'.unknown' is not defined .* .emph, .strong"),
+            ("{.unknown}", "'.unknown' is not defined"),
             ("{.strong}", "must be followed by a space"),
+            ("{.strong, x}", "must be followed by a space"),
+            ("{.strong\u00a0x}", "must be followed by a space"),
         ],
     )
     def test_invalid_markup(self, text, message):
-        with pytest.raises(ValueError, match=message):
-            rtf.rich_text(text)
+        for value in (text, ["x", text]):
+            with pytest.raises(ValueError, match=message):
+                rtf.rich_text(value)
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("BMI }25", "BMI \\}25"),
+            ("set {1,2", "set \\{1,2"),
+            ("} {", "\\} \\{"),
+            ("{.strong a} b\\}", "{\\b a} b\\}"),
+            ("{.strong a {1, 2} b}", "{\\b a \\{1, 2\\} b}"),
+            ("{.strong a \\{ b}", "{\\b a \\{ b}"),
+        ],
+    )
+    def test_braces_without_tag_are_text(self, text, expected):
+        result = rtf.rich_text(text)
+        assert result == text.replace("{.strong", "{\\b")
+        assert encode_text(result) == expected
+
+    def test_tag_without_characters(self):
+        assert rtf.rich_text("{.strong }") == "{\\b }"
+
+    def test_missing_value(self):
+        assert rtf.rich_text(None) is None
+
+    @pytest.mark.parametrize("sequence", [list, tuple])
+    def test_sequence(self, sequence):
+        values = sequence(["a {.alert b}", None, "c"])
+        assert rtf.rich_text(values, ALERT) == ["a {\\cf<red> b}", None, "c"]
+        assert rtf.rich_text(sequence()) == []
+
+    @pytest.mark.parametrize("values", [["{.emph a}", None], ["{.emph a}", "b"], []])
+    @pytest.mark.parametrize(
+        "column",
+        [
+            lambda values: pl.Series(values, dtype=pl.String),
+            lambda values: pd.Series(values, dtype=object),
+            lambda values: pd.Series(values, dtype="string"),
+        ],
+    )
+    def test_column(self, column, values):
+        result = rtf.rich_text(column(values))
+        assert result == rtf.rich_text(values)
+
+    @pytest.mark.parametrize("value", [1, float("nan"), True, {"a": "b"}, b"a"])
+    def test_other_types(self, value):
+        message = "text must be a string, a list or column of strings, or None, not"
+        for text in (value, ["a", value]):
+            with pytest.raises(TypeError, match=message):
+                rtf.rich_text(text)
 
 
 class TestTheme:
@@ -79,13 +138,14 @@ class TestTheme:
             ".all": {
                 "font": 4,
                 "font_size": 10.5,
-                "format": "ib",
+                "format": "_^suibb",
                 "color": "red",
                 "background_color": "yellow",
             }
         }
         assert rtf.rich_text("{.all x}", theme) == (
-            "{\\f3\\fs21\\cf<red>\\chshdng0\\chcbpat<yellow>\\cb<yellow>\\b\\i x}"
+            "{\\f3\\fs21\\b\\i\\ul\\strike\\super\\sub"
+            "\\cf<red>\\chshdng0\\chcbpat<yellow>\\cb<yellow> x}"
         )
 
     def test_theme_extends_default_theme(self):
@@ -104,10 +164,11 @@ class TestTheme:
         ("theme", "message"),
         [
             ({"alert": {"color": "red"}}, "must start with a dot"),
+            ({".\u00e9": {"color": "red"}}, "must start with a dot"),
             ({".alert": {"color": "redd"}}, "Invalid color name 'redd'"),
             ({".alert": {"background_color": "redd"}}, "Invalid color name 'redd'"),
             ({".alert": {"format": "bx"}}, "Invalid text format: x"),
-            ({".alert": {"font": 11}}, "font"),
+            ({".alert": {"font": 12}}, "font"),
             ({".alert": {"font": True}}, "not a boolean"),
             ({".alert": {"font_size": 0}}, "font_size"),
             ({".alert": {"font_size": 0.2}}, "font_size"),

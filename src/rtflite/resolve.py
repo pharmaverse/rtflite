@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import polars as pl
 
-from .attributes import TableAttributes
+from .attributes import check_length, describe_lengths
 from .input import RTFBody, RTFColumnHeader
 
 if TYPE_CHECKING:
@@ -20,10 +20,6 @@ _TEXT_COMPONENTS = (
     "rtf_subline",
     "rtf_footnote",
     "rtf_source",
-)
-
-_CELL_ATTRIBUTES = tuple(
-    name for name in TableAttributes.model_fields if name != "col_rel_width"
 )
 
 
@@ -84,6 +80,15 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
     )
 
 
+def _get_cell_attributes(component: Any) -> list[str]:
+    """Get the names of the attributes that can be different for each cell."""
+    return [
+        name
+        for name in type(component).model_fields
+        if name.startswith(("text_", "border_", "cell_"))
+    ]
+
+
 def select_columns(attributes: Any, columns: Sequence[int], n_columns: int) -> Any:
     """Copy the attributes of a table with some of its columns."""
 
@@ -92,7 +97,7 @@ def select_columns(attributes: Any, columns: Sequence[int], n_columns: int) -> A
 
     update = {
         name: [select(row) for row in getattr(attributes, name) or []] or None
-        for name in _CELL_ATTRIBUTES
+        for name in _get_cell_attributes(attributes)
     }
     if attributes.col_rel_width is not None:
         update["col_rel_width"] = select(attributes.col_rel_width)
@@ -104,7 +109,7 @@ def select_rows(attributes: Any, rows: Sequence[int], n_rows: int) -> Any:
     return attributes.model_copy(
         update={
             name: [value[row] for row in rows]
-            for name in _CELL_ATTRIBUTES
+            for name in _get_cell_attributes(attributes)
             if (value := getattr(attributes, name)) and len(value) == n_rows > 1
         }
     )
@@ -203,22 +208,22 @@ def _resolve_body(
         return [next(remaining) if show else default for show in is_displayed]
 
     update: dict[str, Any] = {}
-    for attribute in _CELL_ATTRIBUTES:
+    for attribute in _get_cell_attributes(body):
         value = getattr(body, attribute)
         if value is None:
             continue
         if len(value) != 1 and len(value) != n_rows:
             raise ValueError(
                 f"{name}.{attribute} has {len(value)} rows, expected "
-                f"{_describe_lengths((1, n_rows))} (a tuple has one value for each "
+                f"{describe_lengths((1, n_rows))} (a tuple has one value for each "
                 "row, a list has one value for each column)"
             )
         if value:
-            _check_length(f"{name}.{attribute}", len(value[0]), lengths, "column")
+            check_length(f"{name}.{attribute}", len(value[0]), lengths, "column")
             update[attribute] = [add_hidden(row, row[0]) for row in value]
 
     widths = body.col_rel_width or [1.0]
-    _check_length(f"{name}.col_rel_width", len(widths), lengths, "column")
+    check_length(f"{name}.col_rel_width", len(widths), lengths, "column")
     if len(widths) == 1:
         widths = widths * n_columns
     update["col_rel_width"] = add_hidden(widths, 1.0)
@@ -240,7 +245,7 @@ def _resolve_header(
     if n_cells == len(column_names) and n_cells != len(is_displayed):
         lengths.append(len(is_displayed))
 
-    for attribute in (*_CELL_ATTRIBUTES, "col_rel_width"):
+    for attribute in (*_get_cell_attributes(header), "col_rel_width"):
         value = getattr(header, attribute)
         if value is None:
             continue
@@ -250,7 +255,7 @@ def _resolve_header(
                     f"{name}.{attribute} has {len(value)} rows, expected 1"
                 )
             value = value[0]
-        _check_length(f"{name}.{attribute}", len(value), lengths, "cell")
+        check_length(f"{name}.{attribute}", len(value), lengths, "cell")
 
     if len(lengths) == 3:
         columns = [i for i, show in enumerate(is_displayed) if show]
@@ -276,17 +281,4 @@ def _check_line_attributes(component: Any, name: str) -> None:
         value = getattr(component, attribute)
         if attribute == "text" or not isinstance(value, list):
             continue
-        lengths = (1,) if attribute == "col_rel_width" else (1, n_lines)
-        _check_length(f"{name}.{attribute}", len(value), lengths, "line of text")
-
-
-def _check_length(name: str, length: int, expected: Sequence[int], unit: str) -> None:
-    if length not in expected:
-        raise ValueError(
-            f"{name} has length {length}, expected {_describe_lengths(expected)}"
-            + (f" (one value for each {unit})" if max(expected) > 1 else "")
-        )
-
-
-def _describe_lengths(lengths: Sequence[int]) -> str:
-    return " or ".join(str(length) for length in sorted(set(lengths)))
+        check_length(f"{name}.{attribute}", len(value), (1, n_lines), "line of text")

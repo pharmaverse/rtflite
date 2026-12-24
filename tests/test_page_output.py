@@ -283,6 +283,27 @@ class TestBorders:
         )
         assert border_styles(output, "b") == ["brdrs", "brdrs", "brdrdb"]
 
+    @pytest.mark.parametrize("component", ["footnote", "source"])
+    @pytest.mark.parametrize(
+        "attributes",
+        [
+            {"border_bottom": "single", "border_color_bottom": "red"},
+            {"border_bottom": ["single"] * 2, "border_color_bottom": ["red"] * 2},
+            {"border_bottom": ["single", ""], "border_color_bottom": ["red", "green"]},
+        ],
+    )
+    def test_closing_border_of_footnote_and_source(self, component, attributes):
+        cls = {"footnote": rtf.RTFFootnote, "source": rtf.RTFSource}[component]
+        text = cls(text=["1", "2"], as_table=True, **attributes)
+        output = encode(
+            rtf_page=rtf.RTFPage(border_last="double", border_color_last="blue"),
+            **{f"rtf_{component}": text},
+        )
+        *_, last = re.findall(r"clbrdrb\\(brdr\w+?)\\brdrw15\\brdrcf(\d+)", output)
+        colors = re.findall(r"\\red(\d+)\\green(\d+)\\blue(\d+);", output)
+        assert last[0] == "brdrdb"
+        assert colors[int(last[1]) - 1] == ("0", "0", "255")
+
 
 class TestPageSetup:
     @pytest.mark.parametrize("orientation", ["portrait", "landscape"])

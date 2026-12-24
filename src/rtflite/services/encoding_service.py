@@ -1,11 +1,11 @@
 """RTF encoding service that handles document component encoding."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import polars as pl
 
-from ..attributes import TableAttributes, lookup_value
+from ..attributes import CellAttributes, lookup_value
 from ..core.constants import RTFConstants
 from ..input import RTFBody, RTFColumnHeader, RTFFootnote, RTFPage, RTFSource
 from ..resolve import select_columns
@@ -122,9 +122,9 @@ class RTFEncodingService:
         """Encode RTF document start."""
         return "{\\rtf1\\ansi\n\\deff0\\deflang1033"
 
-    def encode_font_table(self) -> str:
-        """Encode RTF font table."""
-        return self.syntax.generate_font_table()
+    def encode_font_table(self, content: str = "") -> str:
+        """Encode RTF font table for the content of a document."""
+        return self.syntax.generate_font_table(content)
 
     def encode_color_table(
         self, document=None, used_colors: Sequence[str] | None = None
@@ -263,7 +263,7 @@ class RTFEncodingService:
         footnote_config: RTFFootnote | None,
         page_number: int | None = None,
         page_col_width: float | None = None,
-        border_style: str | None = None,
+        borders: Mapping[str, str] | None = None,
         page_config: RTFPage | None = None,
     ) -> Sequence[str]:
         """Encode footnote component with advanced formatting.
@@ -272,14 +272,14 @@ class RTFEncodingService:
             footnote_config: RTFFootnote configuration
             page_number: Page number for footnote
             page_col_width: Page column width for calculations
-            border_style: Optional border style to override defaults
+            borders: Border attributes of the page for the last line
             page_config: RTFPage configuration for the indentation
 
         Returns:
             List of RTF footnote strings
         """
         return self._encode_table_text(
-            footnote_config, page_col_width, border_style, page_config
+            footnote_config, page_col_width, borders, page_config
         )
 
     def encode_source(
@@ -287,7 +287,7 @@ class RTFEncodingService:
         source_config: RTFSource | None,
         page_number: int | None = None,
         page_col_width: float | None = None,
-        border_style: str | None = None,
+        borders: Mapping[str, str] | None = None,
         page_config: RTFPage | None = None,
     ) -> Sequence[str]:
         """Encode source component with advanced formatting.
@@ -296,21 +296,21 @@ class RTFEncodingService:
             source_config: RTFSource configuration
             page_number: Page number for source
             page_col_width: Page column width for calculations
-            border_style: Optional border style to override defaults
+            borders: Border attributes of the page for the last line
             page_config: RTFPage configuration for the indentation
 
         Returns:
             List of RTF source strings
         """
         return self._encode_table_text(
-            source_config, page_col_width, border_style, page_config
+            source_config, page_col_width, borders, page_config
         )
 
     def _encode_table_text(
         self,
         config: RTFFootnote | RTFSource | None,
         page_col_width: float | None,
-        border_style: str | None,
+        borders: Mapping[str, str] | None,
         page_config: RTFPage | None,
     ) -> list[str]:
         """Encode a footnote or source as a paragraph or as rows of the table."""
@@ -328,21 +328,29 @@ class RTFEncodingService:
         if page_col_width is None:
             raise ValueError("`page_col_width` is required to encode a table")
 
-        border_bottom = config.border_bottom
-        if border_style is not None:
-            border_bottom = [[border_style]]
         lines = config.text
-        if self._has_separate_lines(config):
-            if len(border_bottom) == 1:
-                # The border is below the last line
-                border_bottom = [[""]] * (len(lines) - 1) + border_bottom
-        else:
+        update = {
+            "border_bottom": config.border_bottom,
+            "border_color_bottom": config.border_color_bottom,
+        }
+        if not self._has_separate_lines(config):
+            # All lines have the same attributes
             lines = ["\\line ".join(lines)]
-        config = config.model_copy(update={"border_bottom": border_bottom})
+            update = {name: rows[:1] for name, rows in update.items()}
+        if len(update["border_bottom"]) == 1:
+            # The border is below the last line
+            update["border_bottom"] = [[""]] * (len(lines) - 1) + update[
+                "border_bottom"
+            ]
+        for name, value in (borders or {}).items():
+            rows = update[name]
+            rows = rows * len(lines) if len(rows) == 1 else rows
+            update[name] = [*rows[:-1], [value]]
+        config = config.model_copy(update=update)
         return config._encode(pl.DataFrame({"text": lines}), [page_col_width])
 
     @staticmethod
-    def _has_separate_lines(config: TableAttributes) -> bool:
+    def _has_separate_lines(config: CellAttributes) -> bool:
         """Check if lines of text need their own table row.
 
         The lines of a table cell share the formatting of a paragraph and, like in
@@ -410,7 +418,7 @@ class RTFEncodingService:
         schema = [f"col_{i + 1}" for i in range(len(text))]
         return rtf_attrs._encode(
             pl.DataFrame([text], schema=schema, orient="row"),
-            Utils._col_widths(widths, page_col_width),
+            Utils._cell_positions(widths, page_col_width),
         )
 
     def encode_page_break(self, page_config) -> str:

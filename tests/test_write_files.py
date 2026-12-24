@@ -11,13 +11,12 @@ import rtflite as rtf
 
 
 class Converter:
-    """Converter that writes the RTF file, and an image for HTML files."""
+    """Converter that writes the RTF file."""
 
     def convert(self, input_files, output_dir, format, overwrite):
-        output = Path(output_dir) / f"{Path(input_files).stem}.{format}"
+        extension = format.split(":")[0]
+        output = Path(output_dir) / f"{Path(input_files).stem}.{extension}"
         shutil.copy(input_files, output)
-        if format == "html":
-            (Path(output_dir) / "image.png").write_bytes(b"image")
         return output
 
 
@@ -43,8 +42,17 @@ def test_write(name, path_type, document, tmp_path, capsys):
     assert result == path
     assert path.read_text(encoding="utf-8") == document.rtf_encode() + "\n"
     assert capsys.readouterr() == ("", "")
-    names = {file.name for file in path.parent.iterdir()}
-    assert names == {path.name, "image.png"} if name == "html" else {path.name}
+    assert list(path.parent.iterdir()) == [path]
+
+
+@pytest.mark.parametrize("name", ["rtf", "docx", "html", "pdf"])
+def test_write_to_directory(name, document, tmp_path):
+    path = tmp_path / "reports"
+    path.mkdir()
+    kwargs = {} if name == "rtf" else {"converter": Converter()}
+    with pytest.raises(IsADirectoryError, match="reports"):
+        getattr(document, f"write_{name}")(path, **kwargs)
+    assert list(path.iterdir()) == []
 
 
 def test_write_replaces_file(document, tmp_path):

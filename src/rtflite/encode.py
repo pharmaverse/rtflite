@@ -27,6 +27,7 @@ from .input import (
     RTFSubline,
     RTFTitle,
 )
+from .paths import get_output_path
 from .resolve import resolve_document
 
 
@@ -192,6 +193,8 @@ class RTFDocument(RTFComponent):
             return v
         if not isinstance(v, (list, tuple)):
             return to_polars(v)
+        if not v:
+            raise ValueError("The list of data frames is empty")
 
         converted = []
         for i, df in enumerate(v):
@@ -310,6 +313,13 @@ class RTFDocument(RTFComponent):
                         f"`subline_by` column {column} not found in {section_label}"
                     )
 
+        by = {*(body.page_by or ()), *(body.subline_by or ())}
+        if by and by.issuperset(columns):
+            raise ValueError(
+                f"All columns of {section_label} are in `page_by` or `subline_by`. At "
+                "least one other column is required"
+            )
+
     def __init__(self, **data: Any) -> None:
         super().__init__(**data)
 
@@ -351,13 +361,16 @@ class RTFDocument(RTFComponent):
         Returns:
             Path of the RTF file.
 
+        Raises:
+            IsADirectoryError: If the path is an existing directory.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
             doc.write_rtf("output/report.rtf")
             ```
         """
-        target_path = _get_target_path(file_path)
+        target_path = get_output_path(file_path)
         target_path.write_text(self.rtf_encode() + "\n", encoding="utf-8")
         return target_path
 
@@ -389,6 +402,9 @@ class RTFDocument(RTFComponent):
         Returns:
             Path of the DOCX file.
 
+        Raises:
+            IsADirectoryError: If the path is an existing directory.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
@@ -409,7 +425,7 @@ class RTFDocument(RTFComponent):
         *,
         converter: LibreOfficeConverter | None = None,
     ) -> Path:
-        """Write the document as an HTML file.
+        """Write the document as an HTML file with the figures inside.
 
         Writes the document to a temporary RTF file first, and then converts
         it to HTML with LibreOffice. Temporary directories are used for
@@ -431,18 +447,16 @@ class RTFDocument(RTFComponent):
         Returns:
             Path of the HTML file.
 
+        Raises:
+            IsADirectoryError: If the path is an existing directory.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
             doc.write_html("output/report.html")
             ```
-
-        Note:
-            LibreOffice may create companion image files or directories for
-            embedded resources. These are saved alongside the requested output
-            path and must be kept with the HTML file.
         """
-        return self._write_converted(file_path, "html", converter)
+        return self._write_converted(file_path, "html:HTML:EmbedImages", converter)
 
     def write_pdf(
         self,
@@ -472,6 +486,9 @@ class RTFDocument(RTFComponent):
         Returns:
             Path of the PDF file.
 
+        Raises:
+            IsADirectoryError: If the path is an existing directory.
+
         Examples:
             ```python
             doc = RTFDocument(df=data, rtf_title=RTFTitle(text="Report"))
@@ -486,8 +503,8 @@ class RTFDocument(RTFComponent):
         format: str,
         converter: LibreOfficeConverter | None,
     ) -> Path:
-        """Convert the document with LibreOffice, and write all resulting files."""
-        target_path = _get_target_path(file_path)
+        """Convert the document with LibreOffice."""
+        target_path = get_output_path(file_path)
         if converter is None:
             converter = LibreOfficeConverter()
 
@@ -509,18 +526,4 @@ class RTFDocument(RTFComponent):
                     f"{type(converted)!r} with value {converted!r}."
                 )
             shutil.move(str(converted), target_path)
-
-            # An HTML file can have images in separate files
-            for resource in Path(output_dir).iterdir():
-                destination = target_path.parent / resource.name
-                if resource.is_dir():
-                    shutil.copytree(resource, destination, dirs_exist_ok=True)
-                else:
-                    shutil.move(str(resource), destination)
         return target_path
-
-
-def _get_target_path(file_path: str | Path) -> Path:
-    path = Path(file_path).expanduser()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    return path

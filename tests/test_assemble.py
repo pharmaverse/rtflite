@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 import pytest
 
@@ -333,6 +334,65 @@ def test_concatenate_docx(sample_docx_files, tmp_path):
     combined_text = " ".join(paragraph.text for paragraph in doc.paragraphs)
     assert "Portrait content" in combined_text
     assert "Landscape content" in combined_text
+
+
+OUTPUT_FUNCTIONS = [
+    pytest.param(assemble_rtf, ".rtf", ".txt"),
+    pytest.param(assemble_docx, ".docx", ".doc", marks=pytest.mark.requires("docx")),
+    pytest.param(concatenate_docx, ".docx", ".doc", marks=pytest.mark.requires("docx")),
+]
+
+
+@pytest.mark.parametrize(("function", "extension", "wrong"), OUTPUT_FUNCTIONS)
+class TestOutputFile:
+    @pytest.fixture
+    def files(self, function, sample_rtf_files, request):
+        if function is concatenate_docx:
+            return request.getfixturevalue("sample_docx_files")
+        return sample_rtf_files
+
+    def test_extension(self, function, extension, wrong, files, tmp_path):
+        output = tmp_path / f"all{extension.upper()}"
+        assert function(files, output) == output
+
+        for name in (f"all{wrong}", "all"):
+            path = tmp_path / "new" / name
+            with pytest.raises(ValueError, match=rf"`output_file` .* {extension}, got"):
+                function(files, path)
+            assert not path.parent.exists()
+
+    def test_directory(self, function, extension, wrong, files, tmp_path):
+        path = tmp_path / f"all{extension}"
+        path.mkdir()
+        with pytest.raises(IsADirectoryError, match="output file"):
+            function(files, path)
+
+
+@pytest.mark.requires("docx")
+@pytest.mark.parametrize("function", [assemble_docx, concatenate_docx])
+@pytest.mark.parametrize("landscape", ["yes", 1, None, [True, "no"], [0, 1], "ab"])
+def test_landscape_is_boolean(function, landscape, sample_docx_files, tmp_path):
+    output = tmp_path / "output.docx"
+    with pytest.raises(TypeError, match="`landscape` must be True or False"):
+        function(sample_docx_files, output, landscape=landscape)
+    assert not output.exists()
+
+
+@pytest.mark.requires("docx")
+@pytest.mark.parametrize(
+    "landscape", [True, np.True_, (True, True), np.array([True, True])]
+)
+def test_landscape_of_all_files(landscape, sample_docx_files, tmp_path):
+    output = concatenate_docx(
+        sample_docx_files, tmp_path / "output.docx", landscape=landscape
+    )
+    import docx
+
+    sections = docx.Document(str(output)).sections
+    assert [section.page_width > section.page_height for section in sections] == [
+        True,
+        True,
+    ]
 
 
 @pytest.mark.requires("docx")

@@ -9,9 +9,11 @@ import pytest
 from pytest_r_snapshot.chunks import parse_r_chunks
 
 import rtflite as rtf
+from rtflite.row import Utils
 
 from .utils_snapshot import assert_parity
 
+ONLY_HERE = "Arguments of rtflite only"
 ARTICLE = Path(__file__).parents[1] / "docs" / "articles" / "r2rtf.md"
 
 
@@ -68,8 +70,108 @@ def test_different_arguments_are_documented(function, r_arguments):
     different = set(r_arguments[function]) - {"tbl"} - get_names(function)
     assert sorted(documented) == sorted(different)
 
-    new_names = {name for row in rows for name in get_code(row[2])}
-    assert new_names <= get_names(function) | set(rtf.__all__)
+    for row in rows:
+        new_names = get_code(row[2])
+        # The arguments are those of the function, or of the components in the same row
+        valid = get_names(function) | set(rtf.__all__)
+        for name in set(new_names) & set(rtf.__all__):
+            valid |= set(getattr(getattr(rtf, name), "model_fields", {}))
+        assert set(new_names) <= valid
+
+    # The other direction
+    renamed = {name for row in rows for name in get_code(row[2])}
+    rows = [row for row in read_table(ONLY_HERE) if function in get_code(row[0])]
+    documented = [argument for row in rows for argument in get_code(row[1])]
+    different = get_names(function) - {"self"} - set(r_arguments[function]) - renamed
+    assert sorted(documented) == sorted(different)
+
+
+def test_different_option_values_are_documented(r_snapshot):
+    # ```{r, options}
+    # library(r2rtf)
+    # options <- list(
+    #   text_font = r2rtf:::font_type()$type,
+    #   text_format = r2rtf:::font_format()$type,
+    #   text_justification = r2rtf:::justification()$type,
+    #   border_top = c(r2rtf:::border_type()$name, names(r2rtf:::border_alias())),
+    #   cell_vertical_justification = c(
+    #     r2rtf:::vertical_justification()$type, names(r2rtf:::vertical_alias())
+    #   )
+    # )
+    # accepted <- function(name, values, fun = rtf_body, ...) {
+    #   is_error <- function(value) {
+    #     arguments <- c(list(data.frame(x = 1), ...), setNames(list(value), name))
+    #     inherits(try(do.call(fun, arguments), silent = TRUE), "try-error")
+    #   }
+    #   ifelse(values == "", "empty", values)[!vapply(values, is_error, logical(1))]
+    # }
+    # options$text_indent_reference <- accepted(
+    #   "text_indent_reference", c("", "table", "page_margin", "page"),
+    #   rtf_title, "Title"
+    # )
+    # options$cell_justification <- accepted(
+    #   "cell_justification", c("", "l", "c", "r", "d", "j")
+    # )
+    # for (name in c("text_color", "text_background_color", "border_color_top")) {
+    #   options[[name]] <- accepted(name, c("", "black"))
+    # }
+    # for (name in names(options)) {
+    #   cat(name, ": ", paste(options[[name]], collapse = "|"), "\n", sep = "")
+    # }
+    # ```
+    lines = r_snapshot.read_text("options", ext=".txt").splitlines()
+    r_values = {
+        name: {"" if value == "empty" else value for value in values.split("|")}
+        for name, values in (x.split(": ") for x in lines)
+    }
+
+    def accepted(name, values, cls=rtf.RTFBody, **kwargs):
+        def is_valid(value):
+            try:
+                cls(**kwargs, **{name: value})
+            except ValueError:
+                return False
+            return True
+
+        return {value for value in values if is_valid(value)}
+
+    values = {
+        "text_font": {str(number) for number in Utils._font_type()["type"]},
+        "text_format": {*rtf.RTFConstants.FORMAT_CODES},
+        "text_justification": {*rtf.RTFConstants.TEXT_JUSTIFICATION_CODES},
+        "border_top": {
+            *rtf.RTFConstants.BORDER_CODES,
+            *rtf.RTFConstants.BORDER_STYLE_ALIASES,
+        },
+        "cell_vertical_justification": {
+            *rtf.RTFConstants.VERTICAL_ALIGNMENT_CODES,
+            *rtf.RTFConstants.VERTICAL_ALIGNMENT_ALIASES,
+        },
+        "text_indent_reference": accepted(
+            "text_indent_reference",
+            ["", "table", "page_margin", "page"],
+            rtf.RTFTitle,
+            text="Title",
+        ),
+        "cell_justification": accepted(
+            "cell_justification", ["", "l", "c", "r", "d", "j"]
+        ),
+    }
+    for name in ("text_color", "text_background_color", "border_color_top"):
+        values[name] = accepted(name, ["", "black"])
+    assert values.keys() == r_values.keys()
+
+    documented = {name: ([], []) for name in values}
+    for row in read_table("Option values"):
+        for name in set(get_code(row[0])) & values.keys():
+            documented[name] = tuple(
+                [value.strip('"') for value in re.findall("`(.*?)`", cell)]
+                for cell in row[1:3]
+            )
+    for name in values:
+        only_here, only_r = documented[name]
+        assert sorted(only_here) == sorted(values[name] - r_values[name]), name
+        assert sorted(only_r) == sorted(r_values[name] - values[name]), name
 
 
 def test_example(r_snapshot, tmp_path, monkeypatch):

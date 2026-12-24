@@ -9,16 +9,26 @@ is only known once the color table of the document has been assembled. Reference
 are replaced with indices when the text is encoded.
 """
 
-import re
-from collections.abc import Mapping
-from typing import Any
+from __future__ import annotations
 
+import re
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any, overload
+
+import narwhals as nw
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .core.constants import RTFConstants
 from .fonts_mapping import FontNumber
 
-DEFAULT_THEME: Mapping[str, Mapping[str, Any]] = {
+if TYPE_CHECKING:
+    from narwhals.typing import IntoSeries
+
+    Texts = Sequence[str | None] | IntoSeries
+
+Theme = Mapping[str, Mapping[str, Any]]
+
+DEFAULT_THEME: Theme = {
     ".emph": {"format": "i"},
     ".strong": {"format": "b"},
 }
@@ -27,7 +37,9 @@ _TAG_NAME = r"\.[A-Za-z][\w-]*"
 
 # Escaped characters are matched first so that `\{` and `\}` are never treated as
 # braces. A brace not followed by a tag name, as in `{^a}` or `\mathbb{R}`, has no tag.
-_MARKUP = re.compile(rf"\\[\\{{}}]|\{{(?:(?P<tag>{_TAG_NAME})(?P<space>\s)?)?|\}}")
+_MARKUP = re.compile(
+    rf"\\[\\{{}}]|\{{(?:(?P<tag>{_TAG_NAME})(?P<space>\s)?)?|\}}", re.ASCII
+)
 
 _COLOR_REFERENCE = re.compile(r"\\(?P<control>cf|chcbpat|cb)<(?P<color>[a-z]+\d*)>")
 
@@ -50,7 +62,7 @@ class RichTextStyle(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    font: FontNumber | None = Field(default=None, description="Font number (1-10)")
+    font: FontNumber | None = Field(default=None, description="Font number (1-11)")
     font_size: float | None = Field(
         default=None,
         ge=0.5,  # RTF stores sizes in half points
@@ -99,6 +111,13 @@ class RichTextStyle(BaseModel):
         if self.font_size is not None:
             rtf.append(f"\\fs{round(self.font_size * 2)}")
 
+        # The order of the formats does not depend on the order in the style
+        rtf.extend(
+            code
+            for name, code in RTFConstants.FORMAT_CODES.items()
+            if name and name in (self.format or "")
+        )
+
         if self.color:
             rtf.append(f"\\cf<{self.color}>")
 
@@ -110,26 +129,34 @@ class RichTextStyle(BaseModel):
             )
             rtf.append(f"\\chshdng0\\chcbpat<{color}>\\cb<{color}>")
 
-        rtf.extend(
-            RTFConstants.FORMAT_CODES[fmt] for fmt in sorted(set(self.format or ""))
-        )
-
         return "".join(rtf)
 
 
-def rich_text(text: str, theme: Mapping[str, Mapping[str, Any]] | None = None) -> str:
+@overload
+def rich_text(text: None, theme: Theme | None = None) -> None: ...
+@overload
+def rich_text(  # type: ignore[overload-overlap]
+    text: str, theme: Theme | None = None
+) -> str: ...
+@overload
+def rich_text(text: Texts, theme: Theme | None = None) -> list[str | None]: ...
+def rich_text(
+    text: str | Texts | None, theme: Theme | None = None
+) -> str | list[str | None] | None:
     """Format parts of a text value with inline markup.
 
     Wrap text in `{.tag text}` to apply the style that `theme` defines for `.tag`.
-    Tags can be nested. Braces without a tag, such as `{^a}` or `\\mathbb{R}`, are
-    left unchanged. Use `\\{` and `\\}` for literal braces.
+    Tags can be nested. Braces without a tag, such as `{^a}` or `\\mathbb{R}`, are left
+    unchanged. A text without tags is not changed at all. In a text with a tag, use
+    `\\{` and `\\}` for single braces.
 
     The result can be used anywhere rtflite accepts text, including DataFrame
     cells, column headers, titles, and footnotes. Formatting not set by a style is
     inherited from the surrounding text.
 
     Args:
-        text: Text with inline markup.
+        text: Text with inline markup, or several texts, for example a list or a column
+            of a data frame. None is a missing value.
         theme: Styles by tag name. Tag names start with a dot. Each style is a
             mapping with any of the keys `font`, `font_size`, `format`, `color`,
             and `background_color`. Styles are added to the default theme, which
@@ -137,11 +164,14 @@ def rich_text(text: str, theme: Mapping[str, Mapping[str, Any]] | None = None) -
             styles with the same name.
 
     Returns:
-        Text with RTF formatting, to be used as text in an `RTFDocument`.
+        Text with RTF formatting, to be used as text in an `RTFDocument`. The result is
+            a list if `text` has several values, and None for missing values.
 
     Raises:
-        ValueError: If braces are not balanced, a tag is not defined in the theme,
-            or the theme is invalid.
+        TypeError: If a value of `text` is not a string or None.
+        ValueError: If a text with a tag has a brace that is not closed or not opened,
+            if a tag has no text or is not defined in the theme, or if the theme is
+            invalid.
 
     Examples:
         ```python
@@ -153,34 +183,51 @@ def rich_text(text: str, theme: Mapping[str, Mapping[str, Any]] | None = None) -
             "ALT {.alert 3.2 x ULN}",
             theme={".alert": {"color": "red", "format": "b"}},
         )
+
+        rtf.rich_text(["{.emph a}", "b", None])
         ```
     """
     controls: dict[str, str] = {}
     for tag, style in {**DEFAULT_THEME, **(theme or {})}.items():
-        if not re.fullmatch(_TAG_NAME, tag):
+        if not re.fullmatch(_TAG_NAME, tag, re.ASCII):
             raise ValueError(
                 f"Invalid tag name '{tag}' in theme. Tag names must start with a dot "
                 "followed by a letter, for example '.strong'"
             )
         controls[tag] = RichTextStyle.model_validate(style)._as_rtf()
 
-    depth = 0
+    column = nw.from_native(text, series_only=True, pass_through=True)
+    values = column.to_polars().to_list() if isinstance(column, nw.Series) else text
+    if isinstance(values, Sequence) and not isinstance(values, (str, bytes)):
+        return [_replace_tags(value, controls) for value in values]
+    return _replace_tags(values, controls)
+
+
+def _replace_tags(text: Any, controls: Mapping[str, str]) -> str | None:
+    """Replace the tags in a text by RTF groups with the control words of the tags."""
+    if text is None:
+        return None
+    if not isinstance(text, str):
+        raise TypeError(
+            "text must be a string, a list or column of strings, or None, "
+            f"not {type(text).__name__}"
+        )
+    if not any(match["tag"] for match in _MARKUP.finditer(text)):
+        return text
+
+    open_tags: list[str | None] = []  # One entry for every brace that is open
+    hint = "Write a brace that is part of the text as '\\{' or '\\}'"
 
     def replace_markup(match: re.Match[str]) -> str:
-        nonlocal depth
-        token = match.group()
-
-        if token.startswith("\\"):
-            return token
-
+        token, tag = match.group(), match["tag"]
         if token == "}":
-            depth -= 1
-            if depth < 0:
-                raise ValueError(f"Unmatched '}}' in rich text: {text!r}")
+            if not open_tags:
+                raise ValueError(f"Unmatched '}}' in the text {text!r}. {hint}")
+            open_tags.pop()
+        if not token.startswith("{"):
             return token
 
-        depth += 1
-        tag = match["tag"]
+        open_tags.append(tag)
         if tag is None:
             return token
         if tag not in controls:
@@ -195,8 +242,9 @@ def rich_text(text: str, theme: Mapping[str, Mapping[str, Any]] | None = None) -
         return f"{{{controls[tag] or _NO_FORMAT} "
 
     result = _MARKUP.sub(replace_markup, text)
-    if depth > 0:
-        raise ValueError(f"Unmatched '{{' in rich text: {text!r}")
+    if open_tags:
+        name = f"Tag '{open_tags[-1]}'" if open_tags[-1] else "A '{'"
+        raise ValueError(f"{name} has no closing brace in the text {text!r}. {hint}")
     return result
 
 

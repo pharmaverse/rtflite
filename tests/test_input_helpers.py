@@ -28,10 +28,8 @@ class TestDefaultsFactory:
         """Test table defaults generation."""
         defaults = DefaultsFactory.get_table_defaults()
 
-        assert "col_rel_width" in defaults
         assert "border_width" in defaults
         assert "cell_height" in defaults
-        assert defaults["col_rel_width"] == [1.0]
         assert defaults["border_width"] == [[15]]
         assert defaults["cell_height"] == [[0.15]]
 

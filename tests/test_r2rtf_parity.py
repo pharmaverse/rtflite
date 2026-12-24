@@ -185,6 +185,136 @@ def test_symbols(r_snapshot):
     assert_parity(r_snapshot, document, "symbols")
 
 
+def test_control_words(r_snapshot):
+    # ```{r, control_words}
+    # library(r2rtf)
+    # data.frame(x = c(
+    #   "{\\lang1033 English} text", "\\lang x", "a\\par\\pard\\intbl\\qr b",
+    #   "{\\field{\\*\\fldinst PAGE}}", "{\\*\\name x}", "3 \\times 2", "6 \\div 2"
+    # )) |>
+    #   rtf_body() |>
+    #   rtf_footnote(
+    #     c(
+    #       "\\tqr\\tx9000 Left\\tab Right", "\\tqc\\tx4500 \\tab Centre",
+    #       "\\tqdec\\tx3000 \\tab 12.5", "\\tx3000 \\tab Left"
+    #     ),
+    #     as_table = FALSE
+    #   ) |>
+    #   rtf_source("{\\lang1033 English} \\alpha", text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "{\\lang1033 English} text",
+        "\\lang x",
+        "a\\par\\pard\\intbl\\qr b",
+        "{\\field{\\*\\fldinst PAGE}}",
+        "{\\*\\name x}",
+        "3 \\times 2",
+        "6 \\div 2",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": text}),
+        rtf_footnote=rtf.RTFFootnote(
+            text=[
+                "\\tqr\\tx9000 Left\\tab Right",
+                "\\tqc\\tx4500 \\tab Centre",
+                "\\tqdec\\tx3000 \\tab 12.5",
+                "\\tx3000 \\tab Left",
+            ],
+            as_table=False,
+        ),
+        rtf_source=rtf.RTFSource(
+            text="{\\lang1033 English} \\alpha", text_convert=False
+        ),
+    )
+    assert_parity(r_snapshot, document, "control_words")
+
+
+def test_characters(r_snapshot):
+    # ```{r, characters}
+    # library(r2rtf)
+    # data.frame(x = c(
+    #   "caf\u00e9", "\u2265 65", "\\geq 65", ">= 65", "\u00b5g/mL", "\u4e2d\u6587",
+    #   "\U0001f600", "\u2020{^\u00b0}"
+    # )) |>
+    #   rtf_title("25\u00b0C", "\u201cQuotes\u201d") |>
+    #   rtf_colheader("Dose \u00b1 SD") |>
+    #   rtf_body() |>
+    #   rtf_footnote("Na\u00efve") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "caf\u00e9",
+        "\u2265 65",
+        "\\geq 65",
+        ">= 65",
+        "\u00b5g/mL",
+        "\u4e2d\u6587",
+        "\U0001f600",
+        "\u2020{^\u00b0}",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": text}),
+        rtf_title=rtf.RTFTitle(text=["25\u00b0C", "\u201cQuotes\u201d"]),
+        rtf_column_header=rtf.RTFColumnHeader(text=["Dose \u00b1 SD"]),
+        rtf_footnote=rtf.RTFFootnote(text="Na\u00efve"),
+    )
+    assert_parity(r_snapshot, document, "characters")
+
+
+def test_rich_text(r_snapshot):
+    # ```{r, rich_text}
+    # library(r2rtf)
+    # theme <- list(
+    #   .emph = list(format = "i"), .strong = list(format = "b"),
+    #   .alert = list(color = "red", format = "b"),
+    #   .mark = list(font_size = 12, background_color = "yellow")
+    # )
+    # text <- c(
+    #   "n=50 {.strong (75%)}", "{.alert 3.2 x ULN}{^a}", "{.mark a {.emph b} {1, 2}}",
+    #   "\\alpha{.emph 1} >= 2", "BMI }25 {", NA
+    # )
+    # data.frame(x = rtf_rich_text(text, theme)) |>
+    #   rtf_page(use_color = TRUE) |>
+    #   rtf_title(rtf_rich_text("Title {.strong bold}")) |>
+    #   rtf_colheader(rtf_rich_text("{.emph Response} (%)")) |>
+    #   rtf_body() |>
+    #   rtf_footnote(rtf_rich_text("{^a} {.strong Note:} text")) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    theme = {
+        ".alert": {"color": "red", "format": "b"},
+        ".mark": {"font_size": 12, "background_color": "yellow"},
+    }
+    text = [
+        "n=50 {.strong (75%)}",
+        "{.alert 3.2 x ULN}{^a}",
+        "{.mark a {.emph b} {1, 2}}",
+        "\\alpha{.emph 1} >= 2",
+        "BMI }25 {",
+        None,
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": rtf.rich_text(text, theme)}),
+        rtf_page=rtf.RTFPage(use_color=True),
+        rtf_title=rtf.RTFTitle(text=rtf.rich_text("Title {.strong bold}")),
+        rtf_column_header=rtf.RTFColumnHeader(
+            text=[rtf.rich_text("{.emph Response} (%)")]
+        ),
+        rtf_footnote=rtf.RTFFootnote(text=rtf.rich_text("{^a} {.strong Note:} text")),
+    )
+    assert_parity(r_snapshot, document, "rich_text")
+
+
 def test_page_header_and_footer(r_snapshot):
     # ```{r, page_header_and_footer}
     # library(r2rtf)
@@ -531,6 +661,51 @@ def test_border_color_of_first_and_last_row(r_snapshot):
     assert_parity(r_snapshot, document, "border_color_of_first_and_last_row")
 
 
+def test_border_color_of_page(r_snapshot):
+    # ```{r, border_color_of_page}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2"), b = c("x", "y")) |>
+    #   rtf_page(border_color_first = "red", border_color_last = "blue", nrow = 3) |>
+    #   rtf_colheader("A | B") |>
+    #   rtf_body() |>
+    #   rtf_footnote("Footnote") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"], "b": ["x", "y"]}),
+        rtf_page=rtf.RTFPage(
+            border_color_first="red", border_color_last="blue", nrow=3, use_color=True
+        ),
+        rtf_column_header=rtf.RTFColumnHeader(text="A | B"),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+    )
+    assert_parity(r_snapshot, document, "border_color_of_page")
+
+
+def test_border_color_of_page_without_header(r_snapshot):
+    # ```{r, border_color_of_page_without_header}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2"), b = c("x", "y")) |>
+    #   rtf_page(border_color_first = "red", border_color_last = "blue") |>
+    #   rtf_body(as_colheader = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"], "b": ["x", "y"]}),
+        rtf_page=rtf.RTFPage(
+            border_color_first="red", border_color_last="blue", use_color=True
+        ),
+        rtf_body=rtf.RTFBody(as_colheader=False),
+    )
+    assert_parity(r_snapshot, document, "border_color_of_page_without_header")
+
+
 def test_page_by_border_color_and_width(r_snapshot):
     # ```{r, page_by_border_color_and_width}
     # library(r2rtf)
@@ -601,6 +776,51 @@ def test_page_setup_of_each_page(r_snapshot):
         rtf_page=rtf.RTFPage(orientation="landscape", width=11.69, height=8.27),
     )
     assert_parity(r_snapshot, document, "page_setup_of_each_page")
+
+
+def test_cell_positions(r_snapshot):
+    """The positions are rounded in the same way for a width with a part of a twip."""
+    # ```{r, cell_positions}
+    # library(r2rtf)
+    # data.frame(a = "1", b = "2", c = "3") |>
+    #   rtf_page(orientation = "landscape", width = 11.69, height = 8.27) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    df = pl.DataFrame({"a": ["1"], "b": ["2"], "c": ["3"]})
+    document = rtf.RTFDocument(
+        df=df,
+        rtf_page=rtf.RTFPage(orientation="landscape", width=11.69, height=8.27),
+    )
+    assert_parity(r_snapshot, document, "cell_positions")
+
+    # ```{r, cell_positions_and_height}
+    # library(r2rtf)
+    # data.frame(a = "1", b = "2", c = "3") |>
+    #   rtf_page(col_width = 6.26) |>
+    #   rtf_colheader("A | B", col_rel_width = c(1, 1)) |>
+    #   rtf_colheader("A | B | C", col_rel_width = c(3.1, 1, 1)) |>
+    #   rtf_body(col_rel_width = c(3, 1, 1), cell_height = 0.152) |>
+    #   rtf_footnote("Footnote") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=df,
+        rtf_page=rtf.RTFPage(col_width=6.26),
+        rtf_column_header=[
+            rtf.RTFColumnHeader(text="A | B", col_rel_width=[1, 1]),
+            rtf.RTFColumnHeader(text="A | B | C", col_rel_width=[3.1, 1, 1]),
+        ],
+        rtf_body=rtf.RTFBody(col_rel_width=[3, 1, 1], cell_height=0.152),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+    )
+    assert_parity(r_snapshot, document, "cell_positions_and_height")
 
 
 def test_first_and_last_row_borders(r_snapshot):
@@ -717,3 +937,28 @@ def test_colors_and_formats(r_snapshot):
         ),
     )
     assert_parity(r_snapshot, document, "colors_and_formats")
+
+
+def test_simsun(r_snapshot):
+    # ```{r, simsun}
+    # library(r2rtf)
+    # data.frame(x = c("a", "b"), y = 1:2) |>
+    #   rtf_title("Title") |>
+    #   rtf_body(text_font = c(11, 1)) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": ["a", "b"], "y": [1, 2]}),
+        rtf_title=rtf.RTFTitle(text="Title"),
+        rtf_body=rtf.RTFBody(text_font=[[11, 1]]),
+    )
+    assert_parity(r_snapshot, document, "simsun")
+
+
+def test_simsun_in_rich_text():
+    text = rtf.rich_text("{.cn a}", theme={".cn": {"font": 11}})
+    document = rtf.RTFDocument(df=pl.DataFrame({"x": ["a"]}), rtf_title={"text": text})
+    assert "{\\f10\\fnil\\fcharset134\\fprq2 SimSun;}" in document.rtf_encode()

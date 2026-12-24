@@ -318,6 +318,17 @@ class TestConditionalColorTable:
         assert "\\colortbl" in rtf_with_colors
         assert "\\red255\\green165\\blue0;" in rtf_with_colors  # orange
 
+    @pytest.mark.parametrize("as_table", [True, False])
+    def test_only_borders_that_are_displayed(self, as_table):
+        """A footnote or source has no borders if it is not a table."""
+        import polars as pl
+
+        from rtflite import RTFDocument, RTFSource
+
+        source = RTFSource(text="Source", as_table=as_table, border_color_top="red")
+        document = RTFDocument(df=pl.DataFrame({"a": ["1"]}), rtf_source=source)
+        assert ("\\colortbl" in document.rtf_encode()) is as_table
+
 
 class TestNewColorSupport:
     """Test that new comprehensive color table works as expected."""

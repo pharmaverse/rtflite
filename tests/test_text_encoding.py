@@ -7,7 +7,9 @@ import polars as pl
 import pytest
 
 import rtflite as rtf
+from rtflite.dictionary.unicode_latex import latex_to_char
 from rtflite.text_conversion import TextConverter, encode_text
+from rtflite.text_conversion.encoder import _ALLOWED_WORDS, _ALLOWED_WORDS_WITH_NUMBER
 from rtflite.text_conversion.symbols import LaTeXSymbolMapper
 
 
@@ -86,6 +88,7 @@ class TestEscaping:
             "{\\b a}{\\fs18\\cf1 b} {a \\b b}",
             "\\b{a}\\b0 b",
             "\\super {2}",
+            "\\u945*{2} \\u945?{2} \\u945{2}",
         ],
     )
     def test_rtf_markup(self, text, convert):
@@ -151,6 +154,53 @@ class TestEscaping:
                 output = encode_text(text, convert)
                 assert output.isascii()
                 assert is_balanced(output), text
+
+
+class TestControlWords:
+    @pytest.mark.parametrize("convert", [True, False])
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "{\\lang1033 English} text",
+            "\\tqr\\tx9000 Left\\tab Right",
+            "\\tqc\\tx4500 \\tab Centre",
+            "\\tqdec\\tx3000 \\tab 12.5",
+            "\\tx3000 \\tab Left",
+            "a\\par\\pard\\intbl\\qr b",
+        ],
+    )
+    def test_language_and_paragraph(self, text, convert):
+        assert encode_text(text, convert) == text
+
+    def test_symbol_with_the_name_of_a_control_word(self):
+        assert _ALLOWED_WORDS.isdisjoint(name[1:] for name in latex_to_char)
+        names = {
+            name for name in _ALLOWED_WORDS_WITH_NUMBER if f"\\{name}" in latex_to_char
+        }
+        assert names == {"lang"}
+        assert encode_text("\\lang x") == "\\uc1\\u10218* x"
+        assert encode_text("{\\lang}") == "{\\uc1\\u10218*}"
+        assert encode_text("\\lang x", convert=False) == "\\\\lang x"
+
+    @pytest.mark.parametrize("convert", [True, False])
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("{\\*\\fldinst PAGE}", "{\\*\\fldinst PAGE}"),
+            ("{\\*\\name x}", "\\{\\\\*\\\\name x\\}"),
+            ("\\{\\*\\b x", "\\{\\\\*\\b x"),
+            ("{\\*\\b x", "\\{\\\\*\\b x"),
+        ],
+    )
+    def test_destination(self, text, expected, convert):
+        r"""`\\*` is only markup at the start of a group."""
+        assert encode_text(text, convert) == expected
+
+    @pytest.mark.parametrize("convert", [True, False])
+    def test_number_has_ascii_digits(self, convert):
+        digit = "\u0661"
+        assert encode_text(f"\\b{digit}", convert) == "\\b\\uc1\\u1633*"
+        assert encode_text(f"\\fs{digit}", convert) == "\\\\fs\\uc1\\u1633*"
 
 
 class TestSymbols:
