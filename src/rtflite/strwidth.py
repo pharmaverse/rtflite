@@ -38,9 +38,10 @@ _UNICODE = re.compile(r"(?:\\uc1\\u-?\d+[*?])+")
 # A text can fill a line exactly, so rounding errors are ignored
 _TOLERANCE = 1e-6
 
-# 0.2 inches of the width of a cell are planned for its margins, which have 0.15 inches,
-# so a word can be a little wider without a line break
-_FREE_WIDTH = 0.05
+# The width that is planned for the text of a cell is smaller than the width between its
+# margins, because the number of characters in a line is an estimate. A word that fits
+# between the margins has no line break
+FREE_WIDTH = 0.05
 
 
 @cache
@@ -253,7 +254,7 @@ def get_line_count(
                 line,
                 max_length=max(1, int(density * width + _TOLERANCE)),
                 max_word_length=max(
-                    1, int(density * (width + _FREE_WIDTH) + _TOLERANCE)
+                    1, int(density * (width + FREE_WIDTH) + _TOLERANCE)
                 ),
             )
         else:

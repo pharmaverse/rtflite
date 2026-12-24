@@ -9,6 +9,12 @@ import polars as pl
 import pytest
 
 import rtflite as rtf
+from rtflite.pagination.core import (
+    PageBreakCalculator,
+    RTFPagination,
+    count_header_lines,
+    count_text_lines,
+)
 from rtflite.strwidth import get_string_width
 
 HEADER = rtf.RTFColumnHeader(text=["ID", "X"])
@@ -150,6 +156,44 @@ class TestRowsPerPage:
         )
         # The header is a row on each page
         assert [n - 1 for n in rows] == expected
+
+    @pytest.mark.parametrize(
+        ("cell_height", "expected"),
+        [
+            (0.05, [1] * 6),
+            # Values up to the default of 0.15 have the same number of lines
+            ((0.05, 0.15, 0.2, 0.3, 0.35, 0.8), [1, 1, 1, 1, 2, 3]),
+            (0.35, [2] * 6),
+            # A cell without space for text has the lines of the default value
+            ((1.35, 1.4, 1.5, 2, 5, 0.15), [1] * 6),
+        ],
+    )
+    def test_cell_height_is_space_without_text(self, cell_height, expected):
+        """In 9 point Courier New, the text has 1.05 inches. The cell has 1.4 inches."""
+        df = pl.DataFrame({"x": ["aaaa bbbb cccc"] * 6})
+        body = rtf.RTFBody(text_font=9, cell_height=cell_height)
+        lines = PageBreakCalculator(
+            pagination=RTFPagination(
+                page_width=8.5, page_height=11, margin=[1] * 6, nrow=40, orientation=""
+            )
+        ).calculate_content_rows(df, [1.4], body)
+        assert lines == expected
+
+    @pytest.mark.parametrize(("cell_height", "lines"), [(0.15, 1), (0.35, 2)])
+    def test_cell_height_of_components(self, cell_height, lines):
+        text = "aaaa bbbb cccc"
+        attributes: dict[str, Any] = {"text_font": 9, "cell_height": cell_height}
+        header = rtf.RTFColumnHeader(text=[text], **attributes)
+        assert count_header_lines(header, 1.4) == lines
+        for component in (rtf.RTFFootnote, rtf.RTFSource):
+            in_table = component(text=text, as_table=True, **attributes)
+            assert count_text_lines(in_table, 1.4) == lines
+            in_table = component(
+                text=[text] * 2, as_table=True, text_font=9, cell_height=[0.15, 0.35]
+            )
+            assert count_text_lines(in_table, 1.4) == 3
+            paragraph = component(text=text, as_table=False, **attributes)
+            assert count_text_lines(paragraph, 1.4) == 1
 
     def test_cell_nrow_is_not_used_for_labels(self):
         document = rtf.RTFDocument(

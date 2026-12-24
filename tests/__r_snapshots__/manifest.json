@@ -1,7 +1,7 @@
 {
   "r2rtf": "1.4.0",
   "r2rtf_repository": "elong0527/r2rtf",
-  "r2rtf_commit": "3782a85368578d3c8867573ee05640e00792d9b0",
+  "r2rtf_commit": "90dfe5db283fb3e6bdc336bf914e41c40e3c2021",
   "R": "4.3.3",
   "r_code": {
     "test_assemble_parity/assembled_page_numbers": "4261ae550739e552",
@@ -16,6 +16,7 @@
     "test_input/source_as_table_false": "80b007507a673fd7",
     "test_input/source_as_table_true": "bdc42995a065641c",
     "test_pagination/basic_with_headers": "bd942ad3f088afef",
+    "test_pagination_parity/cell_height": "7b71cae32d171cf3",
     "test_pagination_parity/cell_nrow": "05befa9b68dab056",
     "test_pagination_parity/components_with_line_breaks": "5a819ae7cf268804",
     "test_pagination_parity/first_row_labels_with_several_lines": "91efb28425af29d3",

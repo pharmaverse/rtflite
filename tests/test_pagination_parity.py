@@ -827,3 +827,40 @@ def test_groups_of_numbers(r_snapshot):
         rtf_body=rtf.RTFBody(subline_by="s", page_by="p", group_by="g"),
     )
     assert_parity(r_snapshot, document, "groups_of_numbers")
+
+
+def test_cell_height(r_snapshot):
+    """The space between the text of neighboring cells is used for page breaks."""
+    # ```{r, cell_height}
+    # library(r2rtf)
+    # term <- "Participants with event"
+    # data.frame(g = rep(c(strrep("Group ", 23), "G2"), c(5, 4)), a = term, b = "1") |>
+    #   rtf_page(nrow = 16) |>
+    #   rtf_colheader(paste(term, "| B"), cell_height = 0.5, col_rel_width = c(1, 3)) |>
+    #   rtf_body(
+    #     page_by = "g", col_rel_width = c(1, 3),
+    #     cell_height = rep(c(0.5, 0.15, 0.5), c(4, 2, 3))
+    #   ) |>
+    #   rtf_footnote(strrep("Footnote ", 14), cell_height = 0.8) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    term = "Participants with event"
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {"g": ["Group " * 23] * 5 + ["G2"] * 4, "a": [term] * 9, "b": ["1"] * 9}
+        ),
+        rtf_page=rtf.RTFPage(nrow=16),
+        rtf_column_header=rtf.RTFColumnHeader(
+            text=[term, "B"], cell_height=0.5, col_rel_width=[1, 3]
+        ),
+        rtf_body=rtf.RTFBody(
+            page_by="g",
+            col_rel_width=[1, 3],
+            cell_height=(0.5,) * 4 + (0.15,) * 2 + (0.5,) * 3,
+        ),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote " * 14, cell_height=0.8),
+    )
+    assert_parity(r_snapshot, document, "cell_height")

@@ -160,6 +160,9 @@ These changes match the output of r2rtf for the same arguments.
 - Line breaks and long text are counted in all text, such as column headers, titles,
   footnotes, and labels. Line breaks that are not displayed because of
   `text_convert=False` are not counted (#315).
+- `cell_height` is the space between the text of neighboring cells, and not the height of a
+  row. Values larger than 0.15, the default, leave less space for the text, so page breaks
+  can change. Before, a table could have more pages than planned (#409).
 - The values `"-----"` and `""` of a `subline_by` column are displayed. `"-----"` only
   has a special meaning for `page_by` (#317).
 - A `page_by` group with the label `"-----"` uses no line of the page (#295).
