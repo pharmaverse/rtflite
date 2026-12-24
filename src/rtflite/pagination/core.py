@@ -480,12 +480,14 @@ def _get_attribute(
 def _get_text_width(width: float, indent: float, cell_height: float | None) -> float:
     """Get the width of a cell that is available for its text in inches.
 
-    `cell_height` is the space between the text of neighboring cells. If there is no
-    space for the text, the width is calculated without it.
+    `cell_height` is the space between the text of neighboring cells. If the cell is not
+    wider than this space, the width is calculated without it.
     """
-    padding = max(_PADDING, (cell_height or 0) + FREE_WIDTH)
+    padding = (cell_height or 0) + FREE_WIDTH
     text_width = width - padding - indent
-    return text_width if text_width > 1e-6 else width - _PADDING - indent
+    if padding > _PADDING and text_width + FREE_WIDTH > 1e-6:
+        return max(text_width, 0.01)
+    return width - _PADDING - indent
 
 
 def _count_cell_lines(

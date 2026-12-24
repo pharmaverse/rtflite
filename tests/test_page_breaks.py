@@ -164,8 +164,8 @@ class TestRowsPerPage:
             # Values up to the default of 0.15 have the same number of lines
             ((0.05, 0.15, 0.2, 0.3, 0.35, 0.8), [1, 1, 1, 1, 2, 3]),
             (0.35, [2] * 6),
-            # A cell without space for text has the lines of the default value
-            ((1.35, 1.4, 1.5, 2, 5, 0.15), [1] * 6),
+            # A cell that is not wider than cell_height has the lines of the default value
+            ((1.3, 1.35, 1.4, 1.5, 5, 0.15), [12, 12, 1, 1, 1, 1]),
         ],
     )
     def test_cell_height_is_space_without_text(self, cell_height, expected):
