@@ -6,6 +6,7 @@ within the RTF document generation process. It integrates the text
 conversion functionality with the broader service architecture.
 """
 
+import warnings
 from collections.abc import Mapping, Sequence
 
 from ..text_conversion import LaTeXSymbolMapper, TextConverter
@@ -77,9 +78,10 @@ class TextConversionService:
         try:
             return self.converter.convert_latex_to_unicode(text)
         except Exception as e:
-            # Log the error but don't fail the conversion
-            # In a production environment, this would use proper logging
-            print(f"Warning: Text conversion failed for '{text}': {e}")
+            warnings.warn(
+                f"The text {text!r} is not converted because of an error: {e}",
+                stacklevel=2,
+            )
             return text
 
     def _convert_text_list(self, text_list: Sequence[str]) -> list[str]:

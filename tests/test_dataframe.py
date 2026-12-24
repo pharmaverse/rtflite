@@ -1,12 +1,14 @@
 """Tests for data frames of different types as input."""
 
-import datetime
+import datetime as dt
+import re
+from decimal import Decimal
 
 import polars as pl
 import pytest
 
 import rtflite as rtf
-from rtflite.dataframe import to_polars
+from rtflite.dataframe import format_data, to_polars
 
 DATA = {"a": [1, 2], "b": ["x", None], "c": [0.5, 1.25]}
 
@@ -63,7 +65,7 @@ def test_pandas_index_is_dropped():
 
 def test_dates_are_preserved():
     pd = pytest.importorskip("pandas")
-    dates = [datetime.date(2024, 1, 31), datetime.date(2024, 2, 29)]
+    dates = [dt.date(2024, 1, 31), dt.date(2024, 2, 29)]
     assert to_polars(pd.DataFrame({"d": dates}))["d"].to_list() == dates
 
 
@@ -84,3 +86,42 @@ def test_input_dictionary_is_not_modified():
     values = {"df": frame}
     rtf.RTFDocument.model_validate(values)
     assert values["df"] is frame
+
+
+class TestFormatData:
+    @pytest.mark.parametrize(
+        ("values", "dtype", "expected"),
+        [
+            ([3.0, 0.1 + 0.2, 1e5, None], pl.Float64, ["3", "0.3", "100000", None]),
+            ([float("nan"), -0.0, 2.50], pl.Float64, [None, "0", "2.5"]),
+            ([1e15, 1e-5, float("inf")], pl.Float64, ["1e+15", "1e-05", "inf"]),
+            ([0.1, 3.3], pl.Float32, ["0.1", "3.3"]),
+            ([2**53 + 1, -1], pl.Int64, ["9007199254740993", "-1"]),
+            ([True, False, None], pl.Boolean, ["True", "False", None]),
+            ([Decimal("1.50")], pl.Decimal(10, 2), ["1.50"]),
+            (["b", "a"], pl.Categorical, ["b", "a"]),
+            ([dt.date(2024, 1, 15)], pl.Date, ["2024-01-15"]),
+            (
+                [dt.datetime(2024, 1, 15), dt.datetime(2024, 1, 15, 9, 30)],
+                pl.Datetime,
+                ["2024-01-15", "2024-01-15 09:30:00"],
+            ),
+            ([dt.time(9, 30)], pl.Time, ["09:30:00"]),
+            ([None, None], pl.Null, [None, None]),
+            ([[1, 2]], pl.List(pl.Int64), ["[1, 2]"]),
+        ],
+    )
+    def test_values_of_each_type(self, values, dtype, expected):
+        df = format_data(pl.DataFrame({"x": pl.Series(values, dtype=dtype)}))
+        assert df["x"].dtype == pl.String
+        assert df["x"].to_list() == expected
+
+    def test_values_of_document(self):
+        df = pl.DataFrame(
+            {"page": [1.0, 1.0, 2.5], "group": [0.1 + 0.2] * 3, "x": [1.0, None, 2.0]}
+        )
+        body = rtf.RTFBody(page_by="page", group_by="group")
+        document = rtf.RTFDocument(df=df, rtf_body=body, rtf_column_header=[])
+        cells = re.findall(r"\{\\f0 ([^}]*)\}\\cell", document.rtf_encode())
+        assert cells == ["1", "0.3", "1", "", "", "2.5", "0.3", "2"]
+        assert document.df.equals(df)

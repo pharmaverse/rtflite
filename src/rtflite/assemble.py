@@ -1,102 +1,289 @@
 """Assemble multiple RTF files into a single RTF or DOCX file."""
 
 import os
-from collections.abc import Sequence
+import re
+from collections.abc import Iterator, Sequence
 from copy import deepcopy
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NamedTuple
 
 if TYPE_CHECKING:  # pragma: no cover
     from docx.document import Document as DocxDocument
     from docx.section import Section
 
-# from .input import RTFPage  # Unused
+PathInput = str | os.PathLike[str]
+
+# Page settings of a document, and the same settings of a section
+_PAGE_SETTINGS = {
+    "paperw": "pgwsxn",
+    "paperh": "pghsxn",
+    "landscape": "lndscpsxn",
+    "margl": "marglsxn",
+    "margr": "margrsxn",
+    "margt": "margtsxn",
+    "margb": "margbsxn",
+}
+# Groups before the text of a document that are not part of a section
+_DOCUMENT_GROUPS = (
+    "\\fonttbl",
+    "\\colortbl",
+    "\\stylesheet",
+    "\\info",
+    "\\*",
+)
+# Control words with the number of a color
+_COLOR_WORDS = (
+    "brdrcf",
+    "cb",
+    "cbpat",
+    "cf",
+    "cfpat",
+    "chcbpat",
+    "chcfpat",
+    "clcbpat",
+    "clcfpat",
+    "highlight",
+    "trcbpat",
+    "trcfpat",
+    "ulc",
+)
+_CONTROL_WORD = re.compile(r"\\([a-zA-Z]+)(-?\d+)? ?")
+# Escaped characters are matched too, because `\\\\f1` is a backslash and the text "f1"
+_CONTROLLED = re.compile(
+    r"\\[^a-zA-Z]|\\("
+    + "|".join(["f", "sectd", *_COLOR_WORDS, *_PAGE_SETTINGS])
+    + r")(-?\d+)?(?![a-zA-Z0-9])( ?)"
+)
+
+
+class _Rtf(NamedTuple):
+    """The parts of an RTF file."""
+
+    start: str  # Control words at the start of the file
+    groups: list[str]  # Style sheet and other groups that are not in the text
+    fonts: dict[int, str]
+    colors: list[str]
+    page_settings: dict[str, str]
+    text: str
 
 
 def assemble_rtf(
-    input_files: list[str],
-    output_file: str,
-) -> None:
+    input_files: PathInput | Sequence[PathInput], output_file: PathInput
+) -> Path:
     """Combine multiple RTF files into a single RTF file.
 
-    Args:
-        input_files: List of paths to RTF files to combine.
-        output_file: Path to the output RTF file.
-    """
-    if not input_files:
-        return
+    Each file is a section of the output that starts on a new page, with the page
+    size, orientation, margins, page header, and page footer of the file. The color
+    and font tables of the files are combined. Page number fields count the pages of
+    the output.
 
-    # Check if files exist
-    missing_files = [f for f in input_files if not os.path.exists(f)]
+    The files are expected to be created by rtflite or r2rtf. Styles and lists of
+    files from word processors are only used from the first file.
+
+    Args:
+        input_files: Path or list of paths of the RTF files to combine.
+        output_file: Path of the output RTF file. Directories are created if they do
+            not already exist.
+
+    Returns:
+        Path of the output file.
+
+    Raises:
+        ValueError: If there are no input files, or if a file is not an RTF file.
+        FileNotFoundError: If an input file is missing.
+    """
+    files = [_read_rtf(path) for path in _check_input_files(input_files)]
+
+    fonts: dict[int, str] = {}
+    colors: list[str] = []
+    destinations: set[str] = set()
+    sections = []
+    for file in files:
+        font_numbers = {
+            number: _add_font(fonts, number, font)
+            for number, font in file.fonts.items()
+        }
+        color_numbers = [
+            _add_color(colors, number, color)
+            for number, color in enumerate(file.colors)
+        ]
+        text = _update_section(file, font_numbers, color_numbers)
+
+        # A section without a page header has the header of the section before it
+        added = {name for name in ("header", "footer") if f"{{\\{name}" in text}
+        empty = "".join(
+            f"{{\\{name}\\pard\\par}}\n" for name in sorted(destinations - added)
+        )
+        destinations |= added
+        sections.append(f"\\sectd{_get_section_settings(file)}\n{empty}{text}")
+
+    first = files[0]
+    page_settings = "".join(
+        f"\\{name}{value}" for name, value in first.page_settings.items()
+    )
+    output = [first.start.rstrip()]
+    if fonts:
+        table = "\n".join(f"{{\\f{n}{font}}}" for n, font in sorted(fonts.items()))
+        output.append(f"{{\\fonttbl{table}\n}}")
+    if colors:
+        output.append("{\\colortbl" + "".join(f"{color};\n" for color in colors) + "}")
+    output += first.groups
+    if page_settings:
+        output.append(page_settings)
+    # The paragraph with the section break is as small as the one of a page break
+    output.append("\n{\\pard\\fs2\\sect}\n".join(sections))
+
+    output_path = _get_output_path(output_file)
+    output_path.write_text("{" + "\n".join(output) + "\n}\n", encoding="utf-8")
+    return output_path
+
+
+def _check_input_files(input_files: PathInput | Sequence[PathInput]) -> list[Path]:
+    if isinstance(input_files, (str, os.PathLike)):
+        input_files = [input_files]
+    paths = [Path(path).expanduser() for path in input_files]
+    if not paths:
+        raise ValueError("Input files list cannot be empty")
+
+    missing_files = [str(path) for path in paths if not path.exists()]
     if missing_files:
         raise FileNotFoundError(f"Missing files: {', '.join(missing_files)}")
+    return paths
 
-    # Read all files
-    rtf_contents = []
-    for f in input_files:
-        with open(f, encoding="utf-8") as file:
-            rtf_contents.append(file.readlines())
 
-    if not rtf_contents:
-        return
+def _get_output_path(output_file: PathInput) -> Path:
+    path = Path(output_file).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
 
-    # Process first file
-    # We keep everything from the first file except the last closing brace '}'
 
-    # Remove last line if it contains only '}' or remove the last '}' char
-    # r2rtf simply removes the last line: end[-n] <- end[-n] - 1
+def _find_group_end(text: str, start: int) -> int:
+    """Find the position after the group that starts with the brace at `start`."""
+    depth = 0
+    for match in re.compile(r"\\.|[{}]", re.DOTALL).finditer(text, start):
+        if match[0] == "{":
+            depth += 1
+        elif match[0] == "}":
+            depth -= 1
+            if not depth:
+                return match.end()
+    raise ValueError("a group has no end")
 
-    # Helper to find start index based on fcharset
-    def find_start_index(lines):
-        last_idx = 0
-        found = False
-        for i, line in enumerate(lines):
-            if "fcharset" in line:
-                last_idx = i
-                found = True
 
-        if found:
-            return last_idx + 2
-        return 0
+def _iterate_groups(text: str) -> Iterator[str]:
+    """Get the content of each group in a group."""
+    position = text.find("{", 1)
+    while position >= 0:
+        end = _find_group_end(text, position)
+        yield text[position + 1 : end - 1]
+        position = text.find("{", end)
 
-    new_page_cmd = r"\page" + "\n"
 
-    processed_parts = []
+def _read_rtf(path: Path) -> _Rtf:
+    text = path.read_text(encoding="utf-8").strip()
+    try:
+        if not text.startswith("{\\rtf"):
+            raise ValueError("the file does not start with {\\rtf")
+        text = text[1 : _find_group_end(text, 0) - 1]
+    except ValueError as error:
+        raise ValueError(f"'{path}' is not a valid RTF file: {error}") from error
 
-    for i, lines in enumerate(rtf_contents):
-        start_idx = 0
-        if i > 0:
-            # For subsequent files, skip header
-            start_idx = find_start_index(lines)
+    position = text.find("{") if "{" in text else len(text)
+    start, text = text[:position], text[position:]
 
-        end_idx = len(lines)
-        if i < len(rtf_contents) - 1 and lines[-1].strip() == "}":
-            # Remove last line (closing brace) for all but last file
-            end_idx -= 1
+    groups, fonts, colors = [], {}, []
+    while text.startswith(tuple("{" + name for name in _DOCUMENT_GROUPS)):
+        end = _find_group_end(text, 0)
+        group, text = text[:end], text[end:].lstrip()
+        if group.startswith("{\\fonttbl"):
+            for font in _iterate_groups(group):
+                if match := re.match(r"\\f(\d+)", font):
+                    fonts[int(match[1])] = font[match.end() :].rstrip()
+        elif group.startswith("{\\colortbl"):
+            colors = [
+                color.strip()
+                for color in group.removeprefix("{\\colortbl")[:-1].split(";")[:-1]
+            ]
+        else:
+            groups.append(group)
 
-        part = lines[start_idx:end_idx]
-        processed_parts.extend(part)
+    page_settings: dict[str, str] = {}
+    for match in _CONTROL_WORD.finditer(start + text):
+        if match[1] in _PAGE_SETTINGS:
+            page_settings.setdefault(match[1], match[2] or "")
+        elif match[1] in ("trowd", "sect", "page"):
+            break
+    return _Rtf(start, groups, fonts, colors, page_settings, text)
 
-        if i < len(rtf_contents) - 1:
-            processed_parts.append(new_page_cmd)
 
-    # Write output
-    with open(output_file, "w", encoding="utf-8") as outfile:
-        outfile.writelines(processed_parts)
+def _add_font(fonts: dict[int, str], number: int, font: str) -> int:
+    """Add a font to the font table, and get its number."""
+    if fonts.setdefault(number, font) == font:
+        return number
+    for existing_number, existing_font in fonts.items():
+        if existing_font == font:
+            return existing_number
+    number = max(fonts) + 1
+    fonts[number] = font
+    return number
+
+
+def _add_color(colors: list[str], number: int, color: str) -> int:
+    """Add a color to the color table, and get its number."""
+    if number < len(colors) and colors[number] == color:
+        return number
+    if color not in colors:
+        colors.append(color)
+    return colors.index(color)
+
+
+def _get_section_settings(file: _Rtf) -> str:
+    return "".join(
+        f"\\{_PAGE_SETTINGS[name]}{value}" for name, value in file.page_settings.items()
+    )
+
+
+def _update_section(
+    file: _Rtf, font_numbers: dict[int, int], color_numbers: list[int]
+) -> str:
+    """Use the font and color tables of the output, and settings of a section."""
+    section_settings = _get_section_settings(file)
+
+    def replace(match: re.Match) -> str:
+        name, value, space = match.groups()
+        if name in _PAGE_SETTINGS:
+            # The settings are the same for all pages of a section
+            return ""
+        if name == "sectd":
+            return f"\\sectd{section_settings}{space}"
+        if name is None or value is None:
+            return match[0]
+        number = int(value)
+        if name == "f":
+            number = font_numbers.get(number, number)
+        elif 0 <= number < len(color_numbers):
+            number = color_numbers[number]
+        return f"\\{name}{number}{space}"
+
+    return _CONTROLLED.sub(replace, file.text).strip()
 
 
 def assemble_docx(
-    input_files: list[str],
-    output_file: str,
-    landscape: bool | list[bool] = False,
-) -> None:
+    input_files: PathInput | Sequence[PathInput],
+    output_file: PathInput,
+    landscape: bool | Sequence[bool] = False,
+) -> Path:
     """Combine multiple RTF files into a single DOCX file.
 
     Args:
-        input_files: List of paths to input RTF files.
-        output_file: Path to the output DOCX file.
+        input_files: Path or list of paths to input RTF files.
+        output_file: Path to the output DOCX file. Directories are created if they do
+            not already exist.
         landscape: Whether the output should be landscape. Can be a single bool
             (applies to all) or a list of bools (one per file). Defaults to False.
+
+    Returns:
+        Path of the output file.
     """
     try:
         import docx  # type: ignore
@@ -107,27 +294,14 @@ def assemble_docx(
             "Install it with: pip install 'rtflite[docx]'"
         ) from e
 
-    if not input_files:
-        raise ValueError("Input files list cannot be empty")
-
-    # Check input files exist
-    missing_files = [f for f in input_files if not os.path.exists(f)]
-    if missing_files:
-        raise FileNotFoundError(f"Missing files: {', '.join(missing_files)}")
-
-    # Handle landscape argument
-    if isinstance(landscape, bool):
-        landscape_list = [landscape] * len(input_files)
-    else:
-        if len(landscape) != len(input_files):
-            raise ValueError("Length of landscape list must match input files")
-        landscape_list = landscape
+    paths = _check_input_files(input_files)
+    landscape_list = _coerce_landscape_flags(landscape, len(paths))
 
     # Create new document
     doc = docx.Document()
 
     for i, (input_file, is_landscape) in enumerate(
-        zip(input_files, landscape_list, strict=True)
+        zip(paths, landscape_list, strict=True)
     ):
         # Set orientation for the current section
         section = doc.sections[-1]
@@ -163,10 +337,12 @@ def assemble_docx(
         _add_field(p, field_code)
 
         # Handle section breaks
-        if i < len(input_files) - 1:
+        if i < len(paths) - 1:
             doc.add_section()
 
-    doc.save(output_file)
+    output_path = _get_output_path(output_file)
+    doc.save(str(output_path))
+    return output_path
 
 
 def _add_field(paragraph, field_code):
@@ -208,10 +384,10 @@ def _add_field(paragraph, field_code):
 
 
 def concatenate_docx(
-    input_files: Sequence[str | os.PathLike[str]],
-    output_file: str | os.PathLike[str],
+    input_files: PathInput | Sequence[PathInput],
+    output_file: PathInput,
     landscape: bool | Sequence[bool] = False,
-) -> None:
+) -> Path:
     """Concatenate DOCX files without relying on Word field toggles.
 
     This helper is useful when `RTFDocument.write_docx` already produced DOCX
@@ -226,6 +402,9 @@ def concatenate_docx(
         landscape: Whether each appended section should be landscape. Accepts
             a single boolean applied to every section or a list/tuple matching
             ``input_files``.
+
+    Returns:
+        Path of the output file.
 
     Raises:
         ImportError: If ``python-docx`` is not installed.
@@ -242,14 +421,7 @@ def concatenate_docx(
             "Install it with: pip install 'rtflite[docx]'"
         ) from exc
 
-    paths = [Path(path).expanduser() for path in input_files]
-    if not paths:
-        raise ValueError("Input files list cannot be empty")
-
-    missing_files = [str(path) for path in paths if not path.exists()]
-    if missing_files:
-        raise FileNotFoundError(f"Missing files: {', '.join(missing_files)}")
-
+    paths = _check_input_files(input_files)
     orientation_flags = _coerce_landscape_flags(landscape, len(paths))
 
     combined_doc = Document(str(paths[0]))
@@ -260,9 +432,9 @@ def concatenate_docx(
         _set_section_orientation(combined_doc.sections[-1], is_landscape)
         _append_document_body(combined_doc, Document(str(source_path)))
 
-    output_path = Path(output_file).expanduser()
-    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path = _get_output_path(output_file)
     combined_doc.save(str(output_path))
+    return output_path
 
 
 def _coerce_landscape_flags(

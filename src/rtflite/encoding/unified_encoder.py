@@ -6,6 +6,7 @@ import polars as pl
 
 from rtflite import RTFDocument
 
+from ..dataframe import format_data
 from ..input import RTFBody, RTFColumnHeader
 from ..pagination.core import PageCounter, count_header_lines
 from ..pagination.processor import PageFeatureProcessor
@@ -54,14 +55,14 @@ class UnifiedRTFEncoder(EncodingStrategy):
         """Get the tables of a document."""
         df, body, headers = document.df, document.rtf_body, document.rtf_column_header
         if not isinstance(df, list):
-            return [_Table(document, df, body, headers)]
+            return [_Table(document, format_data(df), body, headers)]
 
         tables = [
             _Table(
                 document.model_copy(
                     update={"df": df, "rtf_body": body, "rtf_column_header": headers}
                 ),
-                df,
+                format_data(df),
                 body,
                 headers,
             )

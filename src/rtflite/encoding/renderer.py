@@ -4,7 +4,6 @@ from typing import Any
 from ..pagination.strategies.base import PageContext
 from ..services import RTFEncodingService
 from ..services.document_service import RTFDocumentService
-from ..services.figure_service import RTFFigureService
 
 
 class PageRenderer:
@@ -13,7 +12,6 @@ class PageRenderer:
     def __init__(self):
         self.encoding_service = RTFEncodingService()
         self.document_service = RTFDocumentService()
-        self.figure_service = RTFFigureService()
 
     def render(self, document: Any, page: PageContext) -> list[str]:
         """Render a page, or one of its tables, to RTF.
@@ -63,28 +61,15 @@ class PageRenderer:
                 self._generate_subline_header(document, page.subline_header)
             )
 
-        # 5. Figures (Position: Before)
-        if (
-            document.rtf_figure
-            and document.rtf_figure.figures
-            and document.rtf_figure.fig_pos == "before"
-            and page.is_first_page
-            and page.starts_page
-        ):
-            figure_content = self.figure_service.encode_figure(document.rtf_figure)
-            if figure_content:
-                page_elements.append(figure_content)
-                page_elements.append("\n")
-
-        # 6. Column Headers
+        # 5. Column Headers
         if document.rtf_column_header:
             header_elements = self._render_column_headers(document, page)
             page_elements.extend(header_elements)
 
-        # 7. Body with the labels of page_by groups
+        # 6. Body with the labels of page_by groups
         page_elements.extend(self._render_body(document, page))
 
-        # 8. Footnotes
+        # 7. Footnotes
         if (
             document.rtf_footnote
             and document.rtf_footnote.text
@@ -104,7 +89,7 @@ class PageRenderer:
             if footnote_content:
                 page_elements.extend(footnote_content)
 
-        # 9. Sources
+        # 8. Sources
         if (
             document.rtf_source
             and document.rtf_source.text
@@ -123,18 +108,6 @@ class PageRenderer:
             )
             if source_content:
                 page_elements.extend(source_content)
-
-        # 10. Figures (Position: After)
-        if (
-            document.rtf_figure
-            and document.rtf_figure.figures
-            and document.rtf_figure.fig_pos == "after"
-            and page.is_last_page
-            and page.ends_page
-        ):
-            figure_content = self.figure_service.encode_figure(document.rtf_figure)
-            if figure_content:
-                page_elements.append(figure_content)
 
         return page_elements
 

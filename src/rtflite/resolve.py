@@ -47,7 +47,15 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
     for name in _TEXT_COMPONENTS:
         _check_line_attributes(getattr(document, name), name)
 
-    if document.df is None or document.rtf_body is None:
+    if document.df is None:
+        return document.model_copy(
+            update={
+                name: component._as_figure_text()
+                for name in ("rtf_footnote", "rtf_source")
+                if (component := getattr(document, name)) is not None
+            }
+        )
+    if document.rtf_body is None:
         return document
 
     if isinstance(document.df, pl.DataFrame):

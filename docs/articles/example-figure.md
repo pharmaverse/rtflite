@@ -65,6 +65,8 @@ for i, treatment in enumerate(treatment_groups):
 
 ## Single figure
 
+`RTFFigure` accepts the paths of PNG, JPEG, and EMF files. Use `rtf.rtf_read_figure()` if you only need the content and format of the files.
+
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 doc_age = rtf.RTFDocument(
     rtf_title=rtf.RTFTitle(text=["Study Population Demographics", "Age Distribution"]),
@@ -73,7 +75,6 @@ doc_age = rtf.RTFDocument(
     ),
     rtf_footnote=rtf.RTFFootnote(
         text=["Analysis population: All randomized subjects (N=254)"],
-        as_table=False,  # Required when using RTFFigure
     ),
     rtf_source=rtf.RTFSource(text=["Source: ADSL dataset"]),
 )
@@ -116,7 +117,6 @@ doc_multi_page = rtf.RTFDocument(
         text=[
             "Note: Each histogram represents age distribution for one treatment group"
         ],
-        as_table=False,  # Required when using RTFFigure
     ),
     rtf_source=rtf.RTFSource(
         text=["Source: ADSL dataset, Clinical Database Lock Date: 2023-12-31"]
