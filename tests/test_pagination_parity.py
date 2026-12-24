@@ -382,6 +382,39 @@ def test_rows_with_line_breaks(r_snapshot):
     assert_parity(r_snapshot, document, "rows_with_line_breaks")
 
 
+def test_table_without_rows(r_snapshot):
+    """The last border of the body is below the column header."""
+    # ```{r, table_without_rows}
+    # library(r2rtf)
+    # data.frame(g = character(), a = character(), b = character()) |>
+    #   rtf_page(nrow = 4, use_color = TRUE, border_color_first = "") |>
+    #   rtf_title("Title", "Subtitle") |>
+    #   rtf_colheader("A | B", border_color_top = "red") |>
+    #   rtf_body(
+    #     page_by = "g", border_last = c("single", "dash", "dot"),
+    #     border_color_last = c("red", "blue", "gold")
+    #   ) |>
+    #   rtf_footnote("No data") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(schema={"g": pl.String, "a": pl.String, "b": pl.String}),
+        rtf_page=rtf.RTFPage(nrow=4, use_color=True, border_color_first=""),
+        rtf_title=rtf.RTFTitle(text=["Title", "Subtitle"]),
+        rtf_column_header=rtf.RTFColumnHeader(text="A | B", border_color_top="red"),
+        rtf_body=rtf.RTFBody(
+            page_by="g",
+            border_last=["single", "dash", "dot"],
+            border_color_last=["red", "blue", "gold"],
+        ),
+        rtf_footnote=rtf.RTFFootnote(text="No data"),
+    )
+    assert_parity(r_snapshot, document, "table_without_rows")
+
+
 def test_rows_with_latex_commands(r_snapshot):
     """The width of a command is that of its character."""
     # ```{r, rows_with_latex_commands}

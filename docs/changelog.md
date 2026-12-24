@@ -172,6 +172,9 @@ These changes match the output of r2rtf for the same arguments.
 - Fix `RTFPage(border_first="")`, which did not remove the border, tables without
   rows, which had no border at the end, and the page setup after the first page,
   which had a different size and no landscape orientation (#247).
+- `RTFPage(border_color_first="")` keeps the color of the first row, and the same for
+  `border_color_last`. A table without rows uses all values of `border_last` and
+  `border_color_last` of the body (#328).
 - Fix unbalanced braces and backslashes in text, such as `"BMI }25"` or
   `"C:\data"`, which removed text or made the document unreadable (#231).
 - Fix characters such as the degree sign, micro sign, and accented letters, which
@@ -223,7 +226,8 @@ These changes match the output of r2rtf for the same arguments.
   larger font size in a tag could have too few lines. The width does not include
   kerning, which Word does not use by default (#328).
 - Each line of a text with line breaks is measured on its own for page breaks. Before,
-  the width of the longest line was used for all lines (#328).
+  the width of the longest line was used for all lines. Only the first line has the
+  indentation `text_indent_first` (#328).
 - LaTeX commands, such as `\alpha`, are measured as their symbol for page breaks, unless
   `text_convert` is `False`. Before, the name of the command was measured (#291).
 - `\pagenumber_hardcoding` and `\totalpage` are displayed directly after an RTF control

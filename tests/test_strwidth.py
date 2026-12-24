@@ -3,6 +3,7 @@ import pytest
 from PIL import ImageFont
 
 import rtflite as rtf
+from rtflite.pagination.core import count_text_lines
 from rtflite.strwidth import (
     RTF_FONT_NAMES,
     RTF_FONT_NUMBERS,
@@ -341,6 +342,22 @@ def test_each_line_has_its_own_width():
         n_lines = [get_line_count(text, width) for text in (narrow, wide)]
         assert get_line_count(f"{narrow}\n{wide}", width) == sum(n_lines)
         assert get_line_count(f"{narrow}\u4e2d\\line {wide}", width) >= sum(n_lines)
+
+
+def test_indentation_of_the_first_line():
+    """A line after a line break does not have the indentation of the first line."""
+    line = "a" * 20
+    width = get_string_width(line) + 0.1
+    for text, indent, n_lines in [
+        (f"{line}\n{line} b", 0, 3),
+        (f"{line} b\n{line} b", -0.5, 3),
+        (f"{line[:-2]} a\n{line}", 0.5, 3),
+        (f"b\n{line}", 0.5, 2),
+    ]:
+        assert get_line_count(text, width, indent=indent) == n_lines
+        title = rtf.RTFTitle(text=text, text_indent_first=indent * 1440)
+        # The space in a cell and in a paragraph is 0.2 inches smaller
+        assert count_text_lines(title, width + 0.2) == n_lines
 
 
 class TestCharactersOfOtherFonts:

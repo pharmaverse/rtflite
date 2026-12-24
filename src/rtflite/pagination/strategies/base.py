@@ -57,7 +57,7 @@ class PageContext(BaseModel):
     # Finalized Attributes (populated by PageProcessor)
     # These override the document-level attributes for this specific page
     final_body_attrs: TableAttributes | None = None
-    component_borders: dict[str, dict[str, str]] = Field(default_factory=dict)
+    component_borders: dict[str, dict[str, Any]] = Field(default_factory=dict)
 
 
 class PaginationContext(BaseModel):

@@ -580,8 +580,10 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
             if lookup_value(component.text_justification, i) in ("l", "r"):
                 space -= indent
         n_lines += sum(
-            max(1, math.ceil((line_width + first) / space)) if space > 0 else 1
-            for _, line_width in measure_lines(text, font, font_size, text_format or "")
+            max(1, math.ceil(line_width / space)) if space > 0 else 1
+            for _, line_width in measure_lines(
+                text, font, font_size, text_format or "", first
+            )
         )
     return n_lines
 

@@ -285,6 +285,17 @@ class TestBorders:
         assert border_styles(output, "t") == ["brdrdb", "brdrs", "brdrs"]
         assert border_styles(output, "b") == ["", styles[border], styles[border]]
 
+    def test_header_with_other_columns_of_table_without_rows(self):
+        """The header has the border of the first column, and keeps its color."""
+        output = encode(
+            pl.DataFrame({"a": [], "b": []}),
+            rtf_column_header=rtf.RTFColumnHeader(text="H", border_color_bottom="red"),
+            rtf_body=rtf.RTFBody(border_last=["dash", "dot"]),
+            rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+        )
+        assert border_styles(output, "b") == ["brdrdash", "brdrdb"]
+        assert "\\clbrdrb\\brdrdash\\brdrw15\\brdrcf" in output
+
     def test_footnote_of_table_without_rows(self):
         output = encode(
             pl.DataFrame({"a": [], "b": []}),
