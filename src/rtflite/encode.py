@@ -268,7 +268,7 @@ class RTFDocument(BaseModel):
 
         if self.df is None:
             for name in ("rtf_column_header", "rtf_body"):
-                if getattr(self, name) != self._get_default(name):
+                if getattr(self, name) not in ([], [None], self._get_default(name)):
                     raise ValueError(
                         f"`{name}` is for tables, and cannot be used with `rtf_figure`"
                     )

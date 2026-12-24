@@ -187,10 +187,11 @@ def _resolve_group_defaults(body: RTFBody, columns: Sequence[str]) -> RTFBody:
         group_defaults["border_top"] = ("single", page_by)
         group_defaults["border_bottom"] = ("single", page_by)
 
+    values = body._get_set_values()
     update = {
         name: [[default if column in group else row[0] for column in columns]]
         for name, (default, group) in group_defaults.items()
-        if name not in body.model_fields_set and (row := getattr(body, name)[0])
+        if name not in values and (row := getattr(body, name)[0])
     }
     return body.model_copy(update=update)
 

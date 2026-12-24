@@ -246,8 +246,10 @@ class RTFComponent(BaseModel):
         self.model_fields_set.intersection_update(given)
 
     def __setattr__(self, name: str, value: Any) -> None:
-        if name not in type(self).model_fields or not (
-            value is None or name in self._CHANGES_DEFAULTS
+        if (
+            name not in type(self).model_fields
+            or not (value is None or name in self._CHANGES_DEFAULTS)
+            or self.model_config.get("frozen")  # This is an error
         ):
             with keep_values_after_error(self):
                 super().__setattr__(name, value)

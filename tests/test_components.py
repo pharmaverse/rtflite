@@ -9,6 +9,7 @@ import pandas as pd
 import polars as pl
 import pytest
 from PIL import Image
+from pydantic import ConfigDict, ValidationError
 
 import rtflite as rtf
 
@@ -119,6 +120,14 @@ def test_modified_default_values(figure):
     document.rtf_body.text_font_size = None
     assert document.rtf_encode() == rtf.RTFDocument(df=DATA).rtf_encode()
 
+    # Also for attributes with other default values for the labels of groups
+    for name, value in (("text_justification", "r"), ("border_top", "double")):
+        document = rtf.RTFDocument(df=DATA, rtf_body=rtf.RTFBody(page_by="g"))
+        getattr(document.rtf_body, name)[0][0] = value
+        body = rtf.RTFBody(page_by="g", **{name: value})
+        expected = rtf.RTFDocument(df=DATA, rtf_body=body)
+        assert document.rtf_encode() == expected.rtf_encode()
+
     # Other default values are not values of the user
     components = [component() for component in COMPONENTS]
     for component in (*components, rtf.RTFFigure(figures=figure)):
@@ -138,6 +147,17 @@ def test_subclass_with_other_arguments():
     assert footnote.model_dump() == expected.model_dump()
     assert footnote.border_left == expected.border_left
     assert type(footnote) is StudyFootnote
+
+
+def test_frozen_subclass():
+    class FrozenPage(rtf.RTFPage):
+        model_config = ConfigDict(frozen=True)
+
+    page = FrozenPage(nrow=9)
+    for name, value in (("nrow", 5), ("nrow", None), ("orientation", "landscape")):
+        with pytest.raises(ValidationError, match="Instance is frozen"):
+            setattr(page, name, value)
+    assert page == FrozenPage(nrow=9)
 
 
 def test_rejected_assignment_to_a_document():
@@ -321,8 +341,11 @@ def test_components_of_tables_with_a_figure(figure):
             rtf.RTFDocument(rtf_figure=rtf_figure, **kwargs)
         document = rtf.RTFDocument(rtf_figure=rtf_figure, **{name: None})
         assert document == rtf.RTFDocument(rtf_figure=rtf_figure)
-    # The default components have no effect
+    # The default components, and no header, have no effect
     assert rtf.RTFDocument(**dict(document)).rtf_encode() == document.rtf_encode()
+    for header in ([], [None]):
+        other = rtf.RTFDocument(rtf_figure=rtf_figure, rtf_column_header=header)
+        assert other.rtf_encode() == document.rtf_encode()
 
 
 def test_columns_assigned_after_construction():
