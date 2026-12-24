@@ -27,6 +27,8 @@
   a single path and `Path` objects, and create missing directories (#238, #249).
 - Footnotes and sources do not need `as_table=False` in documents with figures (#249).
 - Export `rtf_read_figure()` (#249).
+- Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
+  example `rows_per_page=[5, 6]` (#316).
 
 ### Breaking changes
 

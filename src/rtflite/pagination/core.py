@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache, partial
@@ -210,6 +211,46 @@ def _count_moved_rows(
     return n_moved
 
 
+def assign_fixed_pages(
+    rows: Sequence[RowLines],
+    rows_per_page: Sequence[int],
+    space: PageSpace,
+) -> list[int]:
+    """Assign a fixed number of rows to each page.
+
+    Args:
+        rows: Rows of a table
+        rows_per_page: Number of rows on each page. The last number is used for all
+            other pages.
+        space: Lines of the pages, for a warning if a page has more lines
+
+    Returns:
+        Page of each row
+    """
+    pages: list[int] = []
+    page, n_rows = 1, 0
+    for row in rows:
+        is_full = n_rows == rows_per_page[min(page, len(rows_per_page)) - 1]
+        if n_rows and (is_full or row.starts_section):
+            page, n_rows = page + 1, 0
+        n_rows += 1
+        pages.append(page)
+
+    too_long = [
+        str(page)
+        for page, lines in count_page_lines(rows, pages).items()
+        if lines
+        > space.available(first=page == 1, last=page == pages[-1]) + space.reserved
+    ]
+    if too_long:
+        warnings.warn(
+            f"Page {', '.join(too_long)} defined by `rows_per_page` has more lines "
+            f"than `nrow` of `RTFPage` ({space.nrow})",
+            stacklevel=2,
+        )
+    return pages
+
+
 def count_page_lines(rows: Sequence[RowLines], pages: Sequence[int]) -> dict[int, int]:
     """Count the lines of the rows and labels on each page."""
     lines: dict[int, int] = {}
@@ -265,6 +306,7 @@ class PageBreakCalculator(BaseModel):
         first_row_header: bool = False,
         repeat_labels: bool = True,
         label_attrs: TableAttributes | None = None,
+        rows_per_page: Sequence[int] | None = None,
         space: PageSpace | None = None,
         position: PagePosition | None = None,
     ) -> pl.DataFrame:
@@ -284,6 +326,8 @@ class PageBreakCalculator(BaseModel):
             first_row_header: Whether the first row is the label of a `page_by` group
             repeat_labels: Whether labels are repeated if a group continues on a page
             label_attrs: Attributes of all columns of the data, for the labels
+            rows_per_page: Number of rows on each page, without rows that are labels.
+                By default, `nrow` defines the pages.
             space: Lines of each component on a page
             position: Page where the table starts. It is changed to the page where the
                 table ends.
@@ -375,7 +419,10 @@ class PageBreakCalculator(BaseModel):
 
         pages: list[int] = []
         if rows:
-            row_pages = assign_pages(rows, space, position)
+            if rows_per_page:
+                row_pages = assign_fixed_pages(rows, rows_per_page, space)
+            else:
+                row_pages = assign_pages(rows, space, position)
             if row_pages[-1] != position.page:
                 position.page, position.lines = row_pages[-1], 0
             position.lines += count_page_lines(rows, row_pages)[position.page]

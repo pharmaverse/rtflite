@@ -501,3 +501,100 @@ def test_cell_nrow(r_snapshot):
         rtf_body=rtf.RTFBody(cell_nrow=2),
     )
     assert_parity(r_snapshot, document, "cell_nrow")
+
+
+def test_rows_per_page(r_snapshot):
+    # ```{r, rows_per_page}
+    # library(r2rtf)
+    # data.frame(id = 1:20) |>
+    #   rtf_colheader("ID") |>
+    #   rtf_body(rows_per_page = c(5, 6)) |>
+    #   rtf_footnote("Footnote") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"id": range(1, 21)}),
+        rtf_column_header=rtf.RTFColumnHeader(text=["ID"]),
+        rtf_body=rtf.RTFBody(rows_per_page=[5, 6]),
+        rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+    )
+    assert_parity(r_snapshot, document, "rows_per_page")
+
+
+def test_rows_per_page_with_page_by(r_snapshot):
+    # ```{r, rows_per_page_with_page_by}
+    # library(r2rtf)
+    # data.frame(g = rep(c("G1", "G2"), each = 7), id = 1:14) |>
+    #   rtf_colheader("ID") |>
+    #   rtf_body(page_by = "g", rows_per_page = c(5, 4)) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"g": ["G1"] * 7 + ["G2"] * 7, "id": range(1, 15)}),
+        rtf_column_header=rtf.RTFColumnHeader(text=["ID"]),
+        rtf_body=rtf.RTFBody(page_by="g", rows_per_page=[5, 4]),
+    )
+    assert_parity(r_snapshot, document, "rows_per_page_with_page_by")
+
+
+def test_rows_per_page_with_new_page(r_snapshot):
+    # ```{r, rows_per_page_with_new_page}
+    # library(r2rtf)
+    # data.frame(g = rep(c("G1", "G2"), each = 7), id = 1:14) |>
+    #   rtf_colheader("ID") |>
+    #   rtf_body(page_by = "g", new_page = TRUE, rows_per_page = 4) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"g": ["G1"] * 7 + ["G2"] * 7, "id": range(1, 15)}),
+        rtf_column_header=rtf.RTFColumnHeader(text=["ID"]),
+        rtf_body=rtf.RTFBody(page_by="g", new_page=True, rows_per_page=4),
+    )
+    assert_parity(r_snapshot, document, "rows_per_page_with_new_page")
+
+
+def test_rows_per_page_with_first_row(r_snapshot):
+    # ```{r, rows_per_page_with_first_row}
+    # library(r2rtf)
+    # data.frame(g = rep(c("G1", "G2"), each = 7), id = 1:14) |>
+    #   rtf_colheader("ID") |>
+    #   rtf_body(page_by = "g", pageby_row = "first_row", rows_per_page = 5) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"g": ["G1"] * 7 + ["G2"] * 7, "id": range(1, 15)}),
+        rtf_column_header=rtf.RTFColumnHeader(text=["ID"]),
+        rtf_body=rtf.RTFBody(page_by="g", pageby_row="first_row", rows_per_page=5),
+    )
+    assert_parity(r_snapshot, document, "rows_per_page_with_first_row")
+
+
+def test_rows_per_page_with_subline_by(r_snapshot):
+    # ```{r, rows_per_page_with_subline_by}
+    # library(r2rtf)
+    # data.frame(g = rep(c("G1", "G2"), each = 7), id = 1:14) |>
+    #   rtf_colheader("ID") |>
+    #   rtf_body(subline_by = "g", rows_per_page = 5) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"g": ["G1"] * 7 + ["G2"] * 7, "id": range(1, 15)}),
+        rtf_column_header=rtf.RTFColumnHeader(text=["ID"]),
+        rtf_body=rtf.RTFBody(subline_by="g", rows_per_page=5),
+    )
+    assert_parity(r_snapshot, document, "rows_per_page_with_subline_by")

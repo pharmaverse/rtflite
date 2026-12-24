@@ -35,6 +35,21 @@ doc.write_rtf("table.rtf")  # 3 pages: 39 rows, 39 rows, and 22 rows
 
     The number of lines is an estimate, because word processors have their own rules for line breaks. Use a smaller `nrow` if a word processor starts a new page before the end of a page.
 
+## Define the rows of each page
+
+Use `rows_per_page` if the page breaks should not depend on the number of lines. The last value is used for all other pages:
+
+```python
+doc = rtf.RTFDocument(
+    df=df,
+    rtf_body=rtf.RTFBody(rows_per_page=[30, 35]),
+)
+
+doc.write_rtf("rows-per-page.rtf")  # 3 pages: 30 rows, 35 rows, and 35 rows
+```
+
+Labels of groups are not counted. A page also ends at the end of a `subline_by` group, and of a `page_by` group with `new_page=True`. There is a warning if a page has more lines than `nrow`. The argument is not available for a list of data frames.
+
 ## Groups
 
 | Argument of `RTFBody` | Effect |

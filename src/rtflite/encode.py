@@ -264,6 +264,11 @@ class RTFDocument(RTFComponent):
                     f"length ({len(self.df)})"
                 )
 
+            if len(self.df) > 1 and any(body.rows_per_page for body in self.rtf_body):
+                raise ValueError(
+                    "`rows_per_page` of RTFBody is not supported in a list of tables"
+                )
+
             # Per-section column validation
             for i, (section_df, section_body) in enumerate(
                 zip(self.df, self.rtf_body, strict=True)

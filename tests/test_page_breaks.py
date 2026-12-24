@@ -264,6 +264,52 @@ class TestRowsPerPage:
             assert max(count_lines(document)) <= nrow
 
 
+class TestFixedRowsPerPage:
+    def pages(self, n: int = 20, columns=None, nrow: int = 40, **kwargs):
+        document = rtf.RTFDocument(
+            df=pl.DataFrame({**(columns or {}), "id": range(1, n + 1)}),
+            rtf_page=rtf.RTFPage(nrow=nrow),
+            rtf_column_header=[],
+            rtf_body=rtf.RTFBody(**kwargs),
+        )
+        return get_labels(document)
+
+    @pytest.mark.parametrize(
+        ("rows_per_page", "expected"),
+        [([5, 6], [5, 6, 6, 3]), (8, [8, 8, 4]), ((20,), [20]), ([30], [20])],
+    )
+    def test_last_number_is_used_for_other_pages(self, rows_per_page, expected):
+        pages = self.pages(rows_per_page=rows_per_page)
+        assert [len(page) for page in pages] == expected
+
+    def test_labels_are_not_counted(self):
+        groups = {"g": ["G1"] * 10 + ["G2"] * 10}
+        pages = self.pages(columns=groups, page_by="g", rows_per_page=6)
+        assert [len(page) for page in pages] == [7, 8, 7, 3]
+        assert pages[1] == ["G1", "7", "8", "9", "10", "G2", "11", "12"]
+
+    def test_warning_for_long_pages(self):
+        message = (
+            r"Page 1, 3 defined by `rows_per_page` has more lines than `nrow` of "
+            r"`RTFPage` \(5\)"
+        )
+        with pytest.warns(UserWarning, match=message):
+            pages = self.pages(rows_per_page=[6, 5, 9], nrow=5)
+        assert [len(page) for page in pages] == [6, 5, 9]
+
+    @pytest.mark.parametrize("value", [[], 0, [5, 0], [-1], 2.5, float("inf"), "5"])
+    def test_invalid_value(self, value):
+        with pytest.raises(ValueError, match="rows_per_page"):
+            rtf.RTFBody(rows_per_page=value)
+
+    def test_list_of_tables(self):
+        with pytest.raises(ValueError, match="`rows_per_page` of RTFBody is not supp"):
+            rtf.RTFDocument(
+                df=[numbers(3), numbers(3)],
+                rtf_body=[rtf.RTFBody(), rtf.RTFBody(rows_per_page=2)],
+            )
+
+
 class TestSeveralTables:
     def document(self, tables, headers, bodies=None, **kwargs) -> rtf.RTFDocument:
         return rtf.RTFDocument(
