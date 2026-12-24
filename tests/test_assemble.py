@@ -160,6 +160,14 @@ def get_sections(path) -> list[str]:
     return re.split(r"\\sectd", path.read_text(encoding="utf-8"))[1:]
 
 
+def get_page_sizes(path) -> list[tuple[int, int]]:
+    """Get the width and height of each page in LibreOffice."""
+    rtf.LibreOfficeConverter().convert(path, path.parent, overwrite=True)
+    pdf = path.with_suffix(".pdf").read_bytes()
+    boxes = re.findall(rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", pdf)
+    return [(int(width), int(height)) for width, height in boxes]
+
+
 class TestAssembleRtf:
     def test_colors(self, tmp_path):
         files = [
@@ -272,7 +280,7 @@ class TestAssembleRtf:
         # The third file has no header, and must not repeat the one of the second file
         assert ["Header 1" in section for section in sections] == [True, False, False]
         assert ["Header 2" in section for section in sections] == [False, True, False]
-        assert "{\\header\\pard\\par}" in sections[2]
+        assert "{\\header\\pard\\fs2\\par}" in sections[2]
 
     def test_assembled_file_as_input(self, tmp_path):
         files = [
@@ -350,7 +358,7 @@ class TestAssembleRtf:
         sections = [text for text in get_sections(again) if "Row" in text]
         assert ["Header 2" in text for text in sections] == [True, False, True]
         text = again.read_text().split("\\sect}")[1]
-        assert "{\\header\\pard\\par}" in text
+        assert "{\\header\\pard\\fs2\\par}" in text
 
     def test_files_of_r2rtf(self, tmp_path):
         snapshots = Path(__file__).parent / "__r_snapshots__" / "test_r2rtf_parity"
@@ -452,12 +460,38 @@ class TestAssembleRtf:
         for names, sizes in outputs.items():
             path = tmp_path / f"{'-'.join(names)}.rtf"
             assemble_rtf([tmp_path / f"{name}.rtf" for name in names], path)
-            pdf = rtf.LibreOfficeConverter().convert(path, tmp_path, "pdf")
-            boxes = re.findall(
-                rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", Path(pdf).read_bytes()
-            )
-            pages = [(int(width), int(height)) for width, height in boxes]
-            assert pages == sizes, names
+            assert get_page_sizes(path) == sizes, names
+
+    @pytest.mark.requires("libreoffice")
+    def test_page_header_of_other_files_needs_no_space(self, tmp_path):
+        """A figure that fits below its title is not on the next page (#411)."""
+        write_document(tmp_path / "none.rtf")
+        write_document(
+            tmp_path / "text.rtf",
+            header="Header",
+            rtf_page_footer=rtf.RTFPageFooter(text="Footer"),
+        )
+        picture = tmp_path / "figure.png"
+        Image.new("RGB", (6, 4), "red").save(picture)
+        # The height is between the largest one alone, and the one below or above an
+        # empty line of 12 points
+        for orientation, width, height, size in (
+            ("landscape", 8, 4.56, (792, 612)),
+            ("portrait", 6, 7.31, (612, 792)),
+        ):
+            figure = tmp_path / f"{orientation}.rtf"
+            rtf.RTFDocument(
+                rtf_page=rtf.RTFPage(orientation=orientation),
+                rtf_title=rtf.RTFTitle(text="Figure"),
+                rtf_figure=rtf.RTFFigure(
+                    figures=picture, fig_width=width, fig_height=height
+                ),
+            ).write_rtf(figure)
+            assert get_page_sizes(figure) == [size]
+            for name in ("none", "text"):
+                output = tmp_path / f"{name}-{orientation}.rtf"
+                assemble_rtf([tmp_path / f"{name}.rtf", figure, figure], output)
+                assert get_page_sizes(output) == [(612, 792), size, size]
 
     @pytest.mark.requires("libreoffice", "pypdf")
     def test_page_numbers_of_each_file(self, tmp_path):

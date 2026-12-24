@@ -139,10 +139,11 @@ def assemble_rtf(
             text = _add_paragraphs_before_table(text)
 
         # A section without a page header has the header of the section before it. An
-        # assembled file has several sections.
+        # assembled file has several sections. The empty one is as small as the paragraph
+        # with the section break, because a page can be full.
         first_section = text[: _find_control_word(text, "sect")]
         empty = "".join(
-            f"{{\\{name}\\pard\\par}}\n"
+            f"{{\\{name}\\pard\\fs2\\par}}\n"
             for name in destinations
             if f"{{\\{name}" not in first_section
         )
