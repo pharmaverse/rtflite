@@ -39,6 +39,25 @@ jobs:
       #     name: "py${{ matrix.python-version }}"
       #     token: ${{ secrets.CODECOV_TOKEN }}
 
+  # The oldest versions of the dependencies in pyproject.toml
+  test-minimum-versions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - name: Install dependencies
+        run: |
+          pip install uv
+          uv pip compile pyproject.toml --extra all --resolution lowest-direct -o minimum.txt
+          pip install -r minimum.txt -e .
+      - name: Test with pytest
+        run: |
+          pip install pytest pytest-r-snapshot matplotlib pandas pyarrow
+          pytest
+
   test-windows:
     runs-on: windows-latest
     steps:
@@ -78,3 +97,7 @@ jobs:
         run: |
           pip install pytest pytest-cov pytest-r-snapshot matplotlib pandas pyarrow
           pytest --cov=rtflite --cov-report=xml
+      - name: Build the documentation
+        run: |
+          pip install zensical mkdocstrings-python markdown-exec[ansi] griffe-pydantic
+          zensical build --clean

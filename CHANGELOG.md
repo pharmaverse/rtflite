@@ -253,6 +253,10 @@ These changes match the output of r2rtf for the same arguments.
   tests. Remove `scripts/update_unicode_latex.py` (#254, #312).
 - The version is a development version between releases (#327).
 - Check the bodies of functions without type annotations with mypy (#251).
+- Require Pydantic 2.1 or later, and test the oldest supported versions of the
+  dependencies (#328).
+- The files on PyPI include the license (#328).
+- Build the documentation on pull requests (#328).
 
 ## rtflite 2.6.0
 
