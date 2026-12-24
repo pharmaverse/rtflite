@@ -169,6 +169,10 @@ class TestEscaping:
             "{^",
             ">=",
             "\u00e9",
+            "\\line",
+            "-1",
+            "\\bar",
+            "{x}",
         ]
         generator = random.Random(1)
         for _ in range(5000):
@@ -177,6 +181,7 @@ class TestEscaping:
                 output = encode_text(text, convert)
                 assert output.isascii()
                 assert is_balanced(output), text
+                assert encode_text(output, convert=False) == output
 
 
 class TestControlWords:
@@ -286,6 +291,32 @@ class TestSymbols:
         for command, character in mapper.latex_to_char.items():
             assert mapper.match_command(command) == (character, len(command))
             assert encode_text(command) == encode_text(character)
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("Mean \\bar{x}", "Mean {x\\uc1\\u772*}"),
+            ("\\hat{p}_1", "{p\\uc1\\u770*}\\sub 1"),
+            ("\\hat{\\beta}{1}", "{\\uc1\\u946*\\uc1\\u770*}\\{1\\}"),
+            ("\\tilde{\u03b2}", "{\\uc1\\u946*\\uc1\\u771*}"),
+            ("\\not{=}", "{=\\uc1\\u824*}"),
+            ("{^\\bar{x}}", "{\\super {x\\uc1\\u772*}}"),
+            # These are not changed
+            ("x\\bar y\\bar{}", "x\\uc1\\u772* y\\uc1\\u772*{}"),
+            ("\\bar{ab}", "\\uc1\\u772*{ab}"),
+            ("\\bar{ }", "\\uc1\\u772*{ }"),
+            ("\\bar{^}", "\\uc1\\u772*{\\super }"),
+            ("\\bar{\\unknown}", "\\uc1\\u772*{\\\\unknown}"),
+            ("\\bar{x", "\\uc1\\u772*\\{x"),
+            ("\\mu{g} \\sqrt{x}", "\\uc1\\u956*{g} \\uc1\\u8730*{x}"),
+        ],
+    )
+    def test_accents(self, text, expected):
+        """An accent is a combining character, which is after its letter."""
+        assert encode_text(text) == expected
+
+    def test_accent_without_conversion(self):
+        assert encode_text("\\bar{x}", convert=False) == "\\\\bar\\{x\\}"
 
     def test_statistics(self):
         statistics = TextConverter().get_conversion_statistics("\\mu{g} \\a{b} \\mug")

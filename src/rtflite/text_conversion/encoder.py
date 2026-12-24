@@ -72,6 +72,11 @@ _LINE_END = re.compile(
     r"(\{\\pict(?![a-z])[^{}]*)|(?<=[^ \t\r\n])[\r\n]*\n[\r\n]*(?=[^ \t\r\n])"
 )
 
+# LaTeX accents are combining characters, which are displayed on the character before
+# them, so `x` of `\bar{x}` must be first. The argument is one character or one command
+_ACCENT = re.compile(r"(\\[A-Za-z]+)\{(?:[^\\{}^_ \t\r\n]|(?P<command>\\[A-Za-z]+))\}")
+_COMBINING_CHARACTER = re.compile("[\u0300-\u036f\u20d0-\u20ff]")
+
 # Tokens for page numbers, with the longest name first
 _PAGE_TOKEN = re.compile(
     "(?:"
@@ -153,6 +158,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     output: list[str] = []
     braces: list[tuple[int, bool]] = []  # Index in the output, and if it is a group
     is_markup = False  # Whether the last part of the text was markup
+    accent = ""  # Accent for the group that starts with the next brace
     colors_end = 0  # End of the control words of `rich_text()`, such as `\cf<red>`
     position = 0
 
@@ -175,7 +181,8 @@ def encode_text(text: str, convert: bool = True) -> str:
                 # The start of a group that programs ignore if they do not know it
                 if output[start + 1 : start + 2] == ["\\\\*"]:
                     output[start + 1] = "\\*"
-            output.append("}" if is_group else "\\}")
+            output.append(f"{accent}}}" if is_group else "\\}")
+            accent = ""
             position += 1
             continue
 
@@ -185,6 +192,8 @@ def encode_text(text: str, convert: bool = True) -> str:
             encoded, end = match
             is_markup = character in "\\^_" and text[position:end] not in ("\\_", "\\^")
             starts_group = follows_brace
+            if _is_accent(text, position):
+                accent, encoded = encoded, ""
         elif follows_brace and text.startswith("\\*\\", position):
             encoded, end = "\\\\*", position + 2
         elif character == "\\" and (symbol := _CONTROL_SYMBOL.match(text, position)):
@@ -305,6 +314,17 @@ def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     if symbol := _converter.symbol_mapper.match_command(text, position):
         return _escape(symbol[0]), symbol[1]
     return None
+
+
+def _is_accent(text: str, position: int) -> bool:
+    """Check if there is a LaTeX accent with its argument, such as `\\bar{x}`."""
+    match = _ACCENT.match(text, position)
+    if match is None:
+        return False
+    characters = _converter.symbol_mapper.latex_to_char
+    return bool(_COMBINING_CHARACTER.match(characters.get(match[1], ""))) and (
+        match["command"] is None or match["command"] in characters
+    )
 
 
 def _match_control_word(

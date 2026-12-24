@@ -268,6 +268,38 @@ def test_numbers_after_control_words(r_snapshot):
     assert_parity(r_snapshot, document, "numbers_after_control_words")
 
 
+def test_accents(r_snapshot):
+    # ```{r, accents}
+    # library(r2rtf)
+    # data.frame(x = c(
+    #   "Mean \\bar{x}", "\\hat{\\beta}_1", "\\tilde{\u03b2}{1}", "a \\not{=} b",
+    #   "x\\bar", "\\underline{ab}", "\\mu{g}"
+    # )) |>
+    #   rtf_title("\\hat{p} and \\bar{\\unknown}") |>
+    #   rtf_body() |>
+    #   rtf_footnote("\\bar{x}", text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "Mean \\bar{x}",
+        "\\hat{\\beta}_1",
+        "\\tilde{\u03b2}{1}",
+        "a \\not{=} b",
+        "x\\bar",
+        "\\underline{ab}",
+        "\\mu{g}",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": text}),
+        rtf_title=rtf.RTFTitle(text="\\hat{p} and \\bar{\\unknown}"),
+        rtf_footnote=rtf.RTFFootnote(text="\\bar{x}", text_convert=False),
+    )
+    assert_parity(r_snapshot, document, "accents")
+
+
 def test_line_breaks_without_conversion(r_snapshot):
     # ```{r, line_breaks_without_conversion}
     # library(r2rtf)

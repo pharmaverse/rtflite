@@ -232,6 +232,9 @@ These changes match the output of r2rtf for the same arguments.
   `.53`, because they read `-0` as a part of the control word (#398).
 - A line break between two words is displayed as a space with `text_convert=False`. Before,
   the words were joined (#397).
+- LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
+  is one character or command. Before, they were displayed on the character before it
+  (#400).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).
