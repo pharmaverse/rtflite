@@ -83,16 +83,17 @@ def _get_child_processes(pid: int) -> list[int]:
                 values = path.read_text(errors="replace").rpartition(")")[2].split()
                 parents[int(path.parent.name)] = int(values[1])
     else:
-        command = ["ps", "-A", "-o", "pid=,ppid="]
-        output = subprocess.run(command, capture_output=True, text=True).stdout
-        for line in output.splitlines():
-            process, parent = line.split()
-            parents[int(process)] = int(parent)
+        command = ["ps", "-A", "-o", "pid=", "-o", "ppid="]
+        output = ""
+        with suppress(OSError):  # At least the process itself can be stopped
+            output = subprocess.run(command, capture_output=True, text=True).stdout
+        for numbers in re.findall(r"^ *(\d+) +(\d+) *$", output, re.MULTILINE):
+            parents[int(numbers[0])] = int(numbers[1])
 
-    children = [child for child, parent in parents.items() if parent == pid]
-    for process in children:  # The list grows in the loop
-        children += [child for child, parent in parents.items() if parent == process]
-    return children
+    processes = [pid]
+    for process in processes:  # The list grows in the loop
+        processes += [child for child, parent in parents.items() if parent == process]
+    return processes[1:]
 
 
 def _find_versioned_names() -> list[str]:

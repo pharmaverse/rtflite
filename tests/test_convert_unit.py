@@ -1,6 +1,7 @@
 """Converter regression tests that do not require LibreOffice."""
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -10,7 +11,11 @@ from urllib.parse import unquote, urlparse
 
 import pytest
 
-from rtflite.convert import LibreOfficeConverter, run_process
+from rtflite.convert import (
+    LibreOfficeConverter,
+    _get_child_processes,
+    run_process,
+)
 
 
 @pytest.fixture
@@ -289,6 +294,33 @@ while True:
     assert size > 0
     time.sleep(0.3)
     assert path.stat().st_size == size
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("ps") is None, reason="Needs the program ps"
+)
+def test_child_processes_from_ps(monkeypatch):
+    """macOS has no `/proc`."""
+    code = "import subprocess, sys; subprocess.run([sys.executable, '-c', 'input()'])"
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE) as start:
+        monkeypatch.setattr(sys, "platform", "darwin")
+        for _ in range(100):
+            if children := _get_child_processes(start.pid):
+                break
+            time.sleep(0.1)
+        assert len(children) == 1
+        assert {start.pid, *children} <= {*_get_child_processes(os.getpid())}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows does not use ps")
+def test_timeout_without_ps(monkeypatch, tmp_path):
+    """The process is stopped if its child processes are not known."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    start = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.5)
+    assert time.monotonic() - start < 20
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such groups")
