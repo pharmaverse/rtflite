@@ -292,7 +292,8 @@ class LibreOfficeConverter:
         Raises:
             FileNotFoundError: If an input file is missing or is not a file.
             FileExistsError: If output file exists and overwrite=False.
-            ValueError: If format does not start with a valid file extension.
+            ValueError: If format does not start with a valid file extension, or if
+                different input files have the same output file.
             RuntimeError: If LibreOffice conversion fails or times out.
 
         Note:
@@ -347,11 +348,36 @@ class LibreOfficeConverter:
         for path in input_paths:
             if not path.is_file():
                 raise FileNotFoundError(f"Input file not found: {path}.")
+        if len(input_paths) > 1:
+            self._check_output_files(input_paths, output_dir, extension)
 
         return [
             self._convert_single_file(input_path, output_dir, format, overwrite)
             for input_path in input_paths
         ]
+
+    def _check_output_files(
+        self, input_paths: list[Path], output_dir: Path, extension: str
+    ) -> None:
+        """Check that different input files do not replace the output of each other."""
+        # The file system decides if two names are the same file. On Windows and macOS,
+        # this is also the case for AE.pdf and ae.pdf
+        with tempfile.TemporaryDirectory(
+            prefix=".rtflite-", dir=output_dir, ignore_cleanup_errors=True
+        ) as directory:
+            for number, path in enumerate(input_paths):
+                output_name = f"{path.stem}.{extension}"
+                marker = Path(directory) / output_name
+                if not marker.exists():
+                    marker.write_text(str(number))
+                    continue
+                first = input_paths[int(marker.read_text())]
+                if not first.samefile(path):
+                    raise ValueError(
+                        f"`input_files` has different files with the output file "
+                        f"'{output_dir / output_name}': '{first}' and '{path}'. "
+                        "Convert them to different directories."
+                    )
 
     def _convert_single_file(
         self, input_file: Path, output_dir: Path, format: str, overwrite: bool
