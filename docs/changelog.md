@@ -352,6 +352,9 @@ These changes match the output of r2rtf for the same arguments.
   rows, and of the values for each cell (#379).
 - The table of the example "Column widths" is not transposed anymore. The quick start
   describes that the index of a pandas data frame is not displayed (#405).
+- The API reference and `model_json_schema()` have the default values of each component,
+  such as the single borders of `RTFBody`. Before, they had the values of the base class,
+  such as no borders (#403).
 
 ### Maintenance
 
