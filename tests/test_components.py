@@ -2,10 +2,12 @@
 
 import copy
 import pickle
+from ast import literal_eval
 from pathlib import Path
 
 import numpy as np
 import polars as pl
+import pydantic
 import pytest
 from PIL import Image
 from pydantic import ConfigDict, ValidationError
@@ -241,6 +243,76 @@ def test_dictionary_of_a_component():
     page = rtf.RTFPage(orientation="landscape", nrow=20)
     assert page.model_dump() == {"orientation": "landscape", "nrow": 20}
     assert rtf.RTFPage.model_validate_json(page.model_dump_json()) == page
+
+
+# Pydantic 2.1 cannot create the schema of `rows_per_page`
+needs_schema_of_body = pytest.mark.skipif(
+    pydantic.VERSION.startswith("2.1."), reason="needs Pydantic 2.2"
+)
+
+
+def get_schema_defaults(schema):
+    fields = schema["properties"].items()
+    return {name: field["default"] for name, field in fields if "default" in field}
+
+
+@needs_schema_of_body
+@pytest.mark.parametrize("component", COMPONENTS)
+def test_defaults_in_the_schema(component):
+    """The API reference displays the schema. It had the defaults of the base class."""
+    schema = component.model_json_schema()
+    assert get_schema_defaults(schema) == dict(component())
+
+
+def test_defaults_in_the_schema_of_a_figure(figure):
+    defaults = get_schema_defaults(rtf.RTFFigure.model_json_schema())
+    assert defaults | {"figures": [figure]} == dict(rtf.RTFFigure(figures=figure))
+
+
+@needs_schema_of_body
+def test_defaults_in_the_schema_of_a_document():
+    components = rtf.RTFDocument.model_json_schema()["$defs"]
+    for component in COMPONENTS:
+        schema = components[component.__name__]
+        assert get_schema_defaults(schema) == dict(component())
+
+
+def test_defaults_in_the_schema_of_a_subclass():
+    class StudyTitle(rtf.RTFTitle):
+        study: str = "001"
+
+        @classmethod
+        def _get_defaults(cls, given):
+            return super()._get_defaults(given) | {"text_font_size": [8]}
+
+    defaults = get_schema_defaults(StudyTitle.model_json_schema())
+    assert defaults == dict(StudyTitle())
+    assert defaults["text_font_size"] == [8]
+    assert defaults["study"] == "001"
+
+
+def test_defaults_in_the_api_reference():
+    griffe = import_module("griffe")
+    import_module("griffe_pydantic")
+    root = Path(__file__).parents[1]
+    extensions = griffe.load_extensions(
+        {"griffe_pydantic": {"schema": True}},
+        str(root / "scripts" / "component_defaults.py"),
+    )
+    package = griffe.load("rtflite", search_paths=[root / "src"], extensions=extensions)
+    for component in COMPONENTS:
+        members = package["input"][component.__name__].all_members
+        for name, value in component():
+            assert literal_eval(members[name].value) == value, name
+            # Members without a description are not displayed
+            assert members[name].docstring, name
+
+
+def test_modified_schema():
+    margin = rtf.RTFPage().margin
+    schema = rtf.RTFPage.model_json_schema()
+    get_schema_defaults(schema)["margin"][0] = 99
+    assert rtf.RTFPage().margin == margin
 
 
 @pytest.mark.parametrize(
