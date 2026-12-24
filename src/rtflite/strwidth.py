@@ -28,7 +28,9 @@ _MM_PER_INCH = 25.4
 _MEASURE_SIZE = 2048
 
 _SENTENCE_END = re.compile(r"[.?!][)\"']?$")
-_LINE_BREAK = re.compile(r"\n|\\line(?![a-zA-Z]) ?")
+# Line breaks. An escaped backslash is matched as well, because the text after it is not
+# a control word.
+_LINE_BREAK = re.compile(r"(\\\\)|\n|\\line(?![a-zA-Z]) ?")
 
 
 @cache
@@ -45,7 +47,9 @@ def _load_font(font_name: FontName) -> ImageFont.FreeTypeFont:
 
 def split_lines(text: str) -> list[str]:
     """Split the visible text at explicit line breaks."""
-    return _LINE_BREAK.split(strip_rich_text(text))
+    return _LINE_BREAK.sub(lambda match: match[1] or "\n", strip_rich_text(text)).split(
+        "\n"
+    )
 
 
 def get_string_width(
@@ -107,40 +111,17 @@ def get_line_count(
     width: float,
     font: FontName | FontNumber = "Times New Roman",
     font_size: float = 12,
-) -> int:
-    """
-    Estimate the number of lines that a text needs in a given width.
-
-    Args:
-        text: The text to measure. Explicit line breaks start a new line.
-        width: Available width in inches.
-        font: RTF font name or RTF font number (1-10).
-        font_size: Font size in points.
-
-    Returns:
-        Number of lines, at least 1.
-    """
-    return sum(
-        get_wrapped_line_count(line, width, font=font, font_size=font_size)
-        for line in split_lines(text)
-    )
-
-
-def get_wrapped_line_count(
-    text: str,
-    width: float,
-    font: FontName | FontNumber = "Times New Roman",
-    font_size: float = 12,
     indent: float = 0,
 ) -> int:
     """
     Estimate the number of lines of a text like r2rtf.
 
-    The average width of the characters gives the number of characters in a line. The
-    text is then divided into lines at its spaces.
+    Explicit line breaks start a new line. If the longest line is wider than `width`,
+    the average width of its characters gives the number of characters in a line, and
+    each line is divided at its spaces.
 
     Args:
-        text: The text to measure. Explicit line breaks are the same as spaces.
+        text: The text to measure.
         width: Available width in inches.
         font: RTF font name or RTF font number (1-10).
         font_size: Font size in points.
@@ -149,39 +130,41 @@ def get_wrapped_line_count(
     Returns:
         Number of lines, at least 1.
     """
+    lines = split_lines(text)
     text_width = get_string_width(text, font=font, font_size=font_size) + indent
     if width <= 0 or text_width <= width:
-        return 1
+        return len(lines)
 
-    text = strip_rich_text(text)
-    if not text.isascii() and any(
-        east_asian_width(character) in "FW" for character in text
-    ):
-        # There can be a line break between any of these characters
-        return math.ceil(text_width / width)
-    return _count_wrapped_lines(text, int(len(text) / text_width * width))
+    character_width = text_width / max(1, *(len(line) for line in lines))
+    max_length = int(width / character_width)
+    n_lines = 0
+    for line in lines:
+        if any(east_asian_width(character) in "FW" for character in line):
+            # There can be a line break between any of these characters
+            n_lines += math.ceil(
+                (get_string_width(line, font=font, font_size=font_size) + indent)
+                / width
+            )
+        else:
+            n_lines += _count_wrapped_lines(line, max_length)
+    return n_lines
 
 
 def _count_wrapped_lines(text: str, max_length: int) -> int:
-    """Count the lines of `strwrap(text, width = max_length)` in R."""
-    n_lines = 0
-    for paragraph in re.split(r"\n[ \t\n]*\n", text):
-        # An additional space at the end of a sentence is kept
-        words = re.split(r"[ \t\n]", re.sub(r"[ \t\n]$", "", paragraph))
-        lengths = [
-            len(word)
-            for i, word in enumerate(words)
-            if word or (i > 0 and _SENTENCE_END.search(words[i - 1]))
-        ]
-        # There is an empty line between paragraphs
-        n_lines += bool(n_lines)
-        used = 0
-        for length in lengths:
-            if used and used + length + 1 > max_length:
-                used = 0
-                if not length:
-                    continue
-            n_lines += not used
-            used += length + 1
-        n_lines += not lengths
-    return n_lines
+    """Count the lines of `strwrap(text, width = max_length)` in R, at least 1."""
+    # An additional space at the end of a sentence is kept
+    words = re.split(r"[ \t]", re.sub(r"[ \t]$", "", text))
+    lengths = [
+        len(word)
+        for i, word in enumerate(words)
+        if word or (i > 0 and _SENTENCE_END.search(words[i - 1]))
+    ]
+    n_lines = used = 0
+    for length in lengths:
+        if used and used + length + 1 > max_length:
+            used = 0
+            if not length:
+                continue
+        n_lines += not used
+        used += length + 1
+    return max(1, n_lines)

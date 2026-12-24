@@ -248,11 +248,14 @@ class RTFPage(RTFComponent):
 
     Attributes:
         nrow: Total number of rows per page including ALL components:
-            - Column headers (if displayed)
+            - Title and subline
+            - Column headers
+            - Labels of `page_by` and `subline_by` groups
             - Data rows
-            - Footnotes (if present)
-            - Source lines (if present)
-            This is NOT just data rows - it's the complete row budget.
+            - Footnote and source
+            This is NOT just data rows - it's the complete row budget. No page has
+            more lines, unless one row is higher than a page. A value without space
+            for one row is an error.
 
         border_first: Border style for the first row of the table.
             Defaults to "double" for emphasis.

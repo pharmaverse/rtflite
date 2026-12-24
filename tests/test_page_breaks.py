@@ -1,6 +1,7 @@
 """Page breaks, labels, and headers of documents with one or several tables."""
 
 import re
+from random import Random
 
 import polars as pl
 import pytest
@@ -36,8 +37,21 @@ def count_rows(**kwargs) -> list[int]:
     return [page.count("\\intbl\\row") for page in re.split(r"\\page(?![a-z])", output)]
 
 
+def count_lines(document: rtf.RTFDocument) -> list[int]:
+    """Lines of each page, for text that does not fill the width of a cell."""
+    lines = []
+    for page in re.split(r"\\page(?![a-z])", document.rtf_encode()):
+        rows = [
+            1 + max(cell.count("\\line") for cell in row.split("\\cell"))
+            for row in re.findall(r"\\trowd.*?\\intbl\\row", page, re.DOTALL)
+        ]
+        texts = re.findall(r"\{\\pard\\hyphpar.*?\\par\}", page, re.DOTALL)
+        lines.append(sum(rows) + sum(1 + text.count("\\line") for text in texts))
+    return lines
+
+
 class TestRowsPerPage:
-    """The numbers of rows are the numbers of r2rtf 1.3.1."""
+    """The numbers of rows are the numbers of r2rtf 1.3.1.9000."""
 
     @pytest.mark.parametrize(
         ("n", "kwargs", "expected"),
@@ -79,9 +93,10 @@ class TestRowsPerPage:
         ("kwargs", "expected"),
         [
             ({}, [40, 22]),
-            ({"text_font_size": 14}, [20, 21, 20, 3]),
-            ({"text_font": 9}, [20, 21, 20, 3]),
-            ({"cell_nrow": 4}, [10, 11, 11, 11, 10, 11, 3]),
+            ({"text_font_size": 14}, [20, 20, 20, 4]),
+            ({"text_font": 9}, [20, 20, 20, 4]),
+            ({"cell_nrow": 4}, [10, 10, 10, 10, 10, 10, 7]),
+            ({"cell_nrow": 1}, [40, 22]),
         ],
     )
     def test_wrapped_text(self, kwargs, expected):
@@ -93,10 +108,160 @@ class TestRowsPerPage:
         df = pl.DataFrame({"x": ["1\n2\n3"] * 26})
         assert count_rows(df=df) == [14, 14]
 
-    def test_page_with_few_lines_has_at_least_one_row(self):
-        page = rtf.RTFPage(nrow=2)
-        title = rtf.RTFTitle(text=["1", "2", "3"])
-        assert count_rows(df=numbers(3), rtf_page=page, rtf_title=title) == [2, 2, 2]
+    def test_cell_nrow_replaces_the_estimate(self):
+        df = pl.DataFrame({"x": ["1\n2\n3"] * 26})
+        assert count_rows(df=df, rtf_body=rtf.RTFBody(cell_nrow=1)) == [27]
+
+    def test_row_does_not_fit_on_the_page(self):
+        df = numbers(20).with_columns(
+            x=pl.when(pl.col("id") == 5).then(pl.lit("\n".join("12345"))).otherwise("x")
+        )
+        document = rtf.RTFDocument(
+            df=df, rtf_page=rtf.RTFPage(nrow=8), rtf_column_header=[HEADER]
+        )
+        assert [page[1:] for page in get_labels(document)] == [
+            ["1", "2", "3", "4"],
+            ["5", "6", "7"],
+            [str(i) for i in range(8, 15)],
+            [str(i) for i in range(15, 21)],
+        ]
+
+    def test_row_is_higher_than_a_page(self):
+        df = pl.DataFrame({"id": [1, 2, 3], "x": ["a", "\n".join("12345678"), "b"]})
+        document = rtf.RTFDocument(
+            df=df, rtf_page=rtf.RTFPage(nrow=5), rtf_column_header=[HEADER]
+        )
+        assert get_labels(document) == [["ID", "1"], ["ID", "2"], ["ID", "3"]]
+
+    def test_components_on_the_first_page(self):
+        page = rtf.RTFPage(
+            nrow=8, page_title="first", page_footnote="first", page_source="first"
+        )
+        document = rtf.RTFDocument(
+            df=numbers(12),
+            rtf_page=page,
+            rtf_title=rtf.RTFTitle(text=["1", "2"]),
+            rtf_column_header=[HEADER],
+            rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+            rtf_source=rtf.RTFSource(text="Source"),
+        )
+        assert count_lines(document) == [8, 8, 3]
+
+    def test_all_components_are_on_one_page(self):
+        def get_document(nrow: int, n: int = 3) -> rtf.RTFDocument:
+            return rtf.RTFDocument(
+                df=numbers(n),
+                rtf_page=rtf.RTFPage(nrow=nrow, page_title="first"),
+                rtf_title=rtf.RTFTitle(text=["1", "2", "3"]),
+                rtf_column_header=[HEADER],
+                rtf_footnote=rtf.RTFFootnote(text=["1", "2"]),
+            )
+
+        assert count_lines(get_document(9)) == [9]
+        assert count_lines(get_document(8)) == [5, 5]
+        # One row can not be moved to a page without the title
+        assert count_lines(get_document(7, n=1)) == [7]
+        with pytest.raises(ValueError, match="It is 6, but at least 7 lines are"):
+            get_document(6, n=1).rtf_encode()
+
+    def test_rows_are_moved_to_a_long_footnote(self):
+        def count(n: int) -> list[int]:
+            footnote = rtf.RTFFootnote(text=list("12345678"))
+            document = rtf.RTFDocument(
+                df=pl.DataFrame({"id": range(n)}),
+                rtf_page=rtf.RTFPage(nrow=10),
+                rtf_column_header=[],
+                rtf_footnote=footnote,
+            )
+            return count_lines(document)
+
+        assert count(2) == [10]
+        assert count(3) == [1, 10]
+        assert count(20) == [10, 8, 10]
+
+    def test_empty_line_is_counted(self):
+        document = rtf.RTFDocument(
+            df=numbers(20),
+            rtf_page=rtf.RTFPage(nrow=10),
+            rtf_title=rtf.RTFTitle(text=["Title", "", "a\n"]),
+            rtf_column_header=[HEADER],
+        )
+        assert count_lines(document) == [10, 10, 10, 10]
+
+    def test_labels_of_subline_by_are_counted(self):
+        df = pl.DataFrame({"s": ["S1\n(a)"] * 9 + ["S2"] * 2, "id": range(11)})
+        document = rtf.RTFDocument(
+            df=df,
+            rtf_page=rtf.RTFPage(nrow=8),
+            rtf_column_header=[],
+            rtf_body=rtf.RTFBody(subline_by="s"),
+        )
+        # There is the same space on all pages
+        assert count_lines(document) == [8, 5, 3]
+
+    def test_nrow_without_space_for_a_row(self):
+        document = rtf.RTFDocument(
+            df=numbers(3).with_columns(g=pl.lit("G"), s=pl.lit("S")),
+            rtf_page=rtf.RTFPage(nrow=8, page_footnote="first"),
+            rtf_title=rtf.RTFTitle(text=["1", "2", "3"]),
+            rtf_column_header=[HEADER],
+            rtf_body=rtf.RTFBody(page_by="g", subline_by="s"),
+            rtf_footnote=rtf.RTFFootnote(text=["1", "2"]),
+        )
+        message = (
+            r"Increase `nrow` of `RTFPage`. It is 8, but at least 9 lines are required "
+            r"for one row of the table and title \(3\), subline_by labels \(1\), "
+            r"column header \(1\), page_by labels \(1\), footnote \(2\)"
+        )
+        with pytest.raises(ValueError, match=message):
+            document.rtf_encode()
+
+    def test_no_page_has_more_lines_than_nrow(self):
+        random = Random(1)
+
+        def text(n: int = 3) -> str:
+            return "\n".join("a" * random.randint(1, n))
+
+        def get_table(first: int) -> pl.DataFrame:
+            n = random.randint(1, 30)
+            groups = sorted(random.choices("ABC", k=n))
+            labels = {group: f"{group}\n{text()}" for group in "ABC"}
+            return pl.DataFrame(
+                {
+                    "g": [labels[group] for group in groups],
+                    "id": range(first, first + n),
+                    "x": [text(4) for _ in range(n)],
+                }
+            )
+
+        for _ in range(60):
+            n_tables = random.choice([1, 1, 2, 3])
+            tables = [get_table(100 * i) for i in range(n_tables)]
+            nrow = random.randint(22, 30)
+            locations = {
+                name: random.choice(["first", "last", "all"])
+                for name in ("page_title", "page_footnote", "page_source")
+            }
+            document = rtf.RTFDocument(
+                df=tables,
+                rtf_page=rtf.RTFPage(nrow=nrow, **locations),
+                rtf_title=rtf.RTFTitle(text=[text(), text()]),
+                rtf_column_header=[
+                    [rtf.RTFColumnHeader(text=["ID", text()])] for _ in tables
+                ],
+                rtf_body=[
+                    rtf.RTFBody(
+                        **random.choice([{"page_by": "g"}, {"subline_by": "g"}])
+                    )
+                    for _ in tables
+                ],
+                rtf_footnote=rtf.RTFFootnote(text=text(), as_table=n_tables > 1),
+                rtf_source=rtf.RTFSource(text=text()),
+            )
+            pages = get_labels(document)
+            rows = [int(row) for page in pages for row in page if row.isdigit()]
+            assert rows == [row for table in tables for row in table["id"]]
+            assert max(count_lines(document)) <= nrow
 
 
 class TestSeveralTables:
@@ -115,13 +280,35 @@ class TestSeveralTables:
         document = self.document(tables, [HEADER, None, None])
         pages = get_labels(document)
 
-        assert [len(page) for page in pages] == [39, 38, 15]
+        assert [len(page) for page in pages] == [39, 39, 14]
         assert [row for page in pages for row in page] == [
             "ID",
             *(str(i) for i in range(1, 91)),
             "Footnote",
         ]
         assert document.rtf_encode().count("{\\f0 Title}") == 3
+
+    def test_title_of_the_first_table_is_on_each_page(self):
+        document = self.document(
+            [numbers(5), numbers(5, 6), numbers(5, 11)],
+            [HEADER, None, None],
+            rtf_page=rtf.RTFPage(nrow=8),
+        )
+        assert document.rtf_encode().count("{\\f0 Title}") == 3
+        assert count_lines(document) == [8, 8, 4]
+
+    def test_first_row_does_not_fit_below_the_last_table(self):
+        df = pl.DataFrame({"g": ["G"] * 2, "id": [6, 7]})
+        document = self.document(
+            [numbers(5), df],
+            [HEADER, None],
+            [rtf.RTFBody(), rtf.RTFBody(page_by="g")],
+            rtf_page=rtf.RTFPage(nrow=8),
+        )
+        assert get_labels(document) == [
+            ["ID", "1", "2", "3", "4", "5"],
+            ["G", "6", "7", "Footnote"],
+        ]
 
     def test_table_longer_than_a_page(self):
         tables = [numbers(10), numbers(90, 11), numbers(5, 101)]
@@ -160,22 +347,19 @@ class TestSeveralTables:
             )
             for row in output.split("\\trowd")[1:]
         ]
-        # Three rows are moved to the last page to make space for the footnote
-        assert [len(page) for page in get_labels(document)] == [7, 3, 4]
+        assert [len(page) for page in get_labels(document)] == [7, 7]
         assert [text for text, top, _ in rows if top] == [
             "ID",
             "1",
             "5",
             "7",
             "9",
-            "10",
         ]
         # There is a double line only at the end of the last table
         assert {text: bottom for text, _, bottom in rows if bottom} == {
             "4": "brdrs",
             "6": "brdrs",
             "8": "brdrs",
-            "9": "brdrs",
             "12": "brdrs",
             "Footnote": "brdrdb",
         }
@@ -229,6 +413,57 @@ class TestGroups:
         assert get_labels(document) == [
             ["A1", "1", "2", "B2", "3", "4", "A2", "5", "6", "B2", "7", "8"]
         ]
+
+    @pytest.mark.parametrize("pageby_row", ["column", "first_row"])
+    def test_groups_without_label_use_no_line(self, pageby_row):
+        def get_pages(label: str) -> list[list[str]]:
+            df = pl.DataFrame({"g": [label] * 6, "id": range(1, 7)})
+            document = rtf.RTFDocument(
+                df=df,
+                rtf_page=rtf.RTFPage(nrow=5),
+                rtf_column_header=[],
+                rtf_body=rtf.RTFBody(page_by="g", pageby_row=pageby_row),
+            )
+            return get_labels(document)
+
+        # One line of each page is reserved for a label
+        assert get_pages("-----") == [["1", "2", "3", "4"], ["5", "6"]]
+        first = {
+            "column": [["G", "1", "2", "3"], ["G", "4", "5", "6"]],
+            "first_row": [["1", "2", "3", "4"], ["1", "5", "6"]],
+        }
+        assert get_pages("G") == first[pageby_row]
+
+    def test_repeated_labels_of_several_columns_in_first_row(self):
+        df = pl.DataFrame(
+            {
+                "g": ["G1"] * 9,
+                "h": ["H1"] * 3 + ["H2"] * 6,
+                "id": range(1, 10),
+            }
+        )
+        document = rtf.RTFDocument(
+            df=df,
+            rtf_page=rtf.RTFPage(nrow=8),
+            rtf_column_header=[],
+            rtf_body=rtf.RTFBody(page_by=["g", "h"], pageby_row="first_row"),
+        )
+        # Row 1 is the label of G1 and H1, and row 4 is the label of H2
+        assert get_labels(document) == [
+            ["1", "2", "3", "4", "5", "6"],
+            ["1", "4", "7", "8", "9"],
+        ]
+
+    def test_repeated_label_has_the_attributes_of_its_group(self):
+        df = pl.DataFrame({"g": ["G"] * 9, "id": range(9)})
+        body = rtf.RTFBody(page_by="g", text_format=("b", *[""] * 8))
+        document = rtf.RTFDocument(
+            df=df,
+            rtf_page=rtf.RTFPage(nrow=6),
+            rtf_column_header=[],
+            rtf_body=body,
+        )
+        assert document.rtf_encode().count("{\\f0\\b G}") == 2
 
     def test_same_value_in_new_group(self):
         df = pl.DataFrame(

@@ -8,7 +8,13 @@ from rtflite import RTFDocument
 
 from ..dataframe import format_data
 from ..input import RTFBody, RTFColumnHeader
-from ..pagination.core import PageCounter, count_header_lines
+from ..pagination.core import (
+    PAGE_BY_LABELS,
+    PagePosition,
+    PageSpace,
+    count_header_lines,
+    count_subline_by_lines,
+)
 from ..pagination.processor import PageFeatureProcessor
 from ..pagination.strategies import PageContext, PaginationContext, StrategyRegistry
 from ..pagination.strategies.base import number_pages
@@ -24,6 +30,10 @@ from ..services.grouping_service import grouping_service
 from ..text_conversion import insert_page_numbers
 from .base import EncodingStrategy
 from .renderer import PageRenderer
+
+# Names of the lines that are not rows of a table
+_COLUMN_HEADER = "column header"
+_SUBLINE_BY_LABELS = "subline_by labels"
 
 
 class _Table(NamedTuple):
@@ -76,8 +86,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
     def _encode_tables(self, document: RTFDocument) -> list[str]:
         """Encode the tables of a document.
 
-        The tables are below each other, so the rows of all tables are counted together
-        to find the page breaks.
+        The tables are below each other, so the page breaks of a table depend on the
+        lines of the tables before it.
 
         Args:
             document: Document with one or several data frames
@@ -86,38 +96,21 @@ class UnifiedRTFEncoder(EncodingStrategy):
             List of RTF strings
         """
         tables = self._get_tables(document)
-        header_rows = [
-            sum(
-                count_header_lines(header, document.rtf_page.col_width or 0)
-                for header in table.headers
-            )
-            for table in tables
-        ]
-        additional_rows, last_page_rows = self.document_service.count_additional_rows(
-            document,
-            # Like in r2rtf, there is space for repeated labels on every page
-            max(
-                n_rows + len(table.body.page_by or [])
-                for n_rows, table in zip(header_rows, tables, strict=True)
-            ),
-        )
-        counter = PageCounter((document.rtf_page.nrow or 0) - additional_rows)
+        component_lines = self.document_service.count_component_lines(document)
+        position = PagePosition()
 
         pages: list[tuple[RTFDocument, PageContext]] = []
         for i, table in enumerate(tables):
             if table.body.subline_by or table.body.new_page:
-                counter.start_page()
-            if not counter.is_new_page:
-                # The space for column headers at the top of a page is reserved
-                counter.record(counter.add(header_rows[i]), header_rows[i])
+                position.start_page()
+            space = self._get_space(table, component_lines, i == len(tables) - 1)
             pages.extend(
                 (table.document, page)
-                for page in self._paginate(
-                    table,
-                    counter,
-                    additional_rows,
-                    last_page_rows if i == len(tables) - 1 else None,
-                )
+                for page in self._paginate(table, space, position)
+            )
+            # The next table is below the header and rows of this table
+            position.lines += (
+                space.components[_COLUMN_HEADER] + space.components[_SUBLINE_BY_LABELS]
             )
         number_pages([page for _, page in pages])
 
@@ -127,12 +120,46 @@ class UnifiedRTFEncoder(EncodingStrategy):
             chunks.extend(self.renderer.render(table_document, page))
         return chunks
 
+    @staticmethod
+    def _get_space(
+        table: _Table, component_lines: dict[str, int], is_last_table: bool
+    ) -> PageSpace:
+        """Get the lines on the pages of a table that are not available for its rows."""
+        body, page = table.body, table.document.rtf_page
+        locations: dict[str, str] = {
+            "title": page.page_title,
+            "subline": page.page_title,
+            "footnote": page.page_footnote,
+            "source": page.page_source,
+        }
+
+        def count(*names: str) -> dict[str, int]:
+            # The components of the last page do not belong to the other tables
+            return {
+                name: component_lines[name]
+                for name in names
+                if is_last_table or locations[name] != "last"
+            }
+
+        lines = {
+            **count("title", "subline"),
+            _SUBLINE_BY_LABELS: count_subline_by_lines(
+                table.df,
+                body.subline_by or [],
+                body,
+                page.width - sum(page.margin[:2]),
+            ),
+            _COLUMN_HEADER: sum(
+                count_header_lines(header, page.col_width) for header in table.headers
+            ),
+            # Like in r2rtf, there is space for repeated labels on every page
+            PAGE_BY_LABELS: len(body.page_by or []),
+            **count("footnote", "source"),
+        }
+        return PageSpace(nrow=page.nrow, components=lines, locations=locations)
+
     def _paginate(
-        self,
-        table: _Table,
-        counter: PageCounter,
-        additional_rows: int,
-        last_page_rows: int | None,
+        self, table: _Table, space: PageSpace, position: PagePosition
     ) -> list[PageContext]:
         """Divide a table into pages."""
         body, rtf_page = table.body, table.document.rtf_page
@@ -156,21 +183,22 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 rtf_page=rtf_page,
                 col_widths=col_widths,
                 table_attrs=attributes,
-                additional_rows_per_page=additional_rows,
-                additional_rows_last_page=last_page_rows,
                 removed_column_indices=[
                     i
                     for i, column in enumerate(df.columns)
                     if column not in displayed_df.columns
                 ],
-                counter=counter,
+                space=space,
+                position=position,
             )
         )
         if not pages:
             # The title and other components are displayed without data
+            if position.lines > space.available(first=position.page == 1, last=True):
+                position.start_page()
             return [
                 PageContext(
-                    page_number=counter.page,
+                    page_number=position.page,
                     data=displayed_df,
                     col_widths=col_widths,
                     table_attrs=attributes,

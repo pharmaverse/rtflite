@@ -58,6 +58,8 @@ output that was not as requested.
   each `page_by` and `subline_by` group must be together, and their values cannot be
   missing. Use `"-----"` for `page_by` groups without a label (#242).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
+- `RTFPage(nrow=...)` without space for one row of the table is an error. Before, each
+  page had more lines than `nrow` (#314).
 - Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
 
 ### Deprecations
@@ -85,7 +87,14 @@ These changes match the output of r2rtf for the same arguments.
 - Page breaks can be at other rows. All lines of titles, sublines, column headers,
   repeated labels, footnotes, and sources are counted. A footnote that is only on the
   last page does not take space on other pages. The number of lines of a row depends
-  on the font, font size, and indentation of its cells, and on `cell_nrow` (#241).
+  on the font, font size, and indentation of its cells (#241).
+- Pages do not have more lines than `nrow`, unless one row is higher than a page. Titles
+  and footnotes on the first page and `subline_by` labels are counted, and `cell_nrow`
+  replaces the estimated number of lines (#314).
+- Line breaks and long text are counted in all text, such as column headers, titles,
+  footnotes, and labels. Line breaks that are not displayed because of
+  `text_convert=False` are not counted (#315).
+- A `page_by` group with the label `"-----"` uses no line of the page (#295).
 - Documents with several data frames have page breaks with a title, column header, and
   borders on each page. Before, the tables could be longer than a page (#240).
 - `new_page=True` displays the `page_by` value above each group and removes the column

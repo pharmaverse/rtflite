@@ -35,15 +35,6 @@ KNOWN_DIFFERENCES = [
         r2rtf=r"(?<=\\row\\pard\n)\\paperw.*\n\\margl.*\n",
         rtflite="",
     ),
-    KnownDifference(
-        "r2rtf has no title on the pages after the first page of several tables",
-        snapshots="test_pagination_parity/several_tables",
-        r2rtf=r"(\\page\{.*\n\\paperw.*\n\\margl.*\n)(?!.*Title)",
-        rtflite=(
-            r"\1{\\pard\\hyphpar\\sb180\\sa180\\fi0\\li0\\ri0\\qc\\fs24"
-            r"{\\f0 Title}\\par}\n"
-        ),
-    ),
 ]
 
 

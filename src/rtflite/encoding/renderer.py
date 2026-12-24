@@ -204,7 +204,7 @@ class PageRenderer:
                     page_width=document.rtf_page.col_width or 8.5,
                     rtf_body_attrs=document.rtf_body,
                     col_idx=document.df.columns.index(column),
-                    row_idx=label.get("row", label.get("absolute_row", 0)),
+                    row_idx=label["group_rows"][column],
                 )
             )
         return elements

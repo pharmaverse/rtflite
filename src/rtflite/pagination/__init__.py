@@ -1,4 +1,4 @@
-from .core import PageBreakCalculator, RTFPagination
+from .core import PageBreakCalculator, PagePosition, PageSpace, RTFPagination
 from .strategies import (
     PageContext,
     PaginationContext,
@@ -8,6 +8,8 @@ from .strategies import (
 
 __all__ = [
     "PageBreakCalculator",
+    "PagePosition",
+    "PageSpace",
     "RTFPagination",
     "PageContext",
     "PaginationContext",

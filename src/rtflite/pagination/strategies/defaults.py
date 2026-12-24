@@ -28,7 +28,7 @@ class DefaultPaginationStrategy(PaginationStrategy):
             self._add_labels(context, metadata, page)
             pages.append(page)
 
-        if context.counter is None:
+        if context.position is None:
             # Otherwise the pages of all tables are numbered together
             number_pages(pages)
         return pages
@@ -57,10 +57,12 @@ class DefaultPaginationStrategy(PaginationStrategy):
             table_attrs=context.table_attrs,
             removed_column_indices=context.removed_column_indices,
             additional_rows_per_page=context.additional_rows_per_page,
-            additional_rows_last_page=context.additional_rows_last_page,
             new_page=body.new_page,
             first_row_header=body.pageby_row == "first_row",
-            counter=context.counter,
+            repeat_labels=body.pageby_header,
+            label_attrs=body,
+            space=context.space,
+            position=context.position,
         )
 
     def _add_labels(

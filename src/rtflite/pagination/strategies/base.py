@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ...attributes import TableAttributes
 from ...input import RTFBody, RTFPage
-from ..core import PageCounter
+from ..core import PagePosition, PageSpace
 
 
 class PageContext(BaseModel):
@@ -70,11 +70,15 @@ class PaginationContext(BaseModel):
     rtf_page: RTFPage
     col_widths: list[float]
     table_attrs: TableAttributes | None
-    additional_rows_per_page: int = 0
-    additional_rows_last_page: int | None = None
+    additional_rows_per_page: int = Field(
+        default=0, description="Lines on every page that are not rows, without `space`"
+    )
     removed_column_indices: list[int] | None = None
-    counter: PageCounter | None = Field(
-        default=None, description="Pages of the tables before this one"
+    space: PageSpace | None = Field(
+        default=None, description="Lines of each component on a page"
+    )
+    position: PagePosition | None = Field(
+        default=None, description="End of the tables before this one"
     )
 
 
