@@ -60,20 +60,11 @@ class Utils:
         ]
 
     @staticmethod
-    def _get_color_index(color: str, used_colors=None) -> int:
-        """Get the index of a color in the color table."""
-        if not color:
-            return 0  # Default color
+    def _get_color_index(color: str) -> int:
+        """Get the index of a color in the color table of the current document."""
+        from .services.color_service import color_service
 
-        from .services.color_service import ColorValidationError, color_service
-
-        try:
-            # If no explicit used_colors provided, the color service
-            # will uses document context
-            return color_service.get_rtf_color_index(color, used_colors)
-        except ColorValidationError:
-            # Invalid color name - return default
-            return 0
+        return color_service.get_rtf_color_index(color)
 
 
 class TextContent(BaseModel):

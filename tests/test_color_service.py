@@ -1,8 +1,17 @@
 """Tests for the color service functionality."""
 
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import polars as pl
 import pytest
 
-from rtflite.services.color_service import ColorService, ColorValidationError
+from rtflite import RTFBody, RTFDocument
+from rtflite.services.color_service import (
+    ColorService,
+    ColorValidationError,
+    color_service,
+)
 
 
 class TestColorService:
@@ -214,6 +223,42 @@ class TestColorValidationInAttributes:
         assert "Invalid border color: 'invalidcolor'" in str(exc_info.value)
 
 
+def test_documents_in_threads():
+    """The colors of a document do not depend on other documents."""
+    colors = ["red", "blue", "darkgreen", "orange", "black", "", "navy", "gold"]
+    documents = [
+        RTFDocument(
+            df=pl.DataFrame({"a": [f"{i}"] * 200, "b": [color] * 200}),
+            rtf_body=RTFBody(text_color=[[color, ""]], border_color_left=[[color]]),
+        )
+        for i, color in enumerate(colors)
+    ]
+    expected = [document.rtf_encode() for document in documents]
+
+    interval = sys.getswitchinterval()
+    sys.setswitchinterval(1e-5)
+    try:
+        with ThreadPoolExecutor(len(documents)) as executor:
+            for _ in range(3):
+                output = list(executor.map(RTFDocument.rtf_encode, documents))
+                assert output == expected
+    finally:
+        sys.setswitchinterval(interval)
+
+
+def test_nested_documents():
+    """A document can be encoded while another one is encoded."""
+    documents = [
+        RTFDocument(df=pl.DataFrame({"a": ["x"]}), rtf_body=RTFBody(text_color=color))
+        for color in ("red", "blue")
+    ]
+    with color_service.document_context(documents[0]):
+        colors = color_service.document_colors
+        documents[1].rtf_encode()
+        assert color_service.document_colors == colors == ["red"]
+    assert color_service.document_colors is None
+
+
 class TestConditionalColorTable:
     """Test conditional color table generation."""
 
@@ -245,7 +290,8 @@ class TestConditionalColorTable:
         )
         assert color_service.get_rtf_color_index("black", ["black", "orange"]) == 1
         assert color_service.get_rtf_color_index("orange", ["black", "orange"]) == 2
-        assert color_service.get_rtf_color_index("black", ["orange"]) == 0
+        with pytest.raises(ColorValidationError, match="'black' is not in the color"):
+            color_service.get_rtf_color_index("black", ["orange"])
 
     def test_needs_color_table(self):
         """Test the needs_color_table helper method."""
@@ -302,13 +348,19 @@ class TestConditionalColorTable:
         rtf_no_colors = doc_no_colors.rtf_encode()
         assert "\\colortbl" not in rtf_no_colors
 
-        # Document with only black/empty colors
+        # Document with only empty colors
         doc_default_colors = RTFDocument(
             df=pl.DataFrame({"col": ["test"]}),
-            rtf_body=RTFBody(text_color="black", border_color_left=[[""]]),
+            rtf_body=RTFBody(text_color="", border_color_left=[[""]]),
         )
         rtf_default_colors = doc_default_colors.rtf_encode()
         assert "\\colortbl" not in rtf_default_colors
+
+        # Black is not the default color, which can be white on a dark background
+        doc_black = RTFDocument(
+            df=pl.DataFrame({"col": ["test"]}), rtf_body=RTFBody(text_color="black")
+        )
+        assert "{\\colortbl;\n\\red0\\green0\\blue0;" in doc_black.rtf_encode()
 
         # Document with actual colors
         doc_with_colors = RTFDocument(

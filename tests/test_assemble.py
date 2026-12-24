@@ -10,6 +10,7 @@ from PIL import Image
 
 import rtflite as rtf
 from rtflite import assemble_docx, assemble_rtf, concatenate_docx
+from rtflite.services.color_service import color_service
 
 
 @pytest.fixture
@@ -180,6 +181,36 @@ class TestAssembleRtf:
             ("", "3"),
             ("\\cf1", "4"),
         ]
+
+    def test_colors_of_files_without_a_color_table(self, tmp_path):
+        """A file of r2rtf with only black text has the number 24, but no table."""
+        black, red = tmp_path / "black.rtf", tmp_path / "red.rtf"
+        black.write_text("{\\rtf1{\\cf24 black}\\cf0 a \\\\cf24 b\\par}")
+        write_table(red, "Title", "red")
+        text = write_table(tmp_path / "all.rtf", "Title", "red").read_text()
+        all_colors = color_service.generate_rtf_color_table()
+        text = re.sub(
+            r"\{\\colortbl.*?\}\n", lambda _: all_colors, text, flags=re.DOTALL
+        )
+        (tmp_path / "all.rtf").write_text(text.replace("\\cf1 ", "\\cf552 "))
+
+        output = tmp_path / "output.rtf"
+        for files, number in (
+            (["black"], 0),
+            (["black", "red"], 0),
+            (["red", "black"], 0),
+            (["black", "all"], 24),
+            (["all", "red", "black"], 24),
+            (["red", "all", "black"], 0),
+        ):
+            assemble_rtf([tmp_path / f"{name}.rtf" for name in files], output)
+            text = output.read_text()
+            assert f"{{\\cf{number} black}}\\cf0 a \\\\cf24 b" in text
+            numbers = set(re.findall(r"\\cf(\d+) Title", text))
+            table = text.partition("{\\colortbl")[2].partition("}")[0].split(";")
+            assert {table[int(x)].strip() for x in numbers} == (
+                {"\\red255\\green0\\blue0"} if len(files) > 1 else set()
+            )
 
     def test_colors_of_cells(self, tmp_path):
         body = rtf.RTFBody(border_color_left="blue", text_background_color="green")

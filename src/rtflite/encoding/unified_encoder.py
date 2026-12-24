@@ -235,11 +235,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
         document = resolve_document(document)
 
         # Color indices depend on the color table of the document being encoded
-        color_service.set_document_context(document)
-        try:
+        with color_service.document_context(document):
             return self._encode_document(document)
-        finally:
-            color_service.clear_document_context()
 
     def _encode_document(self, document: Any) -> str:
         """Encode the document based on its content type."""

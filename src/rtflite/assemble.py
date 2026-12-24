@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 
 from .attributes import from_numpy
 from .paths import get_output_path
+from .services.color_service import color_service
 
 if TYPE_CHECKING:  # pragma: no cover
     from docx.document import Document as DocxDocument
@@ -107,18 +108,28 @@ def assemble_rtf(
 
     fonts: dict[int, str] = {}
     colors: list[str] = []
+    numbers = [
+        (
+            {
+                number: _add_font(fonts, number, font)
+                for number, font in file.fonts.items()
+            },
+            [
+                _add_color(colors, number, color)
+                for number, color in enumerate(file.colors)
+            ],
+        )
+        for file in files
+    ]
+    # A file of r2rtf with only black text has the number of black in the table of all
+    # colors, but no color table
+    all_colors = _split_colors(color_service.generate_rtf_color_table())
+    has_all_colors = colors[: len(all_colors)] == all_colors
+
     destinations: set[str] = set()
     sections: list[str] = []
-    for file in files:
-        font_numbers = {
-            number: _add_font(fonts, number, font)
-            for number, font in file.fonts.items()
-        }
-        color_numbers = [
-            _add_color(colors, number, color)
-            for number, color in enumerate(file.colors)
-        ]
-        text = _update_section(file, font_numbers, color_numbers)
+    for file, (font_numbers, color_numbers) in zip(files, numbers, strict=True):
+        text = _update_section(file, font_numbers, color_numbers, has_all_colors)
         if sections:
             text = _add_paragraphs_before_table(text)
 
@@ -194,6 +205,12 @@ def _iterate_groups(text: str) -> Iterator[str]:
         position = text.find("{", end)
 
 
+def _split_colors(table: str) -> list[str]:
+    """Get the colors of a color table."""
+    colors = table.strip().removeprefix("{\\colortbl").removesuffix("}")
+    return [color.strip() for color in colors.split(";")[:-1]]
+
+
 def _read_rtf(path: Path) -> _Rtf:
     text = path.read_text(encoding="utf-8").strip()
     try:
@@ -215,10 +232,7 @@ def _read_rtf(path: Path) -> _Rtf:
                 if match := re.match(r"\\f(\d+)", font):
                     fonts[int(match[1])] = font[match.end() :].rstrip()
         elif group.startswith("{\\colortbl"):
-            colors = [
-                color.strip()
-                for color in group.removeprefix("{\\colortbl")[:-1].split(";")[:-1]
-            ]
+            colors = _split_colors(group)
         else:
             groups.append(group)
 
@@ -273,6 +287,10 @@ def _add_color(colors: list[str], number: int, color: str) -> int:
     """Add a color to the color table, and get its number."""
     if number < len(colors) and colors[number] == color:
         return number
+    # The table of the first file with colors does not change
+    if number == len(colors):
+        colors.append(color)
+        return number
     if color not in colors:
         colors.append(color)
     return colors.index(color)
@@ -285,7 +303,10 @@ def _get_section_settings(file: _Rtf) -> str:
 
 
 def _update_section(
-    file: _Rtf, font_numbers: dict[int, int], color_numbers: list[int]
+    file: _Rtf,
+    font_numbers: dict[int, int],
+    color_numbers: list[int],
+    has_all_colors: bool,
 ) -> str:
     """Use the font and color tables of the output, and settings of a section."""
     section_settings = _get_section_settings(file)
@@ -307,6 +328,8 @@ def _update_section(
             number = font_numbers.get(number, number)
         elif 0 <= number < len(color_numbers):
             number = color_numbers[number]
+        elif not has_all_colors:
+            number = 0  # The default color, and not a color of another file
         return f"\\{name}{number}{space}"
 
     return _CONTROLLED.sub(replace, file.text).strip()

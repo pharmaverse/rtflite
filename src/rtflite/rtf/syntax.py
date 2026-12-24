@@ -6,6 +6,16 @@ from collections.abc import Sequence
 from ..core.constants import RTFConstants
 
 
+def has_control_word(text: str, word: str) -> bool:
+    """Check if RTF text has a control word, and not only its displayed name.
+
+    Args:
+        text: RTF text, where two backslashes are a displayed backslash
+        word: Regular expression of the control word without the backslash
+    """
+    return re.search(rf"(?<!\\)(?:\\\\)*\\{word}", text) is not None
+
+
 class RTFSyntaxGenerator:
     """Central RTF syntax generator for common RTF operations."""
 
@@ -32,7 +42,8 @@ class RTFSyntaxGenerator:
                 font_types["name"],
                 strict=True,
             )
-            if name != "SimSun" or re.search(rf"{re.escape(code)}(?![0-9])", content)
+            if name != "SimSun"
+            or (code in content and has_control_word(content, rf"{code[1:]}(?![0-9])"))
         ]
         return f"{RTFConstants.Control.FONT_TABLE_START}{''.join(fonts)}}}"
 

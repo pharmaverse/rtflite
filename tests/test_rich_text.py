@@ -171,6 +171,8 @@ class TestTheme:
             ({".alert": {"font": 12}}, "font"),
             ({".alert": {"font": True}}, "not a boolean"),
             ({".alert": {"font_size": 0}}, "font_size"),
+            ({".alert": {"font_size": "9"}}, "Expected a number, got '9'"),
+            ({".alert": {"font_size": True}}, "Expected a number, got True"),
             ({".alert": {"font_size": 0.2}}, "font_size"),
             ({".alert": {"font_size": float("inf")}}, "font_size"),
             ({".alert": {"font_size": float("nan")}}, "font_size"),
@@ -278,11 +280,27 @@ class TestDocument:
         output = rtf.RTFDocument(df=pl.DataFrame({"a": ["x"]}), **kwargs).rtf_encode()
         assert color_of(output, "only") == RED
 
-    def test_unknown_color_name_is_left_unchanged(self):
-        text = "\\cf<nocolor> x"
+    @pytest.mark.parametrize(
+        "text",
+        ["Use \\cf<red> for red", "\\cb<blue> x", "\\cf<nocolor> x", "\\{\\cf<red> x"],
+    )
+    def test_displayed_text_is_no_reference(self, text):
         output = rtf.RTFDocument(df=pl.DataFrame({"a": [text]})).rtf_encode()
-        assert text in output
+        assert text.replace("\\c", "\\\\c") in output
         assert "\\colortbl" not in output
+
+    def test_group_with_unknown_color_name_is_displayed(self):
+        text = "{\\cf<nocolor> x}"
+        output = rtf.RTFDocument(df=pl.DataFrame({"a": [text]})).rtf_encode()
+        assert "\\{\\\\cf<nocolor> x\\}" in output
+
+    @pytest.mark.parametrize("edit", [(" ", ""), ("High", "7"), ("{\\", "{\\b\\")])
+    def test_edited_result_has_colors(self, edit):
+        """The space after a control word is not needed after the name of a color."""
+        text = rtf.rich_text("{.alert High}", ALERT).replace(*edit)
+        output = rtf.RTFDocument(df=pl.DataFrame({"a": [text]})).rtf_encode()
+        expected = re.sub(r"<[a-z]+>", "1", text)
+        assert f"{{\\f0 {expected}}}\\cell" in output
 
     def test_colors_are_collected_once(self, monkeypatch):
         calls = []
@@ -350,7 +368,7 @@ class TestDocument:
         document.rtf_body.text_format[0][0] = "invalid"
         with pytest.raises(ValueError):
             document.rtf_encode()
-        assert color_service._current_document_colors is None
+        assert color_service.document_colors is None
 
 
 def get_visible_text(text: str) -> str:

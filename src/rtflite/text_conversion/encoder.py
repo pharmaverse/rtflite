@@ -8,7 +8,7 @@ and RTF control words. Everything else is written so that it is displayed as is.
 import re
 
 from ..core.constants import RTFConstants
-from ..rich_text import resolve_rich_text_colors
+from ..rich_text import COLOR_SPAN, match_color_reference
 from .converter import TextConverter
 
 # RTF control words that are useful in a text value. Words that define the structure
@@ -45,9 +45,6 @@ _CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
 
 # Escaped characters, special spaces and hyphens, and characters by code
 _CONTROL_SYMBOL = re.compile(r"\\(?:[\\{}~_-]|'[0-9A-Fa-f]{2})")
-
-# References to colors by name, which are written by `rich_text()`
-_COLOR_REFERENCE = re.compile(r"\\(?:cf|chcbpat|cb)<[a-z]+[0-9]*>")
 
 _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
 
@@ -125,6 +122,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     output: list[str] = []
     braces: list[tuple[int, bool]] = []  # Index in the output, and if it is a group
     is_markup = False  # Whether the last part of the text was markup
+    colors_end = 0  # End of the control words of `rich_text()`, such as `\cf<red>`
     position = 0
 
     while position < len(text):
@@ -133,6 +131,8 @@ def encode_text(text: str, convert: bool = True) -> str:
 
         if character == "{":
             braces.append((len(output), follows_markup))
+            if span := COLOR_SPAN.match(text, position):
+                colors_end = span.end()
             output.append("\\{")
             position += 1
             continue
@@ -158,7 +158,9 @@ def encode_text(text: str, convert: bool = True) -> str:
             encoded, end = "\\\\*", position + 2
         elif character == "\\" and (symbol := _CONTROL_SYMBOL.match(text, position)):
             encoded, end = symbol.group(), symbol.end()
-        elif character == "\\" and (match := _match_control_word(text, position)):
+        elif character == "\\" and (
+            match := _match_control_word(text, position, position < colors_end)
+        ):
             encoded, end = match
             is_markup = starts_group = True
         else:
@@ -224,10 +226,12 @@ def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     return None
 
 
-def _match_control_word(text: str, position: int) -> tuple[str, int] | None:
-    """Encode the RTF control word at a position of the text."""
-    if match := _COLOR_REFERENCE.match(text, position):
-        return resolve_rich_text_colors(match.group()), match.end()
+def _match_control_word(
+    text: str, position: int, has_colors: bool
+) -> tuple[str, int] | None:
+    """Encode the RTF control word, or a reference to a color, at a position."""
+    if has_colors and (color := match_color_reference(text, position)):
+        return color
 
     match = _CONTROL_WORD.match(text, position)
     if match and (match[1] in _ALLOWED_WORDS or _has_number(match)):
