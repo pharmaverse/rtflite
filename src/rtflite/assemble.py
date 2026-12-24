@@ -532,12 +532,12 @@ def _coerce_landscape_flags(
 def _set_section_orientation(section: "Section", landscape: bool) -> None:
     """Set section orientation and swap dimensions if needed."""
     from docx.enum.section import WD_ORIENT  # type: ignore
+    from docx.shared import Twips  # type: ignore
 
     section.orientation = WD_ORIENT.LANDSCAPE if landscape else WD_ORIENT.PORTRAIT
-    width, height = section.page_width, section.page_height
-    if width is None or height is None:
-        return
-
+    # The default page size is Letter, as in `RTFPage`
+    width = section.page_width or Twips(12240)
+    height = section.page_height or Twips(15840)
     if (landscape and width < height) or (not landscape and width > height):
         section.page_width, section.page_height = height, width
 
@@ -655,12 +655,15 @@ def _append_document(
     before = target.sections[:n_sections]
     section = target.sections[n_sections]
     section.start_type = WD_SECTION.NEW_PAGE
-    for page in ("", "first_page_", "even_page_"):
-        for name in (f"{page}header", f"{page}footer"):
+    for kind in ("header", "footer"):
+        names = [f"{page}{kind}" for page in ("", "first_page_", "even_page_")]
+        if all(
+            getattr(x, name).is_linked_to_previous for x in before for name in names
+        ):
+            continue
+        for name in names:
             header = getattr(section, name)
-            if header.is_linked_to_previous and not all(
-                getattr(x, name).is_linked_to_previous for x in before
-            ):
+            if header.is_linked_to_previous:
                 header.is_linked_to_previous = False
                 _set_minimum_height(header.paragraphs[0]._p)
 

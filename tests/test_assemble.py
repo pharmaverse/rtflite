@@ -486,8 +486,8 @@ class TestConcatenateDocxContent:
     def write(path, *, color=None, header=None, link=None, table=False, margin=1.0):
         import docx
         from docx.opc.constants import RELATIONSHIP_TYPE
-        from docx.oxml import OxmlElement
         from docx.oxml.ns import qn
+        from docx.oxml.shared import OxmlElement
         from docx.shared import Inches
 
         document = docx.Document()
@@ -637,6 +637,7 @@ class TestConcatenateDocxContent:
             for start in (0, 3, 7):
                 portrait, landscape_section = list(sections)[start : start + 2]
                 assert portrait.page_width.inches == 8.5
+                assert portrait.different_first_page_header_footer
                 (header,) = portrait.header.paragraphs
                 assert header.text == "Header"
                 assert header.paragraph_format.line_spacing is None
@@ -646,7 +647,11 @@ class TestConcatenateDocxContent:
             for start in (2, 6):
                 section = sections[start]
                 assert section.page_width.inches == (11 if landscape else 8.5)
-                for header in (section.header, section.first_page_header):
+                for header in (
+                    section.header,
+                    section.first_page_header,
+                    section.even_page_header,
+                ):
                     (paragraph,) = header.paragraphs
                     assert paragraph.text == ""
                     assert paragraph.paragraph_format.line_spacing.pt == 1
@@ -657,6 +662,19 @@ class TestConcatenateDocxContent:
         _, sections = self.get_sections(output)
         assert len(sections) == 5
         assert sections[3].start_type == WD_SECTION.NEW_PAGE
+
+        # A file without a page size
+        document = docx.Document()
+        document.element.body.remove(document.element.body[-1])
+        document.save(str(tmp_path / "none.docx"))
+        output = concatenate_docx(
+            [tmp_path / "one.docx", tmp_path / "none.docx"],
+            tmp_path / "all.docx",
+            landscape=[False, True],
+        )
+        _, sections = self.get_sections(output)
+        assert sections[1].page_width.inches == 11
+        assert sections[1].page_height.inches == 8.5
 
     @pytest.mark.requires("docx")
     def test_empty_paragraph_between_sections(self, tmp_path):
@@ -679,7 +697,7 @@ class TestConcatenateDocxContent:
     @pytest.mark.requires("docx")
     def test_content_that_cannot_be_copied(self, tmp_path):
         import docx
-        from docx.oxml import OxmlElement
+        from docx.oxml.shared import OxmlElement
 
         first = self.write(tmp_path / "1.docx")
         output = tmp_path / "all.docx"

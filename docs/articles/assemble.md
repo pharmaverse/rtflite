@@ -165,9 +165,13 @@ Each file keeps its text, pictures, page header, page footer, page size, and
 margins. The page direction is the one of the argument `landscape`, unless a
 file has portrait and landscape pages. Page numbers continue from the file before.
 
-The function is for files of `write_docx`. In files of other programs, styles are the
-ones of the first file, and footnotes, endnotes, comments, and lists without a list
-style in the second or a later file are an error.
+The function is for files of `write_docx`. Files of other programs can have other
+content:
+
+- Styles are the ones of the first file. Text with a style that the first file does
+  not have is displayed without it, for example a list without its bullets.
+- Footnotes, endnotes, comments, and lists without a list style are an error if they
+  are in the text of the second or a later file.
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 portrait_files = [
