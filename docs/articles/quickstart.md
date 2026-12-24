@@ -311,6 +311,7 @@ When `text_convert = True` (default for titles and data):
 - `\\alpha` converts to \u03b1 (Greek alpha)
 - `\\beta` converts to \u03b2 (Greek beta)
 - `a_b` converts to subscript format (a subscript b)
+- `^` and `_` apply to the rest of the text, also after a line break. Use braces to end them, as in `kg/m{^2} (n)`
 
 When `text_convert = False`:
 - LaTeX patterns like `a_b` remain unchanged as literal text

@@ -239,7 +239,8 @@ def test_numbers_after_control_words(r_snapshot):
     # text <- c(
     #   "LS mean\\line-0.53", "Drug A\\line10 mg", "18\\endash64 years", "10\\super9/L",
     #   "Week\\tab12", "\\b1 a\\b0 b", "\\line 10",
-    #   "\\line1\\totalpage\\line\\totalpage"
+    #   "\\line1\\totalpage\\line\\totalpage", "x\\line-.5", "x\\tab-NA",
+    #   "10\\super 9\\super0 L", "a\\sub0.5"
     # )
     # data.frame(x = text) |>
     #   rtf_title(text) |>
@@ -259,6 +260,10 @@ def test_numbers_after_control_words(r_snapshot):
         "\\b1 a\\b0 b",
         "\\line 10",
         "\\line1\\totalpage\\line\\totalpage",
+        "x\\line-.5",
+        "x\\tab-NA",
+        "10\\super 9\\super0 L",
+        "a\\sub0.5",
     ]
     document = rtf.RTFDocument(
         df=pl.DataFrame({"x": text}),
@@ -304,7 +309,8 @@ def test_line_breaks_without_conversion(r_snapshot):
     # ```{r, line_breaks_without_conversion}
     # library(r2rtf)
     # text <- "first\nsecond"
-    # data.frame(g = text, a = c(text, "a \nb\n", "\\b\na\r\nb\n\nc")) |>
+    # a <- c(text, "a \nb\n", "\\b\na\r\nb\n\nc", "a{\n\\b b\n}c")
+    # data.frame(g = text, a = a) |>
     #   rtf_page_header(text, text_convert = FALSE) |>
     #   rtf_title(text, text_convert = FALSE) |>
     #   rtf_subline(text, text_convert = FALSE) |>
@@ -330,7 +336,10 @@ def test_line_breaks_without_conversion(r_snapshot):
     }
     document = rtf.RTFDocument(
         df=pl.DataFrame(
-            {"g": text, "a": [text, "a \nb\n", "\\b\na\r\nb\n\nc"]},
+            {
+                "g": text,
+                "a": [text, "a \nb\n", "\\b\na\r\nb\n\nc", "a{\n\\b b\n}c"],
+            },
         ),
         rtf_body=rtf.RTFBody(page_by="g", text_convert=False),
         rtf_footnote=rtf.RTFFootnote(text=[text, "third"], text_convert=False),
@@ -1275,7 +1284,7 @@ def test_footnote_lines_with_formats(r_snapshot):
     # library(r2rtf)
     # text <- c(
     #   "BSA (m^2)", "\u2265 {^a} text", "H_0: x", "\\b bold", "\\b a\\b0  b",
-    #   "\\fs12 a", "CI: y"
+    #   "\\fs12 a", "CI: y", "\\i a", "b^2", "c\\i0  d"
     # )
     # data.frame(a = "v") |>
     #   rtf_body() |>
@@ -1294,6 +1303,9 @@ def test_footnote_lines_with_formats(r_snapshot):
         "\\b a\\b0  b",
         "\\fs12 a",
         "CI: y",
+        "\\i a",
+        "b^2",
+        "c\\i0  d",
     ]
     document = rtf.RTFDocument(
         df=pl.DataFrame({"a": ["v"]}),

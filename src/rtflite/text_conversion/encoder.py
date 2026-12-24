@@ -53,8 +53,9 @@ _OTHER_FORMATS = (
 _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
 _SWITCHES = frozenset(_CONTROL_WORDS_WITH_SWITCH.split())
-# The other words never have a number. The placeholders for page numbers are not RTF
-_WORDS_WITHOUT_NUMBER = _ALLOWED_WORDS - _SWITCHES - {"pgnhardcoding", "totalpage"}
+_PLACEHOLDER_WORDS = {"pgnhardcoding", "totalpage"}  # Page numbers, which are not RTF
+# The other words never have a number
+_WORDS_WITHOUT_NUMBER = _ALLOWED_WORDS - _SWITCHES - _PLACEHOLDER_WORDS
 _FORMATS = _SWITCHES.union(_OTHER_FORMATS.split()) - {"hyphpar"}
 
 # A space after a control word is part of it, and not displayed
@@ -66,10 +67,12 @@ _CONTROL_SYMBOL = re.compile(r"\\(?:[\\{}~_-]|'[0-9A-Fa-f]{2})")
 _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
 
 # Line ends between two words, which would be joined, because programs ignore line ends
-# in RTF code. The code of a picture is matched as well, because its line ends are not
+# in RTF code. There is no word before them at the start of a group, and none after them
+# at its end. The code of a picture is matched as well, because its line ends are not
 # text
 _LINE_END = re.compile(
-    r"(\{\\pict(?![a-z])[^{}]*)|(?<=[^ \t\r\n])[\r\n]*\n[\r\n]*(?=[^ \t\r\n])"
+    r"(\{\\pict(?![a-z])[^{}]*)"
+    r"|(?<=[^ \t\r\n])(?<!(?<!\\)\{)[\r\n]*\n[\r\n]*(?=[^ \t\r\n}])"
 )
 
 # LaTeX accents are combining characters, which are displayed on the character before
@@ -228,7 +231,8 @@ def join_lines(lines: Sequence[str], start: str) -> str:
     r"""Join encoded lines with line breaks.
 
     The lines are in one group, so a format such as `\super` would continue in the lines
-    below. A line is a group if the formats at its end are not those at its start.
+    below. A line is a group if it does not end with the formats at its start, unless a
+    line below switches the format off, as in `["\\i a", "b\\i0"]`.
 
     Args:
         lines: Encoded lines of text.
@@ -238,13 +242,35 @@ def join_lines(lines: Sequence[str], start: str) -> str:
         RTF code of the lines.
     """
     *above, last = lines
-    above = [
-        line
-        if _get_end_format(f"{start} {line}") == _get_end_format(start)
-        else f"{{{line}}}"
-        for line in above
-    ]
-    return "\\line ".join([*above, last])
+    before = _get_end_format(start)
+    result = []
+    for i, line in enumerate(above, start=1):
+        after = _get_end_format(f"{start} {line}")
+        changed = {
+            kind for kind in before | after if before.get(kind) != after.get(kind)
+        }
+        if changed and not any(
+            kind in changed
+            and word != after.get(kind, "")
+            and word in ("", before.get(kind))
+            for kind, word in _get_first_format(" ".join(lines[i:])).items()
+        ):
+            line = f"{{{line}}}"
+        result.append(line)
+    return "\\line ".join([*result, last])
+
+
+def _get_format(token: re.Match[str]) -> tuple[str, str] | None:
+    r"""Get the kind of a format, and its control word if it is not switched off."""
+    word, number = token.groups()
+    if word not in _FORMATS:
+        return None
+    # These words replace each other
+    kind = "ul" if word.startswith("ul") else word
+    kind = "super" if word in ("sub", "nosupersub") else kind
+    # Not all programs switch the format off for `\super0`
+    is_off = number == "0" and word not in ("f", "super", "sub")
+    return kind, "" if is_off or word in ("ulnone", "nosupersub") else token[0]
 
 
 def _get_end_format(rtf: str) -> dict[str, str]:
@@ -255,20 +281,27 @@ def _get_end_format(rtf: str) -> dict[str, str]:
     """
     groups: list[dict[str, str]] = [{}]
     for token in _RTF_TOKEN.finditer(rtf):
-        word, number = token.groups()
         if token[0] == "{":
             groups.append(groups[-1].copy())
         elif token[0] == "}":
             groups.pop()
-        elif word in _FORMATS:
-            # These words replace each other
-            kind = "ul" if word.startswith("ul") else word
-            kind = "super" if word in ("sub", "nosupersub") else kind
-            groups[-1].pop(kind, None)
-            is_off = number == "0" and word != "f"
-            if not is_off and word not in ("ulnone", "nosupersub"):
-                groups[-1][kind] = token[0]
-    return groups[-1]
+        elif format_ := _get_format(token):
+            groups[-1][format_[0]] = format_[1]
+    return {kind: word for kind, word in groups[-1].items() if word}
+
+
+def _get_first_format(rtf: str) -> dict[str, str]:
+    r"""Get the first control word of each kind of format that is not in a group.
+
+    It is empty if the format is switched off.
+    """
+    formats: dict[str, str] = {}
+    depth = 0
+    for token in _RTF_TOKEN.finditer(rtf):
+        depth += (token[0] == "{") - (token[0] == "}")
+        if depth == 0 and (format_ := _get_format(token)):
+            formats.setdefault(*format_)
+    return formats
 
 
 def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
@@ -371,11 +404,17 @@ def _match_control_word(
 
     match = _CONTROL_WORD.match(text, position)
     if match and (match[1] in _ALLOWED_WORDS or _has_number(match)):
-        if match[2] and match[1] in _WORDS_WITHOUT_NUMBER:
-            # The number is text. Without the space, programs read it as a part of the
-            # control word
-            return f"\\{match[1]} ", match.end(1)
         end = match.end()
+        is_text = match[2] and match[1] in _WORDS_WITHOUT_NUMBER
+        # Some programs switch the format off if the number is 0
+        if match[1] in ("super", "sub") and match[2] == "0":
+            is_text = text.startswith(".", match.end(2))
+        # A hyphen is the start of a number for programs, also if there are no digits
+        is_hyphen = end == match.end(1) and text.startswith("-", end)
+        if is_text or (is_hyphen and match[1] not in _PLACEHOLDER_WORDS):
+            # The number or hyphen is text. Without the space, programs read it as a
+            # part of the control word
+            return f"\\{match[1]} ", match.end(1)
         # The character that is displayed by programs without Unicode, as in `\u945*`
         if match[1] == "u" and not match[3] and text[end : end + 1] in ("*", "?"):
             end += 1

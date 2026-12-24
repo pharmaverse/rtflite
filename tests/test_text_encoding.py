@@ -137,6 +137,9 @@ class TestEscaping:
             # The space ends the control word, like the line end
             ("\\b\na\\b0\nb", "\\b a\\b0 b"),
             ("\\b\n{a}", "\\b \\{a\\}"),
+            # There is no word at the start and end of a group
+            ("10{\n\\super 9\n}", "10{\n\\super 9\n}"),
+            ("{\\b a}\n\\{\nb\n\\}", "{\\b a} \\{ b \\}"),
             # Line ends that do not join two words, and those in the code of a picture
             ("\na \nb\n c\t\nd\n", None),
             ("{\\pict\\pngblip\\picw9 89\n50\r\n4e}", None),
@@ -218,9 +221,14 @@ class TestControlWords:
             ("Drug A\\line10 mg", "Drug A\\line 10 mg"),
             ("18\\endash64 years", "18\\endash 64 years"),
             ("10\\super9/L", "10\\super 9/L"),
-            ("{\\sub0}", "{\\sub 0}"),
+            ("a\\sub0.5\\sub05\\super-0", "a\\sub 0.5\\sub 05\\super -0"),
             ("Week\\tab12", "Week\\tab 12"),
+            # Programs read a hyphen as the start of a number
+            ("LS mean\\line-.53", "LS mean\\line -.53"),
+            ("\\tab-NA \\b--1", "\\tab -NA \\b --1"),
             # These are not changed
+            ("10\\super 9\\super0 .5 H{\\sub0}", None),
+            ("\\totalpage- \\u8805-1 \\b-1", None),
             ("\\line 10 \\line -1", None),
             ("\\\\line10", None),
             ("\\b1 a\\b0 b\\ul0  c", None),
@@ -235,15 +243,18 @@ class TestControlWords:
         assert insert_page_numbers(text, 1, 3) == "\\line 13\\line 31"
 
     def test_words_with_a_number(self):
-        """The control words of RTF 1.9.1 with the value 0 for off."""
+        """The control words of RTF 1.9.1 with the value 0 for off, `super`, and `sub`.
+
+        Only some programs switch the last two off.
+        """
         words = {
             word
             for word in _ALLOWED_WORDS - {"pgnhardcoding", "totalpage"}
             if encode_text(f"\\{word}0") == f"\\{word}0"
         }
         assert " ".join(sorted(words)) == (
-            "b caps embo hyphpar i impr outl scaps shad strike striked ul uld uldash "
-            "uldashd uldashdd uldb ulth ulw ulwave"
+            "b caps embo hyphpar i impr outl scaps shad strike striked sub super ul "
+            "uld uldash uldashd uldashdd uldb ulth ulw ulwave"
         )
 
     @pytest.mark.parametrize("convert", [True, False])
@@ -371,6 +382,31 @@ class TestJoinLines:
         expected = f"{{{line}}}" if has_group else line
         start = "\\fs18{\\f3\\b\\super\\cf1"
         assert join_lines([line, "c"], start) == f"{expected}\\line c"
+
+    @pytest.mark.parametrize(
+        ("lines", "groups"),
+        [
+            # The format is switched off in a line below
+            (["\\i a", "b\\i0  c"], []),
+            (["\\b a", "b\\super 2", "\\b0 c"], [1]),
+            (["a\\super 2", "b", "c\\nosupersub  d"], []),
+            (["\\ul a", "b\\ulnone  c"], []),
+            (["\\fs12 a", "b", "\\fs18 c"], []),
+            # It is switched on first, or in a group
+            (["a\\super 2", "b\\super 3\\nosupersub ", "c"], [0]),
+            (["\\b a", "{\\b0 b}", "c"], [0]),
+            (["\\b a", "\\i0 b"], [0]),
+            # Not all programs switch it off
+            (["a\\super 2\\super0  b", "c"], [0]),
+        ],
+    )
+    def test_format_of_several_lines(self, lines, groups):
+        expected = [f"{{{x}}}" if i in groups else x for i, x in enumerate(lines)]
+        assert join_lines(lines, "\\fs18{\\f0") == "\\line ".join(expected)
+
+    def test_component_with_the_same_format(self):
+        assert join_lines(["\\b0 a", "b\\b c"], "\\b") == "\\b0 a\\line b\\b c"
+        assert join_lines(["\\b0 a", "b\\b0 c"], "\\b") == "{\\b0 a}\\line b\\b0 c"
 
 
 def test_empty_style_does_not_hide_symbol():
