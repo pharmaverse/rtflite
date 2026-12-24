@@ -1,20 +1,6 @@
 # Changelog
 
-## rtflite 2.7.0
-
-This version is aligned with the next version of r2rtf (after 1.3.1). The article
-[rtflite and r2rtf](https://pharmaverse.github.io/rtflite/articles/r2rtf/) lists the
-remaining differences.
-
-Before you update existing programs:
-
-- Tables can have more pages. The lines of titles, column headers, footnotes, and
-  sources count for `nrow` now. Increase `nrow` if you need the earlier number of rows
-  on a page.
-- Arguments that had no effect before, such as misspelled names, lists with the wrong
-  number of values, or values with the wrong type, are errors now. The message names the
-  argument and the allowed values.
-- Compare the output of important tables with the earlier version.
+## rtflite (development version)
 
 ### New features
 
