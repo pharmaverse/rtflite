@@ -23,7 +23,8 @@ Before you update existing programs:
   any combination of font, font size, format, color, and background color.
   Formatted text works in table cells, column headers, titles, footnotes, and
   all other text components (#41). A list or a column of a data frame gives a list, and
-  `None` is a missing value (#313).
+  `None` is a missing value (#313). Use `\{` and `\}` to display braces directly after a
+  tag, as in `{.alert \{1, 2\}}` (#399).
 - Column headers can be written as in r2rtf, for example
   `RTFColumnHeader(text="A | B | C")`. A header with a different number of cells
   than the table spans the width of the table (#245).
@@ -233,11 +234,7 @@ These changes match the output of r2rtf for the same arguments.
 - A line break between two words is displayed as a space with `text_convert=False`. Before,
   the words were joined (#397).
 - LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
-  is one character or command. Before, they were displayed on the character before it
-  (#400).
-- Braces directly after a tag of `rich_text()` are never displayed, like in r2rtf. Before,
-  they were displayed if the tag had a color. Use `\{` and `\}` to display them, as in
-  `{.alert \{1, 2\}}` (#399).
+  is one character or command. Before, the accent was missing (#400).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).
@@ -251,12 +248,11 @@ These changes match the output of r2rtf for the same arguments.
   LibreOffice, they were on the same page as the file before them, or had its page size
   (#328).
 - Fix `assemble_rtf()` for a file without a page header or footer after a file that has
-  one. The empty page header or footer of this file has a height of 1 point. Before, it had
-  12 points, so a nearly full page became two pages, for example with a title on one page
-  and its figure on the next page (#411).
+  one. It has an empty one with a height of 1 point, so its page breaks stay the same
+  (#411).
 - Fix `assemble_rtf()` for files that were opened and saved in LibreOffice. The second and
-  later files start on a new page with their own page header. Before, their tables were
-  below the table of the file before them (#412).
+  later files start on a new page with their own page header. Before, their tables could
+  be missing (#412).
 - Fix `concatenate_docx()`. The second and later files had the pictures, page headers,
   page footers, page size, and margins of the first file, and could have wrong or empty
   pages. Content that cannot be copied, such as footnotes of Word, is an error (#343).
@@ -349,8 +345,8 @@ These changes match the output of r2rtf for the same arguments.
   output file, for example `a/ae.rtf` and `b/ae.rtf`, and writes no file. Before, only the
   output of the last file was kept with `overwrite=True` (#413).
 - `write_html()` writes the page numbers of the RTF file for `\pagenumber`, `\pagefield`,
-  and `\pagenumber_hardcoding` in a page header or footer. Before, LibreOffice displayed
-  wrong numbers, for example `Page 0 of 5` on the second of two pages (#414).
+  and `\pagenumber_hardcoding` in a page header or footer. Before, the numbers were
+  missing (#414).
 - Values that are assigned to a component have the result of the same values in the
   constructor. For example, `page.orientation = "landscape"` also changes the size and
   the margins of the page. Before, they kept the values of a portrait page (#368).
