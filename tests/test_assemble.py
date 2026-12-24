@@ -458,6 +458,43 @@ class TestAssembleRtf:
             pages = [(int(width), int(height)) for width, height in boxes]
             assert pages == sizes, names
 
+    @pytest.mark.requires("libreoffice", "pypdf")
+    def test_page_numbers_of_each_file(self, tmp_path):
+        from pypdf import PdfReader
+
+        table = "\\pagenumber_hardcoding of \\totalpage"
+        for name, text, n_rows in (
+            ("table", table, 50),
+            ("short", table, 5),
+            ("all", "\\pagenumber", 50),
+        ):
+            rtf.RTFDocument(
+                df=pl.DataFrame({"a": ["x"] * n_rows}),
+                rtf_page_header=rtf.RTFPageHeader(text=f"Header {text}."),
+                rtf_title=rtf.RTFTitle(text=f"Title {table}."),
+            ).write_rtf(tmp_path / f"{name}.rtf")
+
+        def get_numbers(*names: str) -> list[list[str]]:
+            files = [tmp_path / f"{name}.rtf" for name in names]
+            path = assemble_rtf(files, tmp_path / "output.rtf")
+            pdf = rtf.LibreOfficeConverter().convert(path, tmp_path, overwrite=True)
+            pages = PdfReader(str(pdf)).pages
+            return [
+                re.findall(r"(?:Header|Title) ([^.]*)\.", page.extract_text())
+                for page in pages
+            ]
+
+        numbers = ["1 of 2", "2 of 2"]
+        assert get_numbers("table", "table") == [[x, x] for x in numbers * 2]
+        # The numbers of all pages continue after a file that starts again
+        assert get_numbers("all", "table", "all") == [
+            [*x] for x in zip(["1", "2", *numbers, "3", "4"], numbers * 3, strict=True)
+        ]
+        # Also after a file with one page
+        assert get_numbers("short", "short", "table") == [
+            [x, x] for x in ["1 of 1", "1 of 1", *numbers]
+        ]
+
     @pytest.mark.requires("libreoffice")
     def test_pages_in_word_processor(self, tmp_path):
         converter = rtf.LibreOfficeConverter()

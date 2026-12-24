@@ -32,7 +32,13 @@ input_files = [
 
 ## Assemble into RTF
 
-Each file is a section of the output that starts on a new page. It keeps its page size, orientation, margins, page header, page footer, and colors. Page number fields count the pages of the combined file.
+Each file is a section of the output that starts on a new page. It keeps its page size, orientation, margins, page header, page footer, and colors.
+
+The fields `\pagenumber` and `\pagefield` are the page and the number of pages of the combined file, and `\pagenumber_hardcoding` and `\totalpage` are the page and the number of pages of the table.
+
+!!! note
+
+    Use only one of these two kinds in the page headers and footers of the files that you combine. If a page header or footer has `\pagenumber_hardcoding`, the page numbers start again with this file, and `\pagenumber` of the next file continues from there. LibreOffice also adds one to `\pagefield` for each file that starts again after an odd page number.
 
 ```python exec="on" source="above" session="default" workdir="docs/articles/rtf/"
 assemble_rtf(input_files, "combined-rtf.rtf")

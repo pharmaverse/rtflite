@@ -1169,3 +1169,153 @@ def test_simsun_in_rich_text():
     text = rtf.rich_text("{.cn a}", theme={".cn": {"font": 11}})
     document = rtf.RTFDocument(df=pl.DataFrame({"x": ["a"]}), rtf_title={"text": text})
     assert "{\\f10\\fnil\\fcharset134\\fprq2 SimSun;}" in document.rtf_encode()
+
+
+def test_page_header_on_several_pages(r_snapshot):
+    # ```{r, page_header_on_several_pages}
+    # library(r2rtf)
+    # data.frame(a = as.character(1:11)) |>
+    #   rtf_page(nrow = 5) |>
+    #   rtf_page_header() |>
+    #   rtf_page_footer("Footer") |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": [str(number) for number in range(1, 12)]}),
+        rtf_page=rtf.RTFPage(nrow=5),
+        rtf_page_header=rtf.RTFPageHeader(),
+        rtf_page_footer=rtf.RTFPageFooter(text="Footer"),
+    )
+    assert_parity(r_snapshot, document, "page_header_on_several_pages")
+
+
+def test_page_numbers_in_page_header(r_snapshot):
+    # ```{r, page_numbers_in_page_header}
+    # library(r2rtf)
+    # data.frame(a = as.character(1:11)) |>
+    #   rtf_page(nrow = 5) |>
+    #   rtf_page_header("Page \\pagenumber_hardcoding of \\totalpage") |>
+    #   rtf_page_footer("Page \\pagenumber_hardcoding") |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": [str(number) for number in range(1, 12)]}),
+        rtf_page=rtf.RTFPage(nrow=5),
+        rtf_page_header=rtf.RTFPageHeader(
+            text="Page \\pagenumber_hardcoding of \\totalpage"
+        ),
+        rtf_page_footer=rtf.RTFPageFooter(text="Page \\pagenumber_hardcoding"),
+    )
+    assert_parity(r_snapshot, document, "page_numbers_in_page_header")
+
+
+def test_text_hyphenation(r_snapshot):
+    # ```{r, text_hyphenation}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2"), b = c("x", "y")) |>
+    #   rtf_page_header("Header", text_hyphenation = TRUE) |>
+    #   rtf_page_footer("Footer", text_hyphenation = FALSE) |>
+    #   rtf_title("Title", text_hyphenation = FALSE) |>
+    #   rtf_subline("Subline", text_hyphenation = FALSE) |>
+    #   rtf_colheader("A | B", text_hyphenation = FALSE) |>
+    #   rtf_body(text_hyphenation = c(TRUE, FALSE)) |>
+    #   rtf_footnote(c("Footnote 1", "Footnote 2"), text_hyphenation = TRUE) |>
+    #   rtf_source("Source", text_hyphenation = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"], "b": ["x", "y"]}),
+        rtf_page_header=rtf.RTFPageHeader(text="Header", text_hyphenation=True),
+        rtf_page_footer=rtf.RTFPageFooter(text="Footer", text_hyphenation=False),
+        rtf_title=rtf.RTFTitle(text="Title", text_hyphenation=False),
+        rtf_subline=rtf.RTFSubline(text="Subline", text_hyphenation=False),
+        rtf_column_header=rtf.RTFColumnHeader(text="A | B", text_hyphenation=False),
+        rtf_body=rtf.RTFBody(text_hyphenation=[True, False]),
+        rtf_footnote=rtf.RTFFootnote(
+            text=["Footnote 1", "Footnote 2"], text_hyphenation=True
+        ),
+        rtf_source=rtf.RTFSource(text="Source", text_hyphenation=False),
+    )
+    assert_parity(r_snapshot, document, "text_hyphenation")
+
+
+def test_border_types(r_snapshot):
+    # ```{r, border_types}
+    # library(r2rtf)
+    # types <- c(
+    #   "thick", "triple", "wavy", "double-wavy", "striped", "embossed", "engraved",
+    #   "frame", "dash", "dot", "dot dash", "dot dot", "small dash", "double", ""
+    # )
+    # data.frame(a = types, b = "x") |>
+    #   rtf_page(border_first = "thick", border_last = "wavy") |>
+    #   rtf_body(
+    #     border_left = matrix(rep(types, 2), ncol = 2),
+    #     border_bottom = matrix(rep(types, 2), ncol = 2),
+    #     border_color_bottom = c("", "red")
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    types = (
+        "thick",
+        "triple",
+        "wavy",
+        "double-wavy",
+        "striped",
+        "embossed",
+        "engraved",
+        "frame",
+        "dash",
+        "dot",
+        "dot dash",
+        "dot dot",
+        "small dash",
+        "double",
+        "",
+    )
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": types, "b": ["x"] * len(types)}),
+        rtf_page=rtf.RTFPage(border_first="thick", border_last="wavy"),
+        rtf_body=rtf.RTFBody(
+            border_left=types,
+            border_bottom=types,
+            border_color_bottom=["", "red"],
+        ),
+    )
+    assert_parity(r_snapshot, document, "border_types", resolve=True)
+
+
+def test_empty_colors(r_snapshot):
+    # ```{r, empty_colors}
+    # library(r2rtf)
+    # data.frame(a = c("1", "2"), b = c("x", "y")) |>
+    #   rtf_body(
+    #     text_color = matrix(c("", "red", "blue", ""), ncol = 2),
+    #     text_background_color = c("", "yellow")
+    #   ) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["1", "2"], "b": ["x", "y"]}),
+        rtf_body=rtf.RTFBody(
+            text_color=[["", "blue"], ["red", ""]],
+            text_background_color=["", "yellow"],
+        ),
+    )
+    assert_parity(r_snapshot, document, "empty_colors", resolve=True)

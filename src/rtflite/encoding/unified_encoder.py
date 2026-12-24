@@ -22,6 +22,7 @@ from ..pagination.strategies.defaults import DefaultPaginationStrategy
 from ..pagination.strategies.grouping import PageByStrategy, SublineStrategy
 from ..resolve import resolve_document, select_rows
 from ..row import Utils
+from ..rtf.syntax import has_control_word
 from ..services import RTFEncodingService
 from ..services.color_service import color_service
 from ..services.document_service import RTFDocumentService
@@ -263,25 +264,23 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
     def _assemble(self, document: Any, content: list[str], n_pages: int) -> str:
         """Combine the content of the pages with the settings of the document."""
-        header, footer = (
-            # The header and footer are the same for all pages, so they have a field
-            insert_page_numbers(area, "\\chpgn ", n_pages)
-            for area in (
+        areas = "\n".join(
+            [
                 self.encoding_service.encode_page_header(
                     document.rtf_page_header, document.rtf_page
                 ),
                 self.encoding_service.encode_page_footer(
                     document.rtf_page_footer, document.rtf_page
                 ),
-            )
-        )
-        text = "\n".join(
-            [
-                header,
-                footer,
-                self.encoding_service.encode_page_settings(document.rtf_page),
-                *content,
             ]
+        )
+        page_settings = [self.encoding_service.encode_page_settings(document.rtf_page)]
+        # The page header and footer are the same for all pages, so the page number is a
+        # field. It starts again for each file of `assemble_rtf()`.
+        if has_control_word(areas, "pgnhardcoding(?![A-Za-z])"):
+            page_settings.append("\\pgnrestart\\pgnstarts1")
+        text = "\n".join(
+            [insert_page_numbers(areas, "\\chpgn ", n_pages), *page_settings, *content]
         )
         return "\n".join(
             [

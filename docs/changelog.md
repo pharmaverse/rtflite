@@ -189,6 +189,11 @@ These changes match the output of r2rtf for the same arguments.
 - Text with several formats, such as `"ub"`, has them in the order of the argument.
   Before, the order was alphabetical. Text with a background color and without a
   text color is black (#255).
+- A word that is wider than its cell, such as an identifier, is planned with several
+  lines, so listings can have more pages (#358).
+- `\pagenumber_hardcoding` in a page header or footer is the page of the table also in a
+  file from `assemble_rtf()` or `concatenate_docx()`, like in a title. For this, the
+  numbers of `\pagenumber` start again with each of these files (#355).
 - `>=` and `<=` are replaced by the symbol only. Before, a space was added after the
   symbol (#309).
 - `RTFColumnHeader(text="")` displays no header. Before, it was an empty row (#328).
@@ -327,6 +332,9 @@ These changes match the output of r2rtf for the same arguments.
 - Paths of figures can start with `~`, like the paths of other files (#377). A name such
   as `~plot.png` is not an error.
 - There is no space after `\landscape` in the RTF code, like in r2rtf (#376).
+- ASCII and Latin-1 characters in Times New Roman, Arial, and Courier New have the same
+  measured width as in r2rtf. The widths of Arial text and of tab characters were
+  different (#359).
 
 ### Documentation
 

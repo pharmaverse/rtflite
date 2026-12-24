@@ -235,6 +235,35 @@ def test_width_of_formats_matches_r2rtf(r_snapshot):
     )
 
 
+def test_width_of_characters_matches_r2rtf(r_snapshot):
+    """The width of each character in 1/1000 of the font size."""
+    # ```{r, character_width}
+    # text <- c("a\tb", intToUtf8(c(33:126, 161:255), multiple = TRUE))
+    # for (font in c(1, 3, 4, 5, 9)) {
+    #   for (format in c("", "b", "i", "bi")) {
+    #     x <- structure(
+    #       text,
+    #       text_font = rep(font, 190), text_font_size = rep(72, 190),
+    #       text_format = rep(format, 190), text_indent_first = rep(0, 190)
+    #     )
+    #     width <- round(1000 * r2rtf:::rtf_strwidth(x))
+    #     cat("font", font, format, "\n")
+    #     cat(sprintf("%s %d\n", c("a tab b", 33:126, 161:255), width), sep = "")
+    #   }
+    # }
+    # ```
+    codes = [*range(33, 127), *range(161, 256)]
+    texts = {"a tab b": "a\tb"} | {str(code): chr(code) for code in codes}
+    lines = []
+    for font in (1, 3, 4, 5, 9):
+        for text_format in ("", "b", "i", "bi"):
+            lines.append(f"font {font} {text_format} ")
+            for name, text in texts.items():
+                width = get_string_width(text, font, 72, text_format=text_format)
+                lines.append(f"{name} {round(1000 * width)}")
+    r_snapshot.assert_match_text("\n".join(lines), name="character_width", ext=".txt")
+
+
 def test_width_does_not_depend_on_layout_engine(monkeypatch):
     """Pillow uses a different default if its raqm library is not available."""
     from rtflite import strwidth
@@ -336,6 +365,60 @@ def test_line_count():
     )
 
 
+@pytest.mark.parametrize(
+    ("text", "n_lines"),
+    [
+        # The number of lines in LibreOffice
+        ("CDISCPILOT01-01-701-1001", 2),
+        ("2014-01-02T11:40:00/2014-01-16T09:15:00", 3),
+        ("HYPERTRIGLYCERIDAEMIA,HYPERCHOLESTEROLAEMIA", 4),
+        ("A" * 40, 4),
+        ("0.123456789012345678901234567890", 2),
+        ("Subject CDISCPILOT01-01-701-1001 discontinued", 4),
+        # LibreOffice needs one more line, because it does not divide the parts between
+        # hyphens or slashes
+        ("ALT/AST/BILI/ALP/GGT/CK/LDH/CREAT/BUN/GLUC", 3),
+        ("t-14-3-01-ae-summary-by-system-organ-class.rtf", 3),
+        # The next word is on the last line of a long word
+        ("A" * 12 + " A", 2),
+        ("A" * 20 + " A", 3),
+        ("A " + "A" * 20, 3),
+        ("A" * 10 + "\u4e2d" + "A" * 12, 4),
+    ],
+)
+def test_words_that_are_wider_than_a_line(text, n_lines):
+    assert get_line_count(text, width=1, font_size=9) == n_lines
+
+
+@pytest.mark.parametrize(
+    ("text", "n_lines"),
+    [
+        # 13 characters fit, and 14 if it is one word
+        *[("a" * n, 1 + (n > 14) + (n > 28)) for n in (13, 14, 15, 28, 29)],
+        *[
+            (f"{'a' * 30} {'b' * n}", n_lines)
+            for n, n_lines in ((9, 3), (10, 4), (14, 4))
+        ],
+        (f"b {'a' * 30}", 4),
+    ],
+)
+def test_words_in_a_cell_with_margins(text, n_lines):
+    """The numbers of lines are the same in r2rtf."""
+    assert get_line_count(text, width=1, font="Courier New", font_size=9) == n_lines
+
+
+def test_word_that_fills_a_line():
+    """A line has exactly 6 characters, and rounding errors are ignored."""
+    n_lines = [get_line_count("a" * n, 0.35, "Courier New", 8) for n in (6, 7, 12, 13)]
+    assert n_lines == [1, 2, 2, 3]
+
+
+def test_line_count_of_a_narrow_cell():
+    assert get_line_count("abc", width=0.01) == 3
+    assert get_line_count("\u4e2d\u6587", width=0.01) == 2
+    assert get_line_count("abc d", width=0.01) == 4
+
+
 def test_each_line_has_its_own_width():
     narrow, wide = "ill " * 20, "WWW " * 5
     for width in (0.7, 1, 2):
@@ -390,6 +473,9 @@ class TestCharactersOfOtherFonts:
         assert get_line_count(text, width=2, font_size=9) == 3
 
     def test_characters_without_width(self):
+        for text in ("a\tb", "a\x7f\x85b"):
+            assert get_string_width(text, font=4) == get_string_width("ab", font=4)
+            assert get_string_width(text, font=9) == get_string_width("ab", font=9)
         # Zero-width space and joiner, byte order mark, and an accent that Calibri does
         # not have
         assert get_string_width("a\u200b\u2060\ufeffb") == get_string_width("ab")

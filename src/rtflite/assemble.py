@@ -87,7 +87,8 @@ def assemble_rtf(
     Each file is a section of the output that starts on a new page, with the page
     size, orientation, margins, page header, and page footer of the file. The color
     and font tables of the files are combined. Page number fields count the pages of
-    the output.
+    the output. They start again with a file that has `\\pagenumber_hardcoding` in its
+    page header or footer.
 
     The files are expected to be created by rtflite or r2rtf. Styles and lists of
     files from word processors are only used from the first file.
@@ -128,7 +129,7 @@ def assemble_rtf(
     all_colors = _split_colors(color_service.generate_rtf_color_table())
     has_all_colors = colors[: len(all_colors)] == all_colors
 
-    destinations: set[str] = set()
+    destinations: list[str] = []
     sections: list[str] = []
     for file, (font_numbers, color_numbers) in zip(files, numbers, strict=True):
         text = _update_section(file, font_numbers, color_numbers, has_all_colors)
@@ -138,9 +139,16 @@ def assemble_rtf(
         # A section without a page header has the header of the section before it. An
         # assembled file has several sections.
         first_section = text[: _find_control_word(text, "sect")]
-        missing = {name for name in destinations if f"{{\\{name}" not in first_section}
-        empty = "".join(f"{{\\{name}\\pard\\par}}\n" for name in sorted(missing))
-        destinations |= {name for name in ("header", "footer") if f"{{\\{name}" in text}
+        empty = "".join(
+            f"{{\\{name}\\pard\\par}}\n"
+            for name in destinations
+            if f"{{\\{name}" not in first_section
+        )
+        destinations = [
+            name
+            for name in ("header", "footer")
+            if name in destinations or f"{{\\{name}" in text
+        ]
         sections.append(f"\\sectd{_get_section_settings(file)}\n{empty}{text}")
 
     first = files[0]
@@ -504,7 +512,8 @@ def concatenate_docx(
     files and you need to stitch them together into a single document that can
     be distributed without refreshing fields in Microsoft Word. Each file starts on a
     new page, and keeps its pictures, page headers, page footers, page size, and
-    margins. Styles are the ones of the first file.
+    margins. Styles are the ones of the first file. Page numbers start again with a
+    file that has `\\pagenumber_hardcoding` in its page header or footer.
 
     Args:
         input_files: Ordered collection of DOCX file paths to combine. The
