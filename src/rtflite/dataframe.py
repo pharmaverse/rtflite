@@ -70,7 +70,8 @@ def to_polars(data: Any) -> pl.DataFrame:
     names = [column.name for column in columns]
     if duplicates := sorted({name for name in names if names.count(name) > 1}):
         raise ValueError(f"Several columns have the name {', '.join(duplicates)}")
-    return pl.DataFrame(columns)
+    # polars gives a column without a name another name in a list of columns
+    return pl.DataFrame({column.name: column for column in columns})
 
 
 _CONVERT_TO_TEXT = (

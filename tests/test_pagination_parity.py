@@ -712,3 +712,31 @@ def test_rows_per_page_with_subline_by(r_snapshot):
         rtf_body=rtf.RTFBody(subline_by="g", rows_per_page=5),
     )
     assert_parity(r_snapshot, document, "rows_per_page_with_subline_by")
+
+
+def test_page_by_without_label_with_group_by(r_snapshot):
+    # ```{r, page_by_without_label_with_group_by}
+    # library(r2rtf)
+    # data.frame(g = rep(c("-----", "G2", "-----"), each = 4),
+    #            k = rep(c("K1", "K2", "K3", "K4", "K5", "K6"), each = 2), x = 1:12) |>
+    #   rtf_page(nrow = 9) |>
+    #   rtf_colheader("ID | X") |>
+    #   rtf_body(page_by = "g", group_by = "k") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "g": ["-----"] * 4 + ["G2"] * 4 + ["-----"] * 4,
+                "k": [f"K{i // 2 + 1}" for i in range(12)],
+                "x": range(1, 13),
+            }
+        ),
+        rtf_page=rtf.RTFPage(nrow=9),
+        rtf_column_header=HEADER,
+        rtf_body=rtf.RTFBody(page_by="g", group_by="k"),
+    )
+    assert_parity(r_snapshot, document, "page_by_without_label_with_group_by")

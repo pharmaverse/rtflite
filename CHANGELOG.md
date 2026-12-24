@@ -78,10 +78,10 @@ output that was not as requested.
   r2rtf. The value of the `page_by` column is not displayed. Before, the argument had
   no effect, or displayed the value with `new_page=True`. Remove the argument to
   display the value. A group without a row below its label is an error (#239).
-- `page_by`, `subline_by`, and `group_by` cannot have the same column. The rows of
-  each `page_by` and `subline_by` group must be together, and their values cannot be
-  missing. Use `"-----"` for `page_by` groups without a label. At least one column of
-  the table must be in none of `page_by` and `subline_by` (#242).
+- `page_by`, `subline_by`, and `group_by` cannot have the same column, or a column more
+  than once. The rows of each `page_by` and `subline_by` group must be together, and
+  their values cannot be missing. Use `"-----"` for `page_by` groups without a label. At
+  least one column of the table must be in none of `page_by` and `subline_by` (#242).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
 - `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
   pages had more lines than `nrow` (#314). The same applies to a table without rows if the

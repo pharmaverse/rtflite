@@ -69,7 +69,8 @@ class GroupingService:
         self,
         df: pl.DataFrame,
         group_by: Sequence[str] | None = None,
-        parents: Sequence[str] | None = None,
+        page_by: Sequence[str] | None = None,
+        subline_by: Sequence[str] | None = None,
         first_rows: Collection[int] = (),
     ) -> pl.DataFrame:
         """Replace repeated values of `group_by` columns with null
@@ -80,7 +81,8 @@ class GroupingService:
         Args:
             df: Rows of a table on one page
             group_by: Columns with repeated values in hierarchical order
-            parents: Columns with a higher level than all `group_by` columns
+            page_by: Columns with a higher level than all `group_by` columns
+            subline_by: Columns with a higher level than all `page_by` columns
             first_rows: Rows that display all values
 
         Returns:
@@ -92,9 +94,9 @@ class GroupingService:
         if not group_by or df.is_empty():
             return df
 
-        parents = parents or []
-        self.validate_data_sorting(df, group_by=group_by, subline_by=parents)
+        self.validate_data_sorting(df, group_by, page_by, subline_by)
 
+        parents = [*(subline_by or []), *(page_by or [])]
         starts = get_group_starts(df, [*parents, *group_by])
         return df.with_columns(
             pl.Series(
@@ -145,6 +147,19 @@ class GroupingService:
         if missing_cols:
             raise ValueError(f"Grouping columns not found in DataFrame: {missing_cols}")
 
+        for name, names in (("page_by", page_by), ("subline_by", subline_by)):
+            for column in names or []:
+                if df[column].null_count():
+                    raise ValueError(
+                        f"`{name}` column '{column}' has missing values, which cannot "
+                        "be the label of a group. Please replace them"
+                        + (
+                            f', for example with "{NO_LABEL}" for rows without a label.'
+                            if name == "page_by"
+                            else "."
+                        )
+                    )
+
         starts = get_group_starts(df, columns)
         for level, column in enumerate(columns):
             seen: set[Any] = set()
@@ -163,19 +178,6 @@ class GroupingService:
                         "reorder the data so that the rows of each group are together."
                     )
                 seen.add(value)
-
-        for name, names in (("page_by", page_by), ("subline_by", subline_by)):
-            for column in names or []:
-                if df[column].null_count():
-                    raise ValueError(
-                        f"`{name}` column '{column}' has missing values, which cannot "
-                        "be the label of a group. Please replace them"
-                        + (
-                            f', for example with "{NO_LABEL}" for rows without a label.'
-                            if name == "page_by"
-                            else "."
-                        )
-                    )
 
         if first_row_header and page_by:
             get_label_rows(df, page_by, subline_by or [])
@@ -197,12 +199,21 @@ class GroupingService:
             subline_by: List of subline_by columns (optional)
 
         Raises:
-            ValueError: If there are overlapping variables between grouping types
+            ValueError: If there are overlapping variables between grouping types, or
+                if a variable is more than once in one of them
         """
         # Convert None to empty lists for easier processing
         group_by = group_by or []
         page_by = page_by or []
         subline_by = subline_by or []
+
+        for name, names in (
+            ("subline_by", subline_by),
+            ("page_by", page_by),
+            ("group_by", group_by),
+        ):
+            if repeated := sorted({x for x in names if list(names).count(x) > 1}):
+                raise ValueError(f"`{name}` has columns more than once: {repeated}")
 
         # Check for overlaps between each pair
         overlaps = []
