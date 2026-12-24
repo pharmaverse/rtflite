@@ -50,6 +50,12 @@ def _load_font(font_name: FontName) -> ImageFont.FreeTypeFont:
     )
 
 
+def _get_east_asian_width(character: str) -> str:
+    """Get the East Asian width, for example "W" for wide."""
+    # Python 3.11 has "F" for characters that do not exist
+    return "N" if category(character) == "Cn" else east_asian_width(character)
+
+
 @cache
 def _get_fixed_width(character: str, font_name: FontName) -> float | None:
     """Get the width in em of a character that is not measured with the font.
@@ -63,7 +69,7 @@ def _get_fixed_width(character: str, font_name: FontName) -> float | None:
     # Accents that are added to a character, and characters that are not displayed
     if character > "\xff" and category(character) in ("Mn", "Me", "Cf"):
         return 0.0
-    if east_asian_width(character) in "FW":
+    if _get_east_asian_width(character) in "FW":
         return 1.0
 
     # The font has no character for U+FFFF, so this is the box of a missing glyph
@@ -230,14 +236,16 @@ def _get_text_length(text: str) -> int:
 
 
 def _get_length(character: str) -> int:
-    return 1 if character.isascii() or east_asian_width(character) not in "FW" else 2
+    return (
+        1 if character.isascii() or _get_east_asian_width(character) not in "FW" else 2
+    )
 
 
 def _is_east_asian(character: str) -> bool:
     """Check if there can be a line break before and after a character."""
     return (
         not character.isascii()
-        and east_asian_width(character) in "FHW"
+        and _get_east_asian_width(character) in "FHW"
         and character != "\u20a9"  # The won sign is in a number
     )
 
