@@ -53,10 +53,15 @@ _OTHER_FORMATS = (
 _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
 _SWITCHES = frozenset(_CONTROL_WORDS_WITH_SWITCH.split())
-_PLACEHOLDER_WORDS = {"pgnhardcoding", "totalpage"}  # Page numbers, which are not RTF
-# The other words never have a number
-_WORDS_WITHOUT_NUMBER = _ALLOWED_WORDS - _SWITCHES - _PLACEHOLDER_WORDS
+# Page numbers, which are not RTF
+_PLACEHOLDER_WORDS = {"pgnhardcoding", "totalpage"}
 _FORMATS = _SWITCHES.union(_OTHER_FORMATS.split()) - {"hyphpar"}
+# Control words that switch a kind of format off. It is the number 0 for the others
+_FORMATS_OFF = {
+    "super": "\\nosupersub",
+    "ul": "\\ulnone",
+    "charscalex": "\\charscalex100",
+}
 
 # A space after a control word is part of it, and not displayed
 _CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
@@ -223,9 +228,8 @@ def encode_text(text: str, convert: bool = True) -> str:
 def join_lines(lines: Sequence[str], start: str) -> str:
     r"""Join encoded lines with line breaks.
 
-    The lines are in one group, so a format such as `\super` would continue in the lines
-    below. A line is a group if it does not end with the formats at its start, unless a
-    line below switches the format off, as in `["\\i a", "b\\i0"]`.
+    A format such as `\super` ends with its line, unless a line below switches it off,
+    as in `["\\i a", "b\\i0"]`.
 
     Args:
         lines: Encoded lines of text.
@@ -234,59 +238,63 @@ def join_lines(lines: Sequence[str], start: str) -> str:
     Returns:
         RTF code of the lines.
     """
-    *above, last = lines
-    before = _get_end_format(start)
+    before = _get_end_format(start, {})
+    formats = before
     result = []
-    for i, line in enumerate(above, start=1):
-        after = _get_end_format(f"{start} {line}")
-        changed = {
-            kind for kind in before | after if before.get(kind) != after.get(kind)
-        }
-        if changed and not any(
-            kind in changed
-            and word != after.get(kind, "")
-            and word in ("", before.get(kind))
-            for kind, word in _get_first_format(" ".join(lines[i:])).items()
-        ):
-            line = f"{{{line}}}"
+    for i, line in enumerate(lines, start=1):
+        formats = _get_end_format(line, formats)
+        below = _get_first_format(" ".join(lines[i:]))
+        for kind, word in formats.items() if i < len(lines) else ():
+            old = before.get(kind, "")
+            first = below.get(kind, below.get("plain"))
+            is_continued = first != word and first in ("", old)
+            if word != old and not is_continued:
+                line += old or _FORMATS_OFF.get(kind, f"\\{kind}0")
+                formats = {**formats, kind: old}
         result.append(line)
-    return "\\line ".join([*result, last])
+    return "\\line ".join(result)
 
 
 def _get_format(token: re.Match[str]) -> tuple[str, str] | None:
-    r"""Get the kind of a format, and its control word if it is not switched off."""
+    """Get the kind of a format, and its control word, or an empty text for off."""
     word, number = token.groups()
     if word not in _FORMATS:
         return None
     # These words replace each other
     kind = "ul" if word.startswith("ul") else word
     kind = "super" if word in ("sub", "nosupersub") else kind
-    # Not all programs switch the format off for `\super0`
+    # Not all programs switch the format off for `\\super0`
     is_off = number == "0" and word not in ("f", "super", "sub")
-    return kind, "" if is_off or word in ("ulnone", "nosupersub") else token[0]
+    is_off = is_off or word in ("plain", "ulnone", "nosupersub")
+    return kind, "" if is_off else token[0]
 
 
-def _get_end_format(rtf: str) -> dict[str, str]:
-    r"""Get the control word of each kind of format at the end of RTF code.
+def _get_end_format(rtf: str, formats: dict[str, str]) -> dict[str, str]:
+    """Get the control word of each kind of format at the end of RTF code.
 
-    The formats of a group end with it. A format that is switched off, as in `\b0`, is
-    left out.
+    Args:
+        rtf: RTF code. The formats of a group end with it.
+        formats: Control words of the formats before the code.
     """
-    groups: list[dict[str, str]] = [{}]
+    groups = [formats.copy()]
     for token in _RTF_TOKEN.finditer(rtf):
         if token[0] == "{":
             groups.append(groups[-1].copy())
         elif token[0] == "}":
             groups.pop()
         elif format_ := _get_format(token):
-            groups[-1][format_[0]] = format_[1]
-    return {kind: word for kind, word in groups[-1].items() if word}
+            kind, word = format_
+            if kind == "plain":
+                groups[-1] = dict.fromkeys(groups[-1], "")
+            else:
+                groups[-1][kind] = word
+    return groups[-1]
 
 
 def _get_first_format(rtf: str) -> dict[str, str]:
     r"""Get the first control word of each kind of format that is not in a group.
 
-    It is empty if the format is switched off.
+    `\plain` switches all formats off.
     """
     formats: dict[str, str] = {}
     depth = 0
@@ -294,6 +302,8 @@ def _get_first_format(rtf: str) -> dict[str, str]:
         depth += (token[0] == "{") - (token[0] == "}")
         if depth == 0 and (format_ := _get_format(token)):
             formats.setdefault(*format_)
+            if "plain" in formats:
+                break
     return formats
 
 
@@ -370,21 +380,27 @@ def _match_control_word(
     match = _CONTROL_WORD.match(text, position)
     if match and (match[1] in _ALLOWED_WORDS or _has_number(match)):
         end = match.end()
-        is_text = match[2] and match[1] in _WORDS_WITHOUT_NUMBER
-        # Some programs switch the format off if the number is 0
-        if match[1] in ("super", "sub") and match[2] == "0":
-            is_text = text.startswith(".", match.end(2))
-        # A hyphen is the start of a number for programs, also if there are no digits
-        is_hyphen = end == match.end(1) and text.startswith("-", end)
-        if is_text or (is_hyphen and match[1] not in _PLACEHOLDER_WORDS):
-            # The number or hyphen is text. Without the space, programs read it as a
-            # part of the control word
+        if _is_text(match[1], text[match.end(1) : match.end(1) + 3]):
+            # Without the space, programs read the text as a part of the control word
             return f"\\{match[1]} ", match.end(1)
         # The character that is displayed by programs without Unicode, as in `\u945*`
         if match[1] == "u" and not match[3] and text[end : end + 1] in ("*", "?"):
             end += 1
         return text[position:end], end
     return None
+
+
+def _is_text(word: str, after: str) -> bool:
+    """Check if the number or hyphen directly after a control word is text."""
+    if word not in _ALLOWED_WORDS or word in _PLACEHOLDER_WORDS:
+        return False
+    # A hyphen is the start of a number for programs, also if there are no digits
+    if after.startswith("-"):
+        return True
+    # Some programs switch these formats off with the number 0
+    if word in ("super", "sub") and re.match(r"0(?!\.?[0-9])", after):
+        return False
+    return word not in _SWITCHES and re.match("[0-9]", after) is not None
 
 
 def _has_number(match: re.Match[str]) -> bool:
