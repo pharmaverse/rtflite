@@ -224,6 +224,22 @@ These changes match the output of r2rtf for the same arguments.
 - Fix footnotes and sources with several lines in a table. A backslash at the end of a
   line removed the line break, and braces at the start of a line were not displayed
   (#365).
+- A format in one value of a list of footnotes or sources in a table, such as `^` in
+  `"kg/m^2"`, or `\b`, ends with this value. Before, all lines below it had this format, and
+  were small and raised. A format that is switched off in a later value continues, as in
+  `["\\i a", "b\\i0  c"]` (#396).
+- A number or hyphen directly after an RTF control word without a parameter is displayed,
+  as in `LS mean\line-0.53`, `18\endash64`, and `10\super9/L`. Before, programs displayed
+  only `.53`, because they read `-0` as a part of the control word. `\super0` and `\sub0`
+  do not change, because some programs switch the format off (#398).
+- A line break between two words is displayed as a space with `text_convert=False`. Before,
+  the words were joined (#397).
+- LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
+  is one character or command. Before, they were displayed on the character before it
+  (#400).
+- Braces directly after a tag of `rich_text()` are never displayed, like in r2rtf. Before,
+  they were displayed if the tag had a color. Use `\{` and `\}` to display them, as in
+  `{.alert \{1, 2\}}` (#399).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).

@@ -9,7 +9,12 @@ import pytest
 import rtflite as rtf
 from rtflite.dictionary.unicode_latex import latex_to_char
 from rtflite.text_conversion import TextConverter, encode_text
-from rtflite.text_conversion.encoder import _ALLOWED_WORDS, _ALLOWED_WORDS_WITH_NUMBER
+from rtflite.text_conversion.encoder import (
+    _ALLOWED_WORDS,
+    _ALLOWED_WORDS_WITH_NUMBER,
+    insert_page_numbers,
+    join_lines,
+)
 from rtflite.text_conversion.symbols import LaTeXSymbolMapper
 
 
@@ -122,6 +127,27 @@ class TestEscaping:
         text = "\\alpha {^a} x_1 >= 2"
         assert encode_text(text, convert=False) == "\\\\alpha \\{^a\\} x_1 >= 2"
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("Placebo\n(N=86)", "Placebo (N=86)"),
+            ("a\r\nb\n\nc", "a b c"),
+            ("\u00e9\n{\\b b}\nc", "\\uc1\\u233* {\\b b} c"),
+            ("C:\\pictures\\\nb", "C:\\\\pictures\\\\ b"),
+            # The space ends the control word, like the line end
+            ("\\b\na\\b0\nb", "\\b a\\b0 b"),
+            ("\\b\n{a}", "\\b \\{a\\}"),
+            # There is no word at the start and end of a group
+            ("10{\n\\super 9\n}", "10{\n\\super 9\n}"),
+            ("{\\b a}\n\\{\nb\n\\}", "{\\b a} \\{ b \\}"),
+            # Line ends that do not join two words, and those in the code of a picture
+            ("\na \nb\n c\t\nd\n", None),
+            ("{\\pict\\pngblip\\picw9 89\n50\r\n4e}", None),
+        ],
+    )
+    def test_line_break_without_conversion(self, text, expected):
+        assert encode_text(text, convert=False) == (expected or text)
+
     def test_literal_text_in_table(self):
         """The values of issue #231 are displayed in every component."""
         for text in ("BMI }25", "set {1,2", "path C:\\data\\adam"):
@@ -146,6 +172,10 @@ class TestEscaping:
             "{^",
             ">=",
             "\u00e9",
+            "\\line",
+            "-1",
+            "\\bar",
+            "{x}",
         ]
         generator = random.Random(1)
         for _ in range(5000):
@@ -154,6 +184,7 @@ class TestEscaping:
                 output = encode_text(text, convert)
                 assert output.isascii()
                 assert is_balanced(output), text
+                assert encode_text(output, convert=False) == output
 
 
 class TestControlWords:
@@ -181,6 +212,50 @@ class TestControlWords:
         assert encode_text("\\lang x") == "\\uc1\\u10218* x"
         assert encode_text("{\\lang}") == "{\\uc1\\u10218*}"
         assert encode_text("\\lang x", convert=False) == "\\\\lang x"
+
+    @pytest.mark.parametrize("convert", [True, False])
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("LS mean\\line-0.53", "LS mean\\line -0.53"),
+            ("Drug A\\line10 mg", "Drug A\\line 10 mg"),
+            ("18\\endash64 years", "18\\endash 64 years"),
+            ("10\\super9/L", "10\\super 9/L"),
+            ("a\\sub0.5\\sub05\\super-0", "a\\sub 0.5\\sub 05\\super -0"),
+            ("Week\\tab12", "Week\\tab 12"),
+            # Programs read a hyphen as the start of a number
+            ("LS mean\\line-.53", "LS mean\\line -.53"),
+            ("\\tab-NA \\b--1 {\\b-0.5}", "\\tab -NA \\b --1 {\\b -0.5}"),
+            # These are not changed
+            ("10\\super 9\\super0 .5 H{\\sub0} m\\super 2\\super0. A", None),
+            ("\\totalpage- \\u8805-1 \\fs18-1", None),
+            ("\\line 10 \\line -1", None),
+            ("\\\\line10", None),
+            ("\\b1 a\\b0 b\\ul0  c", None),
+            ("\\fs18\\u945*\\hyphpar0 a", None),
+        ],
+    )
+    def test_number_of_a_word_without_parameter(self, text, expected, convert):
+        assert encode_text(text, convert) == (expected or text)
+
+    def test_number_of_pages_after_a_number(self):
+        text = encode_text("\\line1\\totalpage\\line\\totalpage1")
+        assert insert_page_numbers(text, 1, 3) == "\\line 13\\line 31"
+
+    def test_words_with_a_number(self):
+        """The control words of RTF 1.9.1 with the value 0 for off, `super`, and `sub`.
+
+        Only some programs switch the last two off.
+        """
+        words = {
+            word
+            for word in _ALLOWED_WORDS - {"pgnhardcoding", "totalpage"}
+            if encode_text(f"\\{word}0") == f"\\{word}0"
+        }
+        assert " ".join(sorted(words)) == (
+            "b caps embo hyphpar i impr outl scaps shad strike striked sub super ul "
+            "uld uldash uldashd uldashdd uldb ulth ulw ulwave"
+        )
 
     @pytest.mark.parametrize("convert", [True, False])
     @pytest.mark.parametrize(
@@ -228,10 +303,115 @@ class TestSymbols:
             assert mapper.match_command(command) == (character, len(command))
             assert encode_text(command) == encode_text(character)
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("Mean \\bar{x}", "Mean {x\\uc1\\u772*}"),
+            ("\\hat{p}_1", "{p\\uc1\\u770*}\\sub 1"),
+            ("\\hat{\\beta}{1}", "{\\uc1\\u946*\\uc1\\u770*}\\{1\\}"),
+            ("\\tilde{\u03b2}", "{\\uc1\\u946*\\uc1\\u771*}"),
+            ("\\not{=}", "{=\\uc1\\u824*}"),
+            ("{^\\bar{x}}", "{\\super {x\\uc1\\u772*}}"),
+            # These are not changed
+            ("x\\bar y\\bar{}", "x\\uc1\\u772* y\\uc1\\u772*{}"),
+            ("\\bar{ab}", "\\uc1\\u772*{ab}"),
+            ("\\bar{ }", "\\uc1\\u772*{ }"),
+            ("\\bar{^}", "\\uc1\\u772*{\\super }"),
+            ("\\bar{\\unknown}", "\\uc1\\u772*{\\\\unknown}"),
+            ("\\bar{x", "\\uc1\\u772*\\{x"),
+            ("\\mu{g} \\sqrt{x}", "\\uc1\\u956*{g} \\uc1\\u8730*{x}"),
+        ],
+    )
+    def test_accents(self, text, expected):
+        """An accent is a combining character, which is after its letter."""
+        assert encode_text(text) == expected
+
+    def test_accent_without_conversion(self):
+        assert encode_text("\\bar{x}", convert=False) == "\\\\bar\\{x\\}"
+
     def test_statistics(self):
         statistics = TextConverter().get_conversion_statistics("\\mu{g} \\a{b} \\mug")
         assert statistics["converted_commands"] == ["\\mu", "\\mu"]
         assert statistics["unconverted"] == ["\\a"]
+
+
+class TestJoinLines:
+    @pytest.mark.parametrize("component", ["footnote", "source"])
+    def test_format_ends_with_the_line(self, component):
+        text = ["BSA (m^2)", "H_0: x", "\\b bold", "\\fs12 a \\ul b", "CI^a"]
+        name = f"RTF{component.capitalize()}"
+        text_component = getattr(rtf, name)(text=text, as_table=True)
+        output = rtf.RTFDocument(
+            df=pl.DataFrame({"a": ["x"]}), **{f"rtf_{component}": text_component}
+        ).rtf_encode()
+        assert (
+            "\\fs18{\\f0 BSA (m\\super 2)\\nosupersub\\line H\\sub 0: x\\nosupersub"
+            "\\line \\b bold\\b0\\line \\fs12 a \\ul b\\fs18\\ulnone\\line CI\\super a}"
+            "\\cell"
+        ) in output
+
+    def test_text_without_open_format(self):
+        """Text without a format, and formats that end in the line, do not change."""
+        lines = [
+            "a",
+            "\\uc1\\u8805*",
+            "{\\super a} \\\\b \\{\\b0 b\\}",
+            "\\tab \\chpgn  \\endash a",
+            "",
+            "\\b a\\b0  b",
+            "x\\super 2\\nosupersub  y",
+            "\\uld a\\ulnone  b",
+            "\\fs12 a\\fs18  b",
+            "\\cf2 a\\cf0  b",
+            "\\b c",
+        ]
+        assert join_lines(lines, "\\fs18{\\f0") == "\\line ".join(lines)
+        assert join_lines(["\\b a"], "\\fs18{\\f0") == "\\b a"
+
+    @pytest.mark.parametrize(
+        ("line", "end"),
+        [
+            ("\\b a\\b0  b", "\\b"),
+            ("\\b0 a\\b  b", ""),
+            ("\\sub a", "\\super"),
+            ("\\cf2 a\\cf0  b", "\\cf1"),
+            ("\\f0 a", "\\f3"),
+            ("\\fs12 a\\fs18  b", ""),
+            ("\\plain a", "\\fs18\\f3\\b\\super\\cf1"),
+        ],
+    )
+    def test_format_of_the_component(self, line, end):
+        start = "\\fs18{\\f3\\b\\super\\cf1"
+        assert join_lines([line, "c"], start) == f"{line}{end}\\line c"
+
+    @pytest.mark.parametrize(
+        ("lines", "ends"),
+        [
+            # The format is switched off in a line below
+            (["\\i a", "b\\i0  c"], {}),
+            (["a\\super 2", "b", "c\\nosupersub  d"], {}),
+            (["\\ul a", "b\\ulnone  c"], {}),
+            (["\\b a", "b\\plain  c", "d"], {1: "\\fs18\\f0"}),
+            (["\\fs12 a", "b", "\\fs18 c"], {}),
+            # Other formats of these lines end
+            (["\\b a\\super 2", "b\\b0  c", "d"], {0: "\\nosupersub"}),
+            (["\\i a", "b\\i0  c\\super 2", "d"], {1: "\\nosupersub"}),
+            # It is switched on first, or in a group
+            (["a\\super 2", "b\\super 3\\nosupersub ", "c"], {0: "\\nosupersub"}),
+            (["\\b a", "{\\b0 b}", "c"], {0: "\\b0"}),
+            (["\\b a", "\\i0 b"], {0: "\\b0"}),
+            # Not all programs switch it off
+            (["a\\super 2\\super0  b", "c"], {0: "\\nosupersub"}),
+            (["\\charscalex80 a", "b"], {0: "\\charscalex100"}),
+        ],
+    )
+    def test_format_of_several_lines(self, lines, ends):
+        expected = [f"{line}{ends.get(i, '')}" for i, line in enumerate(lines)]
+        assert join_lines(lines, "\\fs18{\\f0") == "\\line ".join(expected)
+
+    def test_component_with_the_same_format(self):
+        assert join_lines(["\\b0 a", "b\\b c"], "\\b") == "\\b0 a\\line b\\b c"
+        assert join_lines(["\\b0 a", "b\\b0 c"], "\\b") == "\\b0 a\\b\\line b\\b0 c"
 
 
 def test_empty_style_does_not_hide_symbol():

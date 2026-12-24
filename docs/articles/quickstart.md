@@ -311,10 +311,12 @@ When `text_convert = True` (default for titles and data):
 - `\\alpha` converts to \u03b1 (Greek alpha)
 - `\\beta` converts to \u03b2 (Greek beta)
 - `a_b` converts to subscript format (a subscript b)
+- `^` and `_` apply to the rest of the text, also after a line break. Use braces to end them, as in `kg/m{^2} (n)`
 
 When `text_convert = False`:
 - LaTeX patterns like `a_b` remain unchanged as literal text
 - Underscores stay as underscores: `a_b` displays as `a_b`
+- A line break (`\n`) displays as a space
 
 ```python exec="on" source="above" session="default"
 # Example showing text_convert behavior with subscript patterns
@@ -360,6 +362,7 @@ converter.convert(
       (titles, data, footnotes, sources).
     - **Underscore patterns**: `a_b` becomes subscript when conversion is enabled.
     - **LaTeX symbols**: `\\alpha`, `\\beta`, etc. convert to Unicode symbols.
+      An accent such as `\\bar{x}` is displayed on its letter.
     - **Literal characters**: Write `\\_`, `\\^`, `\\{`, `\\}`, and `\\\\` for characters
       that would otherwise be converted. Braces and backslashes that are not part of
       a command, as in `{1, 2}` or `C:\\data`, are displayed as they are.

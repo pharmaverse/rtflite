@@ -41,7 +41,10 @@ _MARKUP = re.compile(
     rf"\\[\\{{}}]|\{{(?:(?P<tag>{_TAG_NAME})(?P<space>\s)?)?|\}}", re.ASCII
 )
 
-_COLOR_REFERENCE = re.compile(r"\\(?P<control>cf|chcbpat|cb)<(?P<color>[a-z]+\d*)>")
+# A space after a control word is part of it, and not displayed
+_COLOR_REFERENCE = re.compile(
+    r"\\(?P<control>cf|chcbpat|cb)<(?P<color>[a-z]+\d*)>(?P<space> ?)"
+)
 
 _FORMAT_CONTROLS = "|".join(
     re.escape(code) for code in RTFConstants.FORMAT_CODES.values() if code
@@ -152,7 +155,9 @@ def rich_text(
     Wrap text in `{.tag text}` to apply the style that `theme` defines for `.tag`.
     Tags can be nested. Braces without a tag, such as `{^a}` or `\\mathbb{R}`, are left
     unchanged. A text without tags is not changed at all. In a text with a tag, use
-    `\\{` and `\\}` for single braces.
+    `\\{` and `\\}` for single braces, and for braces directly after a tag, as in
+    `{.emph \\{1, 2\\}}`. Without the backslashes, they are a part of the format, and
+    are not displayed.
 
     The result can be used anywhere rtflite accepts text, including DataFrame
     cells, column headers, titles, and footnotes. Formatting not set by a style is
@@ -269,7 +274,7 @@ def match_color_reference(text: str, position: int) -> tuple[str, int] | None:
     if match is None or not color_service.validate_color(match["color"]):
         return None
     index = color_service.get_rtf_color_index(match["color"])
-    return f"\\{match['control']}{index}", match.end()
+    return f"\\{match['control']}{index}{match['space']}", match.end()
 
 
 def find_rich_text_colors(text: str) -> set[str]:
@@ -279,7 +284,7 @@ def find_rich_text_colors(text: str) -> set[str]:
     return {
         color
         for token in _SPAN_TOKEN.finditer(text)
-        for _, color in _COLOR_REFERENCE.findall(token["span"] or "")
+        for _, color, _ in _COLOR_REFERENCE.findall(token["span"] or "")
         if color_service.validate_color(color)
     }
 

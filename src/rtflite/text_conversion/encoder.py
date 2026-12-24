@@ -6,6 +6,7 @@ and RTF control words. Everything else is written so that it is displayed as is.
 """
 
 import re
+from collections.abc import Sequence
 
 from ..core.constants import RTFConstants
 from ..rich_text import COLOR_SPAN, match_color_reference
@@ -37,8 +38,30 @@ _CONTROL_WORDS_WITH_NUMBER = (
     "picw pich picwgoal pichgoal picscalex picscaley"
 )
 
+# RTF control words that are switched off with the number 0, as in `\b0`
+_CONTROL_WORDS_WITH_SWITCH = (
+    "b i ul uld uldb ulw ulth uldash uldashd uldashdd ulwave strike striked caps scaps "
+    "outl shad embo impr hyphpar"
+)
+
+# Other RTF control words that change the display of the text after them
+_OTHER_FORMATS = (
+    "plain ulnone super sub nosupersub f fs cf cb highlight chshdng chcbpat chcfpat "
+    "expnd expndtw kerning up dn charscalex"
+)
+
 _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
+_SWITCHES = frozenset(_CONTROL_WORDS_WITH_SWITCH.split())
+# Page numbers, which are not RTF
+_PLACEHOLDER_WORDS = {"pgnhardcoding", "totalpage"}
+_FORMATS = _SWITCHES.union(_OTHER_FORMATS.split()) - {"hyphpar"}
+# Control words that switch a kind of format off. It is the number 0 for the others
+_FORMATS_OFF = {
+    "super": "\\nosupersub",
+    "ul": "\\ulnone",
+    "charscalex": "\\charscalex100",
+}
 
 # A space after a control word is part of it, and not displayed
 _CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
@@ -47,6 +70,20 @@ _CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
 _CONTROL_SYMBOL = re.compile(r"\\(?:[\\{}~_-]|'[0-9A-Fa-f]{2})")
 
 _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
+
+# Line ends between two words, which would be joined, because programs ignore line ends
+# in RTF code. There is no word before them at the start of a group, and none after them
+# at its end. The code of a picture is matched as well, because its line ends are not
+# text
+_LINE_END = re.compile(
+    r"(\{\\pict(?![a-z])[^{}]*)"
+    r"|(?<=[^ \t\r\n])(?<!(?<!\\)\{)[\r\n]*\n[\r\n]*(?=[^ \t\r\n}])"
+)
+
+# LaTeX accents are combining characters, which are displayed on the character before
+# them, so `x` of `\bar{x}` must be first. The argument is one character or one command
+_ACCENT = re.compile(r"(\\[A-Za-z]+)\{(?:[^\\{}^_ \t\r\n]|(?P<command>\\[A-Za-z]+))\}")
+_COMBINING_CHARACTER = re.compile("[\u0300-\u036f\u20d0-\u20ff]")
 
 # Tokens for page numbers, with the longest name first
 _PAGE_TOKEN = re.compile(
@@ -66,6 +103,9 @@ _PLACEHOLDER = r"\\(?:pgnhardcoding|totalpage)(?![A-Za-z])"
 _PAGE_PLACEHOLDER = re.compile(
     rf"\\\\|((?!{_PLACEHOLDER})\\[a-z]+(?:-?\d+)?)?(-?{_PLACEHOLDER})"
 )
+
+# Escaped characters, braces, and control words in encoded text
+_RTF_TOKEN = re.compile(r"\\[^a-z]|[{}]|\\([a-z]+)(-?[0-9]+)?")
 
 _converter = TextConverter()
 
@@ -106,7 +146,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     - With `convert`, LaTeX commands such as `\alpha`, the shortcuts `^`, `_`, `>=`,
       `<=`, and line breaks, and the page numbers `\pagenumber`, `\pagefield`,
       `\pagenumber_hardcoding`, and `\totalpage`. An underscore or caret is written
-      as `\_` or `\^`.
+      as `\_` or `\^`. Without `convert`, a line break is a space.
     - Balanced braces that start with markup, such as `{^a}`, that contain an RTF
       control word, or that follow markup, such as `x_{max}`.
 
@@ -126,6 +166,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     output: list[str] = []
     braces: list[tuple[int, bool]] = []  # Index in the output, and if it is a group
     is_markup = False  # Whether the last part of the text was markup
+    accent = ""  # Accent for the group that starts with the next brace
     colors_end = 0  # End of the control words of `rich_text()`, such as `\cf<red>`
     position = 0
 
@@ -148,7 +189,8 @@ def encode_text(text: str, convert: bool = True) -> str:
                 # The start of a group that programs ignore if they do not know it
                 if output[start + 1 : start + 2] == ["\\\\*"]:
                     output[start + 1] = "\\*"
-            output.append("}" if is_group else "\\}")
+            output.append(f"{accent}}}" if is_group else "\\}")
+            accent = ""
             position += 1
             continue
 
@@ -158,6 +200,8 @@ def encode_text(text: str, convert: bool = True) -> str:
             encoded, end = match
             is_markup = character in "\\^_" and text[position:end] not in ("\\_", "\\^")
             starts_group = follows_brace
+            if _is_accent(text, position):
+                accent, encoded = encoded, ""
         elif follows_brace and text.startswith("\\*\\", position):
             encoded, end = "\\\\*", position + 2
         elif character == "\\" and (symbol := _CONTROL_SYMBOL.match(text, position)):
@@ -175,7 +219,92 @@ def encode_text(text: str, convert: bool = True) -> str:
         output.append(encoded)
         position = end
 
-    return "".join(output)
+    encoded = "".join(output)
+    if convert:
+        return encoded
+    return _LINE_END.sub(lambda match: match[1] or " ", encoded)
+
+
+def join_lines(lines: Sequence[str], start: str) -> str:
+    r"""Join encoded lines with line breaks.
+
+    A format such as `\super` ends with its line, unless a line below switches it off,
+    as in `["\\i a", "b\\i0"]`.
+
+    Args:
+        lines: Encoded lines of text.
+        start: RTF code before the first line.
+
+    Returns:
+        RTF code of the lines.
+    """
+    before = _get_end_format(start, {})
+    formats = before
+    result = []
+    for i, line in enumerate(lines, start=1):
+        formats = _get_end_format(line, formats)
+        below = _get_first_format(" ".join(lines[i:]))
+        for kind, word in formats.items() if i < len(lines) else ():
+            old = before.get(kind, "")
+            first = below.get(kind, below.get("plain"))
+            is_continued = first != word and first in ("", old)
+            if word != old and not is_continued:
+                line += old or _FORMATS_OFF.get(kind, f"\\{kind}0")
+                formats = {**formats, kind: old}
+        result.append(line)
+    return "\\line ".join(result)
+
+
+def _get_format(token: re.Match[str]) -> tuple[str, str] | None:
+    """Get the kind of a format, and its control word, or an empty text for off."""
+    word, number = token.groups()
+    if word not in _FORMATS:
+        return None
+    # These words replace each other
+    kind = "ul" if word.startswith("ul") else word
+    kind = "super" if word in ("sub", "nosupersub") else kind
+    # Not all programs switch the format off for `\\super0`
+    is_off = number == "0" and word not in ("f", "super", "sub")
+    is_off = is_off or word in ("plain", "ulnone", "nosupersub")
+    return kind, "" if is_off else token[0]
+
+
+def _get_end_format(rtf: str, formats: dict[str, str]) -> dict[str, str]:
+    """Get the control word of each kind of format at the end of RTF code.
+
+    Args:
+        rtf: RTF code. The formats of a group end with it.
+        formats: Control words of the formats before the code.
+    """
+    groups = [formats.copy()]
+    for token in _RTF_TOKEN.finditer(rtf):
+        if token[0] == "{":
+            groups.append(groups[-1].copy())
+        elif token[0] == "}":
+            groups.pop()
+        elif format_ := _get_format(token):
+            kind, word = format_
+            if kind == "plain":
+                groups[-1] = dict.fromkeys(groups[-1], "")
+            else:
+                groups[-1][kind] = word
+    return groups[-1]
+
+
+def _get_first_format(rtf: str) -> dict[str, str]:
+    r"""Get the first control word of each kind of format that is not in a group.
+
+    `\plain` switches all formats off.
+    """
+    formats: dict[str, str] = {}
+    depth = 0
+    for token in _RTF_TOKEN.finditer(rtf):
+        depth += (token[0] == "{") - (token[0] == "}")
+        if depth == 0 and (format_ := _get_format(token)):
+            formats.setdefault(*format_)
+            if "plain" in formats:
+                break
+    return formats
 
 
 def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
@@ -230,6 +359,17 @@ def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     return None
 
 
+def _is_accent(text: str, position: int) -> bool:
+    """Check if there is a LaTeX accent with its argument, such as `\\bar{x}`."""
+    match = _ACCENT.match(text, position)
+    if match is None:
+        return False
+    characters = _converter.symbol_mapper.latex_to_char
+    return bool(_COMBINING_CHARACTER.match(characters.get(match[1], ""))) and (
+        match["command"] is None or match["command"] in characters
+    )
+
+
 def _match_control_word(
     text: str, position: int, has_colors: bool
 ) -> tuple[str, int] | None:
@@ -240,11 +380,27 @@ def _match_control_word(
     match = _CONTROL_WORD.match(text, position)
     if match and (match[1] in _ALLOWED_WORDS or _has_number(match)):
         end = match.end()
+        if _is_text(match[1], text[match.end(1) : match.end(1) + 3]):
+            # Without the space, programs read the text as a part of the control word
+            return f"\\{match[1]} ", match.end(1)
         # The character that is displayed by programs without Unicode, as in `\u945*`
         if match[1] == "u" and not match[3] and text[end : end + 1] in ("*", "?"):
             end += 1
         return text[position:end], end
     return None
+
+
+def _is_text(word: str, after: str) -> bool:
+    """Check if the number or hyphen directly after a control word is text."""
+    if word not in _ALLOWED_WORDS or word in _PLACEHOLDER_WORDS:
+        return False
+    # A hyphen is the start of a number for programs, also if there are no digits
+    if after.startswith("-"):
+        return True
+    # Some programs switch these formats off with the number 0
+    if word in ("super", "sub") and re.match(r"0(?!\.?[0-9])", after):
+        return False
+    return word not in _SWITCHES and re.match("[0-9]", after) is not None
 
 
 def _has_number(match: re.Match[str]) -> bool:
