@@ -58,6 +58,16 @@ _CONTROLLED = re.compile(
     + r")(-?\d+)?(?![a-zA-Z0-9])( ?)"
 )
 
+# The first paragraph or table row of a section, and what can be before it: escaped
+# characters, and page headers and footers, which have their own paragraphs
+_FIRST_BLOCK = re.compile(
+    r"\\[^a-zA-Z]|\{\\(?:header|footer)[lrf]?(?![a-zA-Z])|\\(par|trowd)(?![a-zA-Z])"
+)
+_BLOCK_END = re.compile(r"\\[^a-zA-Z]|\\(par|row)(?![a-zA-Z])")
+# These paragraphs are as small as the one of a page break
+_SMALL_PARAGRAPH = "{\\pard\\fs2\\par}"
+_SECTION_BREAK = "{\\pard\\fs2\\sect}"
+
 
 class _Rtf(NamedTuple):
     """The parts of an RTF file."""
@@ -135,8 +145,7 @@ def assemble_rtf(
     output += first.groups
     if page_settings:
         output.append(page_settings)
-    # The paragraph with the section break is as small as the one of a page break
-    output.append("\n{\\pard\\fs2\\sect}\n".join(sections))
+    output.append(_join_sections(sections))
 
     output_path = get_output_path(output_file, "rtf")
     output_path.write_text("{" + "\n".join(output) + "\n}\n", encoding="utf-8")
@@ -213,6 +222,45 @@ def _read_rtf(path: Path) -> _Rtf:
         elif match[1] in ("trowd", "sect", "page"):
             break
     return _Rtf(start, groups, fonts, colors, page_settings, text)
+
+
+def _find_first_table(text: str) -> int | None:
+    """Find the first row of a section that starts with a table."""
+    position = 0
+    while match := _FIRST_BLOCK.search(text, position):
+        if match[1]:
+            return match.start() if match[1] == "trowd" else None
+        is_group = match[0].startswith("{")
+        position = _find_group_end(text, match.start()) if is_group else match.end()
+    return None
+
+
+def _ends_with_table(text: str) -> bool:
+    ends = [match[1] for match in _BLOCK_END.finditer(text) if match[1]]
+    return ends[-1:] == ["row"]
+
+
+def _join_sections(sections: list[str]) -> str:
+    """Join sections with section breaks.
+
+    LibreOffice ignores a section break, or uses the page size of the section before it,
+    if there are no paragraphs between the break and a table. A section that ends with a
+    paragraph has no additional paragraph, because it could need another page.
+    """
+    if len(sections) == 1:
+        return sections[0]
+
+    output = []
+    for i, section in enumerate(sections):
+        if i > 0:
+            output.append(_SECTION_BREAK)
+        if (start := _find_first_table(section)) is not None:
+            paragraphs = f"{_SMALL_PARAGRAPH}\n" * 2
+            section = section[:start] + paragraphs + section[start:]
+        output.append(section)
+        if i < len(sections) - 1 and _ends_with_table(section):
+            output.append(_SMALL_PARAGRAPH)
+    return "\n".join(output)
 
 
 def _add_font(fonts: dict[int, str], number: int, font: str) -> int:

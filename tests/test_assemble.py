@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 import pytest
+from PIL import Image
 
 import rtflite as rtf
 from rtflite import assemble_docx, assemble_rtf, concatenate_docx
@@ -136,6 +137,21 @@ def write_table(path, title, color=None, orientation="portrait", header=None, **
     return path
 
 
+def write_document(
+    path, n_rows=1, orientation="portrait", title=None, header=None, **kwargs
+):
+    """Write a table that has no title by default."""
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": [f"Row {i}" for i in range(n_rows)]}),
+        rtf_page=rtf.RTFPage(orientation=orientation),
+        rtf_page_header=None if header is None else rtf.RTFPageHeader(text=header),
+        rtf_title=None if title is None else rtf.RTFTitle(text=title),
+        **kwargs,
+    )
+    path.write_text(document.rtf_encode(), encoding="utf-8")
+    return path
+
+
 def get_sections(path) -> list[str]:
     return re.split(r"\\sectd", path.read_text(encoding="utf-8"))[1:]
 
@@ -240,6 +256,34 @@ class TestAssembleRtf:
             if "Title" in section
         ] == [True, False, True]
 
+    @pytest.mark.parametrize("header", [None, "Header"])
+    def test_paragraphs_beside_tables(self, tmp_path, header):
+        """LibreOffice needs small paragraphs between a section break and a table."""
+        paragraph = r"{\pard\fs2\par}"
+        section_break = r"{\pard\fs2\sect}"
+        table = write_document(tmp_path / "table.rtf", header=header)
+        text = write_document(
+            tmp_path / "text.rtf",
+            title="Title",
+            header=header,
+            rtf_footnote=rtf.RTFFootnote(text="Footnote", as_table=False),
+        )
+        output = tmp_path / "output.rtf"
+
+        assert paragraph not in assemble_rtf(table, output).read_text()
+        content = assemble_rtf([table, table], output).read_text()
+        assert content.count(f"{paragraph}\n{paragraph}\n\\trowd") == 2
+        assert content.count(f"{paragraph}\n{section_break}\n") == 1
+        assert content.count(paragraph) == 5
+
+        content = assemble_rtf([text, text], output).read_text()
+        assert content.count(section_break) == 1
+        assert paragraph not in content
+
+        content = assemble_rtf([text, table, text], output).read_text()
+        assert content.count(section_break) == 2
+        assert content.count(paragraph) == 3
+
     def test_files_of_r2rtf(self, tmp_path):
         snapshots = Path(__file__).parent / "__r_snapshots__" / "test_r2rtf_parity"
         files = sorted(snapshots.glob("*.rtf"))
@@ -262,6 +306,38 @@ class TestAssembleRtf:
         path.write_text(content)
         with pytest.raises(ValueError, match=r"1\.rtf' is not a valid RTF file"):
             assemble_rtf(path, tmp_path / "output.rtf")
+
+    @pytest.mark.requires("libreoffice")
+    def test_pages_in_libreoffice(self, tmp_path):
+        """Each file starts on a new page with its orientation, and adds no page."""
+        portrait, landscape = (612, 792), (792, 612)
+        figure = tmp_path / "figure.png"
+        Image.new("RGB", (6, 4), "red").save(figure)
+        rtf.RTFDocument(
+            rtf_figure=rtf.RTFFigure(figures=figure),
+            rtf_page=rtf.RTFPage(orientation="landscape"),
+        ).write_rtf(tmp_path / "figure.rtf")
+        write_document(tmp_path / "short.rtf")
+        write_document(tmp_path / "long.rtf", n_rows=30)
+        write_document(tmp_path / "wide.rtf", n_rows=20, orientation="landscape")
+        write_document(tmp_path / "title.rtf", title="Title", header="Header")
+
+        outputs = {
+            ("short", "short"): [portrait, portrait],
+            ("wide", "long", "short"): [landscape, portrait, portrait],
+            ("long", "wide", "title"): [portrait, landscape, portrait],
+            ("title", "wide", "short"): [portrait, landscape, portrait],
+            ("figure", "short", "figure"): [landscape, portrait, landscape],
+        }
+        for names, sizes in outputs.items():
+            path = tmp_path / f"{'-'.join(names)}.rtf"
+            assemble_rtf([tmp_path / f"{name}.rtf" for name in names], path)
+            pdf = rtf.LibreOfficeConverter().convert(path, tmp_path, "pdf")
+            boxes = re.findall(
+                rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", Path(pdf).read_bytes()
+            )
+            pages = [(int(width), int(height)) for width, height in boxes]
+            assert pages == sizes, names
 
     @pytest.mark.requires("libreoffice")
     def test_pages_in_word_processor(self, tmp_path):
