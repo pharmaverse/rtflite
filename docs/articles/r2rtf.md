@@ -123,13 +123,10 @@ These differences are intended:
 
 - **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Large numbers are `100000`, not `1e+05`. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
 - **Colors.** The color table has only the colors of the document. Use `RTFPage(use_color=True)` for all colors of r2rtf.
-- **Page breaks.** Empty lines of titles and footnotes are counted, and a `page_by` group with the label `"-----"` uses no line. `cell_nrow` can be used with `page_by` and `subline_by`, and for column headers, footnotes, and sources. If a document has one page, titles that are only on the first page and footnotes that are only on the last page are both counted. See [Pagination](pagination.md). A page break can also move if the measured width of a text is different. r2rtf measures Calibri with the width of Times New Roman, and Georgia and Cambria with the width of Arial.
+- **Page breaks.** A page break can be at another row if a text almost fills its lines, because the measured width of some characters is different. rtflite measures symbols such as `≥` and Greek letters with the font, and r2rtf uses the width of the letter n. r2rtf also measures Calibri with the width of Times New Roman, and Georgia and Cambria with the width of Arial. See [Pagination](pagination.md).
 - **Empty column header.** `RTFColumnHeader(text="")` displays no header. `rtf_colheader("")` displays the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
-- **Line spacing.** `text_space` can have a value for each column or line of text. `rtf_body()` and `rtf_colheader()` accept a single value, and the other functions use only the first value, except for `rtf_page_header()` and `rtf_page_footer()`.
-- **Closing border.** If `page_footnote="first"` and the footnote is a table, the table still has its closing border on the last page.
-- **Several tables.** The titles, sublines, footnotes, and sources are on the pages that `RTFPage` defines. r2rtf displays the title and subline of each table above this table, and only on its pages.
-- **Rows as labels.** With `pageby_row="first_row"` and several `page_by` columns, a row that is the label of several groups is displayed once. r2rtf displays it for each column.
-- **Assembled files.** Each file keeps its page size, orientation, margins, page header, page footer, and colors. See [Assemble](assemble.md).
+- **Line spacing.** `text_space` can have a value for each column. `rtf_body()` and `rtf_colheader()` accept a single value.
+- **Several tables.** A document has one title, subline, footnote, and source for all of its tables, and `RTFPage` defines the pages that display them. In r2rtf, each table can have a title and subline, and only `page_title = "all"`, `page_footnote = "last"`, and `page_source = "last"` are supported.
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 
 The tests of rtflite compare the output with r2rtf. The file [`known_differences.py`](https://github.com/pharmaverse/rtflite/blob/main/tests/known_differences.py) has the exact differences for these tests.

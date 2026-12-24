@@ -11,7 +11,7 @@ from rtflite.strwidth import (
     get_line_count,
     get_string_width,
 )
-from rtflite.text_conversion import encode_text
+from rtflite.text_conversion import convert_text, encode_text
 
 # Test strings with known characteristics
 TEST_STRINGS = {
@@ -274,6 +274,17 @@ def test_line_break_at_the_end_of_a_group():
     assert get_line_count(r"{\b a\\line}b", width=5) == 1
 
 
+@pytest.mark.parametrize(
+    "text", [r"{\super\dagger}", r"{\super \dagger}", r"{\b \super\cf2\dagger}"]
+)
+def test_symbol_after_a_format(text):
+    """There can be no space between a control word and a LaTeX command."""
+    assert get_string_width(convert_text(text)) == pytest.approx(
+        get_string_width("\u2020", text_format="b" if r"\b" in text else "")
+    )
+    assert get_string_width(r"{\bullet a}") > get_string_width(r"{\b a}")
+
+
 def test_characters_in_rtf_code():
     assert get_string_width(r"5 \uc1\u8805* 4") == get_string_width("5 \u2265 4")
     assert get_string_width(r"\uc1\u-10179*\uc1\u-8704*", font_size=72) == 1
@@ -342,9 +353,10 @@ class TestCharactersOfOtherFonts:
         # Chinese, Korean, full-width forms, emoji
         for character in ("\u4e2d", "\uac00", "\uff21", "\u3000", "\U0001f600"):
             assert get_string_width(character * 36, font, 9) == 4.5
-        # Half-width katakana, Thai, a character that does not exist
-        for character in ("\uff76", "\u0e01", "\ufffe"):
-            assert get_string_width(character * 36, font, 9) == 2.25
+        assert get_string_width("\uff76" * 36, font, 9) == 2.25
+        # Thai, a mathematical symbol, a character that does not exist
+        for character in ("\u0e01", "\u2ab0", "\ufffe"):
+            assert get_string_width(character, font) == get_string_width("n", font)
 
     def test_width_with_characters_of_the_font(self):
         text = "Placebo \u03b1"
@@ -391,6 +403,24 @@ class TestCharactersOfOtherFonts:
     def test_characters_fill_a_line(self):
         assert get_line_count("\u4e2d" * 36, width=18 * 9 / 72, font_size=9) == 2
         assert get_line_count("\u4e2d" * 37, width=18 * 9 / 72, font_size=9) == 3
+
+    def test_page_breaks_of_latex_commands(self):
+        """The name of a command is not displayed, unless `text_convert` is off."""
+
+        def count_pages(**attributes):
+            return (
+                rtf.RTFDocument(
+                    df=pl.DataFrame({"x": ["\\alpha \\beta \\gamma " * 6] * 39}),
+                    rtf_page=rtf.RTFPage(col_width=2),
+                    rtf_body=rtf.RTFBody(**attributes),
+                )
+                .rtf_encode()
+                .count("\\page{")
+                + 1
+            )
+
+        assert count_pages() == 1
+        assert count_pages(text_convert=False) > 1
 
     def test_page_breaks(self):
         """A page has 13 rows with 3 lines."""

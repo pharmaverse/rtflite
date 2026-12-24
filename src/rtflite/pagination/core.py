@@ -14,6 +14,7 @@ from ..attributes import TableAttributes, lookup_value
 from ..core.constants import RTFConstants
 from ..services.grouping_service import NO_LABEL, get_group_starts, get_label_rows
 from ..strwidth import get_line_count, measure_lines
+from ..text_conversion import convert_text
 
 # Space between the borders and the text of a cell in inches, on both sides together
 _CELL_PADDING = 0.2
@@ -66,20 +67,23 @@ class PageSpace(BaseModel):
             if displayed[self.locations.get(name, "all")]
         )
 
-    def check(self, available: int) -> None:
-        """Check that there is space for a row.
+    def check(self, available: int, n_rows: int = 1) -> None:
+        """Check that there is space for a row, or for a table without rows.
 
         Raises:
-            ValueError: If there is no line for the rows of a table.
+            ValueError: If there are not enough lines for the rows of a table.
         """
-        if available < 1:
+        if available < n_rows:
             components = ", ".join(
-                f"{name} ({lines})" for name, lines in self.components.items() if lines
+                f"{name} ({lines})"
+                for name, lines in self.components.items()
+                if lines and (n_rows or name != PAGE_BY_LABELS)
             )
+            row = "one row of the table and " if n_rows else ""
             raise ValueError(
                 f"Increase `nrow` of `RTFPage`. It is {self.nrow}, but at least "
-                f"{self.nrow + 1 - available} lines are required for one row of the "
-                f"table and {components}"
+                f"{self.nrow + n_rows - available} lines are required for {row}"
+                f"{components}"
             )
 
 
@@ -528,9 +532,11 @@ def _count_row_lines(
 
 
 def _get_text(value: Any, convert: bool) -> str:
-    """Get the text of a value with the line breaks that are displayed."""
+    """Get the text of a value with the line breaks and symbols that are displayed."""
     text = "" if value is None else str(value)
-    return text if convert else text.replace("\n", " ")
+    if not convert:
+        return text.replace("\n", " ")
+    return (convert_text(text) or "") if "\\" in text else text
 
 
 def count_text_lines(component: Any, width: float, indent: float = 0) -> int:

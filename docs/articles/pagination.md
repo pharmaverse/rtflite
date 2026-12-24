@@ -16,7 +16,7 @@ If the last page has no space for the footnote or source, up to three rows are m
 
 All text can have several lines, because it has line breaks or because it is long. rtflite estimates the number of lines from the width of the text with the font, font size, format, and indentation, also of parts formatted with `rich_text()`. Use `cell_nrow` of `RTFBody`, `RTFColumnHeader`, `RTFFootnote`, or `RTFSource` to define the number of lines if the estimate is wrong.
 
-The width is measured with fonts that are included in rtflite and have the same metrics as the fonts of the document. Bold and italic text in Calibri, Georgia, and Cambria is measured like regular text. The fonts do not have all characters. Wide characters, such as Chinese, Japanese, and Korean ones, full-width forms, and emoji, are as wide as the font size. Other characters that the font does not have, such as half-width katakana, have half of this width. A line of text can break before and after East Asian characters. The real width depends on the font that a program uses for these characters.
+The width is measured with fonts that are included in rtflite and have the same metrics as the fonts of the document. Bold and italic text in Calibri, Georgia, and Cambria is measured like regular text. The fonts do not have all characters. Wide characters, such as Chinese, Japanese, and Korean ones, full-width forms, and emoji, are as wide as the font size, and half-width forms have half of this width. Other characters that the font does not have, such as some mathematical symbols, have the width of the letter n. A line of text can break before and after East Asian characters. The real width depends on the font that a program uses for these characters.
 
 ```python
 import polars as pl
@@ -67,7 +67,7 @@ The columns are a hierarchy in the order `subline_by`, `page_by`, and `group_by`
 
 ## Several tables
 
-The tables of a document with a list of data frames are below each other. A table starts on the page where the table before it ends, unless it has `subline_by` or `new_page=True`. If a table continues on the next page, its column header is repeated. The title, subline, footnote, and source belong to the document, so a page has each of them at most once. Use `rtf_column_header=[[header], [None]]` for a second table without a column header.
+The tables of a document with a list of data frames are below each other. A table starts on the page where the table before it ends, unless it has `subline_by` or `new_page=True`. If a table continues on the next page, its column header is repeated. The title, subline, footnote, and source belong to the document, so a page has each of them at most once. By default, the column header of each table has the names of its columns. Use `rtf_column_header=[[header1], [header2]]` for other headers, and `[[header], [None]]` for a second table without a column header. A header that is not in a nested list belongs to the first table, and the others have none.
 
 ## Borders
 

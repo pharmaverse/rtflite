@@ -510,6 +510,72 @@ class TestSeveralTables:
         )
         assert len(get_rows(document)) == pages
 
+    def test_too_many_lines_without_rows(self):
+        def encode(nrow, **kwargs):
+            return rtf.RTFDocument(
+                df=numbers(0),
+                rtf_page=rtf.RTFPage(nrow=nrow),
+                rtf_title=rtf.RTFTitle(text=["1", "2"]),
+                rtf_body=rtf.RTFBody(**kwargs),
+                rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+            ).rtf_encode()
+
+        assert "\\page{" not in encode(4)
+        message = (
+            r"at least 4 lines are required for title \(2\), column header \(1\), foot"
+        )
+        with pytest.raises(ValueError, match=message):
+            encode(3)
+        # The number of rows defines the pages
+        assert "\\page{" not in encode(3, rows_per_page=5)
+
+    def test_labels_of_table_without_rows(self):
+        """The lines that are reserved for labels are not required."""
+
+        def encode(nrow):
+            df = pl.DataFrame({"g": [], "x": []}, schema={"g": str, "x": str})
+            return rtf.RTFDocument(
+                df=df,
+                rtf_page=rtf.RTFPage(nrow=nrow),
+                rtf_title=rtf.RTFTitle(text=["1", "2"]),
+                rtf_body=rtf.RTFBody(page_by="g"),
+            ).rtf_encode()
+
+        assert "\\page{" not in encode(3)
+        with pytest.raises(
+            ValueError, match=r"at least 3 lines .* for title \(2\), column"
+        ):
+            encode(2)
+
+    def test_last_table_without_rows_on_a_new_page(self):
+        """The title is only on the first page, so a new page has space."""
+        document = rtf.RTFDocument(
+            df=[numbers(2), numbers(0)],
+            rtf_page=rtf.RTFPage(nrow=6, page_title="first"),
+            rtf_title=rtf.RTFTitle(text=["1", "2", "3"]),
+            rtf_body=[rtf.RTFBody(), rtf.RTFBody()],
+            rtf_footnote=rtf.RTFFootnote(text=["1", "2", "3", "4"]),
+        )
+        assert document.rtf_encode().count("\\page{") == 1
+
+    def test_default_headers(self):
+        """Each table has the names of its columns, unless a header is defined."""
+
+        def encode(bodies, **kwargs):
+            document = rtf.RTFDocument(
+                df=[pl.DataFrame({"a": ["1"]}), pl.DataFrame({"b": ["2"]})],
+                rtf_body=bodies,
+                **kwargs,
+            )
+            return get_labels(document)
+
+        default, no_header = rtf.RTFBody(), rtf.RTFBody(as_colheader=False)
+        header = [rtf.RTFColumnHeader()]
+        assert encode([default, default]) == [["a", "1", "b", "2"]]
+        assert encode([default, no_header]) == [["a", "1", "2"]]
+        assert encode([no_header, default]) == [["1", "b", "2"]]
+        assert encode([default, default], rtf_column_header=header) == [["a", "1", "2"]]
+
     def test_first_table_fills_the_first_page(self):
         document = rtf.RTFDocument(
             df=[

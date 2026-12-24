@@ -65,7 +65,11 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
         )
 
     bodies = cast(list[RTFBody], document.rtf_body)
-    section_headers = _group_headers(document.rtf_column_header, len(document.df))
+    column_headers: Any = document.rtf_column_header
+    if "rtf_column_header" not in document.model_fields_set:
+        # Each table has the names of its columns
+        column_headers = [column_headers] * len(document.df)
+    section_headers = _group_headers(column_headers, len(document.df))
     sections = [
         _resolve_section(df, body, headers, f"rtf_body[{i}]", f"rtf_column_header[{i}]")
         for i, (df, body, headers) in enumerate(

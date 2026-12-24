@@ -71,7 +71,8 @@ output that was not as requested.
   the table must be in none of `page_by` and `subline_by` (#242).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
 - `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
-  pages had more lines than `nrow` (#314).
+  pages had more lines than `nrow` (#314). The same applies to a table without rows if the
+  title and other text do not fit (#328).
 - The output of `assemble_rtf()` must have the extension `.rtf`, and the output of
   `assemble_docx()` and `concatenate_docx()` the extension `.docx` (#323).
 - `landscape` of `assemble_docx()` and `concatenate_docx()` must be `True`, `False`, or a
@@ -131,6 +132,9 @@ These changes match the output of r2rtf for the same arguments.
 - A `page_by` group with the label `"-----"` uses no line of the page (#295).
 - Documents with several data frames have page breaks with a title, column header, and
   borders on each page. Before, the tables could be longer than a page (#240).
+- Without `rtf_column_header`, each data frame of a document has a header with the names of
+  its columns. Before, only the first one had it. Use `RTFBody(as_colheader=False)` for a
+  data frame without header (#328).
 - `new_page=True` displays the `page_by` value above each group and removes the column
   from the table, as without `new_page`. `pageby_header=False` omits the labels, not
   the column header, if a group continues on a new page (#239).
@@ -210,7 +214,8 @@ These changes match the output of r2rtf for the same arguments.
   now scales the width in pixels (#229).
 - Fix the width of characters that the fonts of rtflite do not have, which changes page
   breaks. Chinese, Japanese, and Korean characters, full-width forms, and emoji are as
-  wide as the font size, and other characters have half of this width. Before, the
+  wide as the font size, half-width forms have half of this width, and other characters
+  have the width of the letter n. Before, the
   width depended on the font, and tables with Chinese text had too few page
   breaks. Text can also have a line break before and after these characters (#311).
 - Bold and italic text in Times New Roman and Arial, and formatted parts of a text from
@@ -219,6 +224,10 @@ These changes match the output of r2rtf for the same arguments.
   kerning, which Word does not use by default (#328).
 - Each line of a text with line breaks is measured on its own for page breaks. Before,
   the width of the longest line was used for all lines (#328).
+- LaTeX commands, such as `\alpha`, are measured as their symbol for page breaks, unless
+  `text_convert` is `False`. Before, the name of the command was measured (#291).
+- `\pagenumber_hardcoding` and `\totalpage` are displayed directly after an RTF control
+  word, such as `\tab\totalpage`. Before, the number was a part of the control word (#291).
 - Characters in RTF code, such as `\uc1\u8805*`, are measured as one character, and
   `\line` is a line break at the end of formatted text too. Before, page breaks could be
   at the wrong row (#311).

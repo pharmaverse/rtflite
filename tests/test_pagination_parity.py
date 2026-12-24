@@ -334,6 +334,32 @@ def test_several_tables(r_snapshot):
     assert_parity(r_snapshot, document, "several_tables")
 
 
+def test_several_tables_with_default_headers(r_snapshot):
+    """Each table has the names of its columns, and the title is on all pages."""
+    # ```{r, several_tables_with_default_headers}
+    # library(r2rtf)
+    # tables <- lapply(1:2, function(i) rtf_page(data.frame(x = 1:10), nrow = 6))
+    # tables[[1]] <- tables[[1]] |>
+    #   rtf_title("Title") |>
+    #   rtf_subline("Subline") |>
+    #   rtf_footnote("Footnote")
+    # lapply(tables, rtf_body) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=[pl.DataFrame({"x": range(1, 11)})] * 2,
+        rtf_page=rtf.RTFPage(nrow=6),
+        rtf_title=rtf.RTFTitle(text="Title"),
+        rtf_subline=rtf.RTFSubline(text="Subline"),
+        rtf_body=[rtf.RTFBody(), rtf.RTFBody()],
+        rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+    )
+    assert_parity(r_snapshot, document, "several_tables_with_default_headers")
+
+
 def test_rows_with_line_breaks(r_snapshot):
     # ```{r, rows_with_line_breaks}
     # library(r2rtf)
@@ -354,6 +380,31 @@ def test_rows_with_line_breaks(r_snapshot):
         rtf_column_header=HEADER,
     )
     assert_parity(r_snapshot, document, "rows_with_line_breaks")
+
+
+def test_rows_with_latex_commands(r_snapshot):
+    """The width of a command is that of its character."""
+    # ```{r, rows_with_latex_commands}
+    # library(r2rtf)
+    # x <- strrep("\\succeq ", c(12, 40))
+    # x <- c(rep(x[1], 6), rep(x[2], 4), rep("a", 6))
+    # data.frame(id = 1:16, x = x) |>
+    #   rtf_page(nrow = 12) |>
+    #   rtf_colheader("ID | X") |>
+    #   rtf_body(col_rel_width = c(3, 1), text_convert = c(TRUE, TRUE)) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    values = ["\\succeq " * 12] * 6 + ["\\succeq " * 40] * 4 + ["a"] * 6
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"id": range(1, 17), "x": values}),
+        rtf_page=rtf.RTFPage(nrow=12),
+        rtf_column_header=rtf.RTFColumnHeader(text=["ID", "X"]),
+        rtf_body=rtf.RTFBody(col_rel_width=[3, 1]),
+    )
+    assert_parity(r_snapshot, document, "rows_with_latex_commands")
 
 
 def test_components_with_line_breaks(r_snapshot):

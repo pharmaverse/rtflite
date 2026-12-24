@@ -73,6 +73,14 @@ class TestConvertTextFunction:
         result = convert_text(text, True)
         assert result == text  # Unknown commands should remain unchanged
 
+    @pytest.mark.parametrize(
+        "text", ["\\lang1033 a", "\\fs18\\b0 a", "\\uc1\\u8805*", "\\\\alpha"]
+    )
+    def test_convert_text_with_control_words(self, text):
+        """RTF control words and escaped backslashes are not LaTeX commands."""
+        assert convert_text(text) == text
+        assert convert_text(f"{text}\\alpha") == f"{text}\u03b1"
+
     def test_convert_text_mixed_known_unknown(self):
         """Test convert_text with mix of known and unknown commands."""
         text = "\\alpha \\unknown \\beta"

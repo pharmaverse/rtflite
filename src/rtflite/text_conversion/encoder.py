@@ -62,9 +62,13 @@ _PAGE_TOKEN = re.compile(
     + ")(?![A-Za-z])"
 )
 
-# Placeholders for page numbers in encoded text. An escaped backslash is matched as
-# well, because the text after it is not a placeholder.
-_PAGE_PLACEHOLDER = re.compile(r"\\(?:\\|(pgnhardcoding|totalpage)(?![A-Za-z]))")
+# Placeholders for page numbers in encoded text, and the control word directly before
+# them. An escaped backslash is matched as well, because the text after it is not a
+# placeholder.
+_PLACEHOLDER = r"\\(?:pgnhardcoding|totalpage)(?![A-Za-z])"
+_PAGE_PLACEHOLDER = re.compile(
+    rf"\\\\|((?!{_PLACEHOLDER})\\[a-z]+(?:-?\d+)?)?(-?{_PLACEHOLDER})"
+)
 
 _converter = TextConverter()
 
@@ -179,8 +183,22 @@ def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
     Returns:
         Encoded text with numbers.
     """
-    values = {None: "\\\\", "pgnhardcoding": str(page), "totalpage": str(total)}
-    return _PAGE_PLACEHOLDER.sub(lambda match: values[match[1]], rtf)
+    values = {"\\pgnhardcoding": str(page), "\\totalpage": str(total)}
+    if not any(placeholder in rtf for placeholder in values):
+        return rtf
+
+    def replace(match: re.Match[str]) -> str:
+        word, placeholder = match.groups()
+        if placeholder is None:
+            return match.group()
+        name = placeholder.removeprefix("-")
+        value = placeholder.removesuffix(name) + values[name]
+        # A number directly after a control word is a part of it, as in `\tab1`
+        if word and re.match("-?[0-9]", value):
+            return f"{word} {value}"
+        return (word or "") + value
+
+    return _PAGE_PLACEHOLDER.sub(replace, rtf)
 
 
 def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
