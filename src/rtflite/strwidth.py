@@ -198,9 +198,9 @@ def get_line_count(
     """
     Estimate the number of lines of a text like r2rtf.
 
-    Explicit line breaks start a new line. If the longest line is wider than `width`,
-    the average width of its characters gives the number of characters in a line, and
-    each line is divided at its spaces, and before and after East Asian characters. A
+    Each line of a text with line breaks is counted on its own. If it is wider than
+    `width`, the average width of its characters gives the number of characters that
+    fit, and it is divided at its spaces, and before and after East Asian characters. A
     character with the width of the font size counts as two characters.
 
     Args:
@@ -208,44 +208,25 @@ def get_line_count(
         width: Available width in inches.
         font: RTF font name or RTF font number (1-11).
         font_size: Font size in points.
-        indent: Indentation of the first line in inches.
+        indent: Indentation of the first line in inches, also after a line break.
         text_format: Text format, for example `"b"` for bold text.
 
     Returns:
         Number of lines, at least 1.
     """
-    lines = get_line_widths(text, font, font_size, indent, text_format)
+    lines = measure_lines(text, font, font_size, text_format)
     if width <= 0:
         return len(lines)
 
     n_lines = 0
     for line, line_width in lines:
+        line_width += indent
         if line_width / width - _TOLERANCE > 1:
             max_length = _get_text_length(line) / line_width * width + _TOLERANCE
             n_lines += _count_wrapped_lines(line, int(max_length))
         else:
             n_lines += 1
     return n_lines
-
-
-def get_line_widths(
-    text: str,
-    font: FontName | FontNumber = "Times New Roman",
-    font_size: float = 12,
-    indent: float = 0,
-    text_format: str = "",
-) -> list[tuple[str, float]]:
-    """Get the visible text of each line, and estimate its width in inches like r2rtf.
-
-    The widest line has its measured width. The average width of the characters gives
-    the width of the other lines.
-    """
-    lines = measure_lines(text, font, font_size, text_format)
-    text_width = max(width for _, width in lines) + indent
-    max_length = max(1, *(_get_text_length(line) for line, _ in lines))
-    return [
-        (line, _get_text_length(line) / max_length * text_width) for line, _ in lines
-    ]
 
 
 def _get_text_length(text: str) -> int:

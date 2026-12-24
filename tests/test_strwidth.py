@@ -324,6 +324,14 @@ def test_line_count():
     )
 
 
+def test_each_line_has_its_own_width():
+    narrow, wide = "ill " * 20, "WWW " * 5
+    for width in (0.7, 1, 2):
+        n_lines = [get_line_count(text, width) for text in (narrow, wide)]
+        assert get_line_count(f"{narrow}\n{wide}", width) == sum(n_lines)
+        assert get_line_count(f"{narrow}\u4e2d\\line {wide}", width) >= sum(n_lines)
+
+
 class TestCharactersOfOtherFonts:
     """A program displays characters that the font does not have with another font."""
 

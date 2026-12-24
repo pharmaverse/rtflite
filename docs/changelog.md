@@ -217,6 +217,8 @@ These changes match the output of r2rtf for the same arguments.
   `rich_text()`, are measured with their format, like in r2rtf. Before, a text with a
   larger font size in a tag could have too few lines. The width does not include
   kerning, which Word does not use by default (#328).
+- Each line of a text with line breaks is measured on its own for page breaks. Before,
+  the width of the longest line was used for all lines (#328).
 - Characters in RTF code, such as `\uc1\u8805*`, are measured as one character, and
   `\line` is a line break at the end of formatted text too. Before, page breaks could be
   at the wrong row (#311).
