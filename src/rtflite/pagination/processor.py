@@ -140,18 +140,26 @@ class PageFeatureProcessor:
 
     @staticmethod
     def _get_header_borders(attrs, n_cols: int, header) -> dict[str, list[str]]:
-        """Get the last border of the body for the header of a table without rows."""
-        # A header with other columns has the border of the first column
-        columns = range(n_cols if len(header.text) == n_cols else 1)
+        """Get the last border of the body for the header of a table without rows.
+
+        The header keeps its own color if the body has no color for the last border.
+        """
+        n_header_cols = len(header.text)
+
+        def lookup_last(name: str, column: int) -> str:
+            # A header with other columns has the border of the first column
+            body_column = column if n_header_cols == n_cols else 0
+            return lookup_value(getattr(attrs, name), 0, body_column) or ""
+
         return {
             "border_bottom": [
-                lookup_value(attrs.border_last, 0, column) for column in columns
+                lookup_last("border_last", column) for column in range(n_header_cols)
             ],
             "border_color_bottom": [
-                lookup_value(attrs.border_color_last, 0, column)
+                lookup_last("border_color_last", column)
                 or lookup_value(header.border_color_bottom, 0, column)
                 or ""
-                for column in columns
+                for column in range(n_header_cols)
             ],
         }
 

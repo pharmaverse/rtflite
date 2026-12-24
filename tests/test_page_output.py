@@ -296,6 +296,52 @@ class TestBorders:
         assert border_styles(output, "b") == ["brdrdash", "brdrdb"]
         assert "\\clbrdrb\\brdrdash\\brdrw15\\brdrcf" in output
 
+    @pytest.mark.parametrize(
+        "text, body, expected",
+        [
+            ("A | B", {"border_last": ["dash", "dot"]}, ["red", "blue"]),
+            ("A | B | C", {"border_last": ["dash", "dot"]}, ["red", "blue", "gold"]),
+            ("A | B", {"border_color_last": ["", "green"]}, ["red", "green"]),
+            ("A | B | C", {"border_color_last": ["green", ""]}, ["green"] * 3),
+        ],
+    )
+    def test_header_colors_of_table_without_rows(self, text, body, expected):
+        """The header keeps its colors where the body has no color."""
+        colors = ["red", "blue", "gold"][: len(text.split("|"))]
+        output = encode(
+            pl.DataFrame({"a": [], "b": []}),
+            rtf_page=rtf.RTFPage(use_color=True),
+            rtf_column_header=rtf.RTFColumnHeader(
+                text=text, border_color_bottom=colors
+            ),
+            rtf_body=rtf.RTFBody(**body),
+            rtf_footnote=rtf.RTFFootnote(text="Footnote"),
+        )
+        header = output[: output.index("Footnote")]
+        index = re.findall(r"\\clbrdrb\\brdr\w+\\brdrw15\\brdrcf(\d+)", header)
+        assert index == [str(color_service.get_color_index(c)) for c in expected]
+
+    def test_no_column_header(self):
+        """`None` is no header, also without a list for each table."""
+        for header in ([None], [[None]], []):
+            output = encode(rtf_column_header=header)
+            assert output.count("\\trowd") == 1
+
+    @pytest.mark.parametrize("n_rows", [0, 1])
+    def test_empty_page_color_keeps_color_of_row(self, n_rows):
+        """An empty color of the page does not remove the color of the row."""
+        document = rtf.RTFDocument(
+            df=pl.DataFrame({"a": ["x"] * n_rows}, schema={"a": pl.String}),
+            rtf_page=rtf.RTFPage(border_color_first="", border_color_last=""),
+            rtf_column_header=rtf.RTFColumnHeader(
+                text="A", border_color_top="red", border_color_bottom="blue"
+            ),
+            rtf_body=rtf.RTFBody(border_color_bottom="blue"),
+        )
+        rows = re.findall(r"\\clbrdr.*cellx", document.rtf_encode())
+        assert re.search(r"\\clbrdrt\\brdrdb\\brdrw15\\brdrcf\d", rows[0])
+        assert re.search(r"\\clbrdrb\\brdrdb\\brdrw15\\brdrcf\d", rows[-1])
+
     def test_footnote_of_table_without_rows(self):
         output = encode(
             pl.DataFrame({"a": [], "b": []}),

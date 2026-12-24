@@ -30,8 +30,7 @@
 - Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
   example `rows_per_page=[5, 6]` (#316).
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
-  that are counted for page breaks. Before, it had no effect for footnotes and
-  sources (#297).
+  that are counted for page breaks. Before, it had no effect (#297).
 - `get_string_width()` has the argument `text_format` for the width of bold and italic
   text (#328).
 - Add the font SimSun, `text_font=11`, and the arguments `border_color_first` and
@@ -88,8 +87,8 @@ output that was not as requested.
   each figure. Before, missing values were filled with the last value, and additional
   values were ignored (#322).
 - Columns with lists, structs, binary data, or other objects are an error that names
-  the column. Before, they were displayed as Python code. The same applies to periods
-  and intervals of pandas, which were displayed as internal numbers (#324).
+  the column. Before, structs and binary data were displayed as Python code, and lists
+  had an unclear error. The same applies to periods and intervals of pandas (#324).
 - Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
 - Remove arguments of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` that had no
   effect: `border_first`, `border_last`, `border_color_first`, and `border_color_last`,
@@ -149,14 +148,19 @@ These changes match the output of r2rtf for the same arguments.
   widths that are not a whole number of twips, such as on A4 landscape pages, borders
   can move by one twip (#321). The same applies to the space between cells for some
   values of `cell_height`.
-- Text with several formats, such as `"^_"`, has them in the order of the argument.
+- Text with several formats, such as `"ub"`, has them in the order of the argument.
   Before, the order was alphabetical. Text with a background color and without a
   text color is black (#255).
 - `>=` and `<=` are replaced by the symbol only. Before, a space was added after the
   symbol (#309).
+- `RTFColumnHeader(text="")` displays no header. Before, it was an empty row (#328).
+- Page headers and footers do not have the code for hyphenation by default, like in
+  r2rtf. Use `text_hyphenation=True` to add it (#328).
 
 ### Bug fixes
 
+- Column headers of tables with `page_by` or `subline_by` columns that are not displayed
+  have the same widths as the columns below them. Before, they were too narrow (#328).
 - Fix the default page header, which was displayed as "Page 1of 2", and tokens such
   as `\pagenumber` in page headers, which were displayed or removed (#232).
 - Fix `border_width` and `border_color_*`, which had no effect, and black
@@ -172,9 +176,8 @@ These changes match the output of r2rtf for the same arguments.
 - Fix `RTFPage(border_first="")`, which did not remove the border, tables without
   rows, which had no border at the end, and the page setup after the first page,
   which had a different size and no landscape orientation (#247).
-- `RTFPage(border_color_first="")` keeps the color of the first row, and the same for
-  `border_color_last`. A table without rows uses all values of `border_last` and
-  `border_color_last` of the body (#328).
+- A table without rows uses all values of `border_last` and `border_color_last` of the
+  body for the border below the column header (#328).
 - Fix unbalanced braces and backslashes in text, such as `"BMI }25"` or
   `"C:\data"`, which removed text or made the document unreadable (#231).
 - Fix characters such as the degree sign, micro sign, and accented letters, which
@@ -184,9 +187,9 @@ These changes match the output of r2rtf for the same arguments.
   as `\mu{g}` and `\mug`, or have an argument in brackets, such as `\sqrt[3]`.
   Write `\_` and `\^` for an underscore and a caret (#233).
 - Convert `\times` and `\div`, like in r2rtf (#312).
-- Fix the RTF control words `\lang1033`, which was displayed as a symbol, and `\tqr`,
-  `\tqc`, `\tqdec`, and `\intbl`, which were displayed as text. `\lang` without a
-  number is still a LaTeX command. The list of control words is the same as in r2rtf.
+- Fix the RTF control word `\lang1033`, which was displayed as a symbol. `\lang`
+  without a number is still a LaTeX command. The list of control words is the same as in
+  r2rtf.
   `\*` is displayed, unless it is at the start of an RTF group (#310).
 - Report the name of the argument and the allowed values for invalid values,
   instead of `AttributeError: __field_name__`. Negative margins, figure sizes that
@@ -205,7 +208,7 @@ These changes match the output of r2rtf for the same arguments.
   has the top border of the table when there is no column header (#228).
 - `write_docx()`, `write_html()`, and `write_pdf()` raise `IsADirectoryError` if the
   path is an existing directory, like `write_rtf()`. Before, they wrote a file into the
-  directory, and returned the path of the directory (#323).
+  directory (#323).
 - Columns of pandas with text and numbers, and an empty list of data frames, have clear
   error messages (#324).
 - Fix `rtflite.__version__`, which was `"0.0.1"` for every release (#226).
@@ -222,16 +225,14 @@ These changes match the output of r2rtf for the same arguments.
   width depended on the font, and tables with Chinese text had too few page
   breaks. Text can also have a line break before and after these characters (#311).
 - Bold and italic text in Times New Roman and Arial, and formatted parts of a text from
-  `rich_text()`, are measured with their format, like in r2rtf. Before, a text with a
-  larger font size in a tag could have too few lines. The width does not include
-  kerning, which Word does not use by default (#328).
-- Each line of a text with line breaks is measured on its own for page breaks. Before,
-  the width of the longest line was used for all lines. Only the first line has the
-  indentation `text_indent_first` (#328).
+  `rich_text()`, are measured with their format, like in r2rtf. The width does not
+  include kerning, which Word does not use by default (#328).
+- Each line of a text with line breaks is measured on its own for page breaks. Only the
+  first line has the indentation `text_indent_first` (#328).
 - LaTeX commands, such as `\alpha`, are measured as their symbol for page breaks, unless
   `text_convert` is `False`. Before, the name of the command was measured (#291).
 - `\pagenumber_hardcoding` and `\totalpage` are displayed directly after an RTF control
-  word, such as `\tab\totalpage`. Before, the number was a part of the control word (#291).
+  word, such as `\tab\totalpage` (#291).
 - Characters in RTF code, such as `\uc1\u8805*`, are measured as one character, and
   `\line` is a line break at the end of formatted text too. Before, page breaks could be
   at the wrong row (#311).
