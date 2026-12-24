@@ -949,7 +949,8 @@ class RTFBody(TableAttributes):
             "group, and of a `page_by` group with `new_page=True`. Labels of groups "
             "are not counted. By default, `nrow` of `RTFPage` defines the pages. With "
             "`rows_per_page`, there is only a warning if a page has more lines than "
-            "`nrow`. It cannot be used in a list of tables."
+            "`nrow`. In a list of tables, it can only be used if one table is "
+            "displayed. Tables without rows and column header are not displayed."
         ),
     )
     last_row: Boolean = Field(

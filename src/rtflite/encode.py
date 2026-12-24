@@ -302,7 +302,8 @@ class RTFDocument(BaseModel):
                 self.rtf_body[i].rows_per_page for i in displayed
             ):
                 raise ValueError(
-                    "`rows_per_page` of RTFBody is not supported in a list of tables"
+                    "`rows_per_page` of RTFBody is not supported in a list with more "
+                    "than one table that is displayed"
                 )
 
             # Per-section column validation
