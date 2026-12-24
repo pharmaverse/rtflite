@@ -7,7 +7,11 @@ import polars as pl
 import pytest
 
 from rtflite import RTFBody, RTFDocument
-from rtflite.services.color_service import ColorService, ColorValidationError
+from rtflite.services.color_service import (
+    ColorService,
+    ColorValidationError,
+    color_service,
+)
 
 
 class TestColorService:
@@ -240,6 +244,19 @@ def test_documents_in_threads():
                 assert output == expected
     finally:
         sys.setswitchinterval(interval)
+
+
+def test_nested_documents():
+    """A document can be encoded while another one is encoded."""
+    documents = [
+        RTFDocument(df=pl.DataFrame({"a": ["x"]}), rtf_body=RTFBody(text_color=color))
+        for color in ("red", "blue")
+    ]
+    with color_service.document_context(documents[0]):
+        colors = color_service.document_colors
+        documents[1].rtf_encode()
+        assert color_service.document_colors == colors == ["red"]
+    assert color_service.document_colors is None
 
 
 class TestConditionalColorTable:

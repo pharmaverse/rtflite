@@ -294,6 +294,14 @@ class TestDocument:
         output = rtf.RTFDocument(df=pl.DataFrame({"a": [text]})).rtf_encode()
         assert "\\{\\\\cf<nocolor> x\\}" in output
 
+    @pytest.mark.parametrize("edit", [(" ", ""), ("High", "7"), ("{\\", "{\\b\\")])
+    def test_edited_result_has_colors(self, edit):
+        """The space after a control word is not needed after the name of a color."""
+        text = rtf.rich_text("{.alert High}", ALERT).replace(*edit)
+        output = rtf.RTFDocument(df=pl.DataFrame({"a": [text]})).rtf_encode()
+        expected = re.sub(r"<[a-z]+>", "1", text)
+        assert f"{{\\f0 {expected}}}\\cell" in output
+
     def test_colors_are_collected_once(self, monkeypatch):
         calls = []
         collect = color_service.collect_document_colors

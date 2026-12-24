@@ -311,6 +311,8 @@ class ColorService:
         # Helper function to extract colors from rich text in text content
         def extract_colors_from_text(text):
             if isinstance(text, str):
+                if "\\" not in text:
+                    return
                 used_colors.update(find_rich_text_colors(text))
                 if has_control_word(text, _COLOR_WORDS):
                     used_colors.update(all_colors)

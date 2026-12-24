@@ -258,6 +258,8 @@ class TestColors:
             assert get_colors("chcbpat", text_background_color=name) == [color, color]
         colors = {"text_color": "red", "text_background_color": ["", "navy"]}
         assert get_colors("cf", **colors) == [red, red]
+        colors = {"text_color": ["red", ""], "text_background_color": "navy"}
+        assert get_colors("cf", **colors) == [red, black]
 
     def test_use_color_writes_all_colors(self):
         page = rtf.RTFPage(use_color=True)

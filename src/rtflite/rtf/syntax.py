@@ -42,7 +42,8 @@ class RTFSyntaxGenerator:
                 font_types["name"],
                 strict=True,
             )
-            if name != "SimSun" or has_control_word(content, rf"{code[1:]}(?![0-9])")
+            if name != "SimSun"
+            or (code in content and has_control_word(content, rf"{code[1:]}(?![0-9])"))
         ]
         return f"{RTFConstants.Control.FONT_TABLE_START}{''.join(fonts)}}}"
 
