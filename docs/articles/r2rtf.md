@@ -116,6 +116,7 @@ Numbers and lists have the same meaning, with these differences:
 
 - **Whole numbers.** Spaces, indentations, and `border_width` are whole numbers. r2rtf rounds other numbers, and rtflite has an error.
 - **Values for each column.** With `page_by` or `subline_by`, a list can have a value for each column of the data, or for each column that is displayed. In r2rtf, only `col_rel_width` can have a value for each displayed column.
+- **Values that are not set.** `None` is the default value of an argument. In r2rtf, `NULL` can also remove something, for example the border for `border_first = NULL`. Use `""` for no border in both packages.
 - **Line spacing.** `text_space` can have a value for each column. `rtf_body()` and `rtf_colheader()` accept a single value.
 - **Text below figures.** `as_table=True` is an error for the footnote and source of a figure. In r2rtf, it has no effect for the footnote, and the source is a row of a table.
 

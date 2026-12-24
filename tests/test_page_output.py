@@ -321,6 +321,16 @@ class TestBorders:
         index = re.findall(r"\\clbrdrb\\brdr\w+\\brdrw15\\brdrcf(\d+)", header)
         assert index == [str(color_service.get_color_index(c)) for c in expected]
 
+    def test_column_headers_and_none(self):
+        """The headers of several tables are lists."""
+        header = rtf.RTFColumnHeader(text=["A", "B"])
+        tables = [pl.DataFrame({"a": ["1"], "b": ["x"]})] * 2
+        bodies = [rtf.RTFBody()] * 2
+        output = encode(tables, rtf_body=bodies, rtf_column_header=[[header], None])
+        assert output.count("\\trowd") == 3
+        with pytest.raises(ValueError, match=r"for example `\[\[header\], None\]`"):
+            encode(tables, rtf_body=bodies, rtf_column_header=[header, None])
+
     def test_no_column_header(self):
         """`None` is no header, also without a list for each table."""
         for header in ([None], [[None]], []):

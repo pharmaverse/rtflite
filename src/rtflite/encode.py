@@ -212,6 +212,11 @@ class RTFDocument(RTFComponent):
         if isinstance(v, RTFColumnHeader):
             return [v]
         if isinstance(v, (list, tuple)):
+            if None in v and any(isinstance(item, RTFColumnHeader) for item in v):
+                raise ValueError(
+                    "A list with a header for each table must contain lists or None, "
+                    "for example `[[header], None]`"
+                )
             return [list(item) if isinstance(item, tuple) else item for item in v]
         return v
 

@@ -159,8 +159,8 @@ These changes match the output of r2rtf for the same arguments.
 
 ### Bug fixes
 
-- Column headers of tables with `page_by` or `subline_by` columns that are not displayed
-  have the same widths as the columns below them. Before, they were too narrow (#328).
+- Column headers without `col_rel_width` have the same widths as the columns below them in
+  tables with `page_by` or `subline_by`. Before, they were too narrow (#328).
 - Fix the default page header, which was displayed as "Page 1of 2", and tokens such
   as `\pagenumber` in page headers, which were displayed or removed (#232).
 - Fix `border_width` and `border_color_*`, which had no effect, and black
