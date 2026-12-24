@@ -1,6 +1,20 @@
 # Changelog
 
-## rtflite (development version)
+## rtflite 2.7.0
+
+This version is aligned with the next version of r2rtf (after 1.3.1). The article
+[rtflite and r2rtf](https://pharmaverse.github.io/rtflite/articles/r2rtf/) lists the
+remaining differences.
+
+Before you update existing programs:
+
+- Tables can have more pages. The lines of titles, column headers, footnotes, and
+  sources count for `nrow` now. Increase `nrow` if you need the earlier number of rows
+  on a page.
+- Arguments that had no effect before, such as misspelled names, lists with the wrong
+  number of values, or values with the wrong type, are errors now. The message names the
+  argument and the allowed values.
+- Compare the output of important tables with the earlier version.
 
 ### New features
 
@@ -120,9 +134,9 @@ These changes match the output of r2rtf for the same arguments.
   repeated labels, footnotes, and sources are counted. A footnote that is only on the
   last page does not take space on other pages. The number of lines of a row depends
   on the font, font size, and indentation of its cells (#241).
-- Pages do not have more lines than `nrow`, unless one row is higher than a page. Titles
-  and footnotes on the first page and `subline_by` labels are counted, and `cell_nrow`
-  replaces the estimated number of lines (#314).
+- Pages do not have more lines than `nrow`, unless one row is higher than a page or
+  `rows_per_page` is used. Titles and footnotes on the first page and `subline_by`
+  labels are counted, and `cell_nrow` replaces the estimated number of lines (#314).
 - Line breaks and long text are counted in all text, such as column headers, titles,
   footnotes, and labels. Line breaks that are not displayed because of
   `text_convert=False` are not counted (#315).
