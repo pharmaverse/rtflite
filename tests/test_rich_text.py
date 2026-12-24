@@ -2,7 +2,6 @@
 
 import re
 
-import pandas as pd
 import polars as pl
 import pytest
 from PIL import Image
@@ -13,6 +12,8 @@ from rtflite.row import TextContent
 from rtflite.services.color_service import color_service
 from rtflite.strwidth import measure_lines
 from rtflite.text_conversion import encode_text
+
+from .conftest import import_module
 
 RED = "\\red255\\green0\\blue0;"
 BLUE = "\\red0\\green0\\blue255;"
@@ -116,8 +117,8 @@ class TestMarkup:
         "column",
         [
             lambda values: pl.Series(values, dtype=pl.String),
-            lambda values: pd.Series(values, dtype=object),
-            lambda values: pd.Series(values, dtype="string"),
+            lambda values: import_module("pandas").Series(values, dtype=object),
+            lambda values: import_module("pandas").Series(values, dtype="string"),
         ],
     )
     def test_column(self, column, values):

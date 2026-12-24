@@ -386,9 +386,9 @@ class TestAssembleRtf:
 
     def test_other_encoding(self, tmp_path):
         path = tmp_path / "latin1.rtf"
-        path.write_bytes(b"{\\rtf1\\ansi caf\xe9}")
+        path.write_bytes(b"\xef\xbb\xbf{\\rtf1\\ansi\ncaf\xe9}")
         with pytest.raises(
-            ValueError, match=r"latin1\.rtf' .* position 15 is not ASCII"
+            ValueError, match=r"latin1\.rtf' .* byte 0xe9 in line 2 is not"
         ):
             assemble_rtf(path, tmp_path / "output.rtf")
 

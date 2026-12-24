@@ -217,9 +217,10 @@ def _read_rtf(path: Path) -> _Rtf:
             raise ValueError("the file does not start with {\\rtf")
         text = text[1 : _find_group_end(text, 0) - 1]
     except UnicodeDecodeError as error:
+        line = error.object.count(b"\n", 0, error.start) + 1
         raise ValueError(
-            f"'{path}' is not a valid RTF file: the byte at position {error.start} is "
-            "not ASCII or UTF-8"
+            f"'{path}' is not a valid RTF file: the byte "
+            f"{error.object[error.start]:#x} in line {line} is not ASCII or UTF-8"
         ) from error
     except ValueError as error:
         raise ValueError(f"'{path}' is not a valid RTF file: {error}") from error

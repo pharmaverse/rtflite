@@ -172,10 +172,10 @@ These changes match the output of r2rtf for the same arguments.
 - Floating-point numbers have up to 15 significant digits and no zeros at the end, for
   example `3` instead of `3.0`. Dates with the time midnight have no time, and NaN is
   an empty cell. Convert numbers to text for a fixed number of digits (#248).
-- Whole numbers in columns of floating-point numbers have all digits, for example
-  `1234567890123456` instead of `1.23456789012346e+15`. In pandas, a column of integers
-  with a missing value has this type. Seconds have no zeros at the end, for example
-  `09:30:15.5` (#352).
+- Whole numbers with 16 to 18 digits in columns of floating-point numbers, for example
+  `1234567890123456`, have all digits. Before, they were displayed as
+  `1.23456789012346e+15`. In pandas, a column of integers with a missing value has this
+  type. Seconds have no zeros at the end, for example `09:30:15.5` (#352).
 - Dates with a time and a time zone do not have the offset, such as `-05:00`, like in
   r2rtf (#351).
 - `write_rtf()` writes a line break at the end of the file, and the functions that
@@ -320,11 +320,11 @@ These changes match the output of r2rtf for the same arguments.
   of a data frame, such as `RTFFootnote(text=notes["note"])`. Wrong types in other
   arguments have an error that names the argument, and the files of `RTFFigure` are
   checked when it is created (#369).
-
-- `assemble_rtf()` accepts files with a byte order mark, which Windows programs such as
-  PowerShell add. The error for a file with another encoding names the file (#376).
-- Paths of figures can start with `~`, like the paths of other files (#377).
-- There is no space after `\landscape` in the RTF code, like in r2rtf (#381).
+- `assemble_rtf()` accepts files with a byte order mark of UTF-8, which some editors
+  add. The error for a file with another encoding names the file (#376).
+- Paths of figures can start with `~`, like the paths of other files (#377). A name such
+  as `~plot.png` is not an error.
+- There is no space after `\landscape` in the RTF code, like in r2rtf (#376).
 
 ### Documentation
 
@@ -362,7 +362,8 @@ These changes match the output of r2rtf for the same arguments.
 - The files on PyPI include the license (#328).
 - Build the documentation on pull requests (#328).
 - `scripts/verify_ascii.py` fails if a file has other characters, and runs on pull
-  requests. Tests that need an optional package fail in CI if it is not installed (#353).
+  requests (#353).
+- All tests that need an optional package fail in CI if it is not installed (#381).
 - The comparison with r2rtf includes the spaces at the start and end of lines (#380).
 
 ## rtflite 2.6.0

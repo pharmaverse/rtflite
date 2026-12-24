@@ -35,7 +35,7 @@ def rtf_read_figure(
 
     for path in get_input_paths(file_paths, "file_paths"):
         # Check if file exists
-        if not path.exists():
+        if not path.is_file():
             raise FileNotFoundError(f"Image file not found: {path}")
 
         # Determine format and read data

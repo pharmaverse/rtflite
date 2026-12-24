@@ -39,8 +39,8 @@ ae_t1 = (
     df.group_by(["TRTA", "AEDECOD"])
     .agg(pl.col("USUBJID").n_unique().alias("n_ae"))
     .join(subjects_per_trt, on="TRTA")
-    # Only show AE terms with more than 5 subjects in one treatment group
-    .filter(pl.col("n_ae") > 5)
+    # Only show AE terms with more than 5 subjects in one or more treatment groups
+    .filter(pl.col("n_ae").max().over("AEDECOD") > 5)
     # Convert the numbers to text, so that each column has its number of decimals
     .with_columns(
         pl.col("n_ae").cast(pl.String),
@@ -90,8 +90,8 @@ Prepare the data for RTF output:
 
 ```python exec="on" source="above" session="default"
 # Define column headers
-header1 = [" ", "Placebo", "Drug High Dose", "Drug Low Dose"]
-header2 = [" ", "n", "(%)", "n", "(%)", "n", "(%)"]
+header1 = ["", "Placebo", "Drug High Dose", "Drug Low Dose"]
+header2 = ["", "n", "(%)", "n", "(%)", "n", "(%)"]
 
 # Create RTF components
 col_header1 = rtf.RTFColumnHeader(

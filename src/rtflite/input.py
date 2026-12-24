@@ -26,6 +26,7 @@ from rtflite.attributes import (
 from rtflite.core.constants import RTFConstants
 from rtflite.dataframe import is_data_frame, to_polars
 from rtflite.figure import get_image_format
+from rtflite.paths import expand_user
 from rtflite.row import BORDER_CODES, BORDER_STYLE_ALIASES
 
 PagePlacement = Literal["first", "last", "all"]
@@ -1040,8 +1041,8 @@ class RTFFigure(RTFComponent):
     def validate_figure_data(self):
         """Validate that the files exist and have a size."""
         for file in self.figures:
-            path = Path(file).expanduser()
-            if not path.exists():
+            path = expand_user(file)
+            if not path.is_file():
                 raise FileNotFoundError(f"Figure file not found: {path}")
             get_image_format(path)
 

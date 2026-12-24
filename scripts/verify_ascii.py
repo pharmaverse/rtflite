@@ -77,8 +77,8 @@ def highlight_non_ascii(line: str, positions: list[int]) -> str:
     result = []
     for i, char in enumerate(line):
         if i in positions:
-            # Show the character and its Unicode code point
-            result.append(f"[{repr(char)[1:-1]}:U+{ord(char):04X}]")
+            # Show the character as an escape sequence, and its Unicode code point
+            result.append(f"[{ascii(char)[1:-1]}:U+{ord(char):04X}]")
         else:
             result.append(char)
     return "".join(result)
@@ -111,9 +111,13 @@ def scan_directory(root_dir: str) -> int:
     total_files_scanned = 0
 
     for dirpath, dirnames, filenames in os.walk(root_dir):
-        # Skip certain directories
+        # Skip certain directories, and virtual environments with any name
         dirnames[:] = [
-            d for d in dirnames if d not in skip_dirs and not d.endswith(".egg-info")
+            d
+            for d in dirnames
+            if d not in skip_dirs
+            and not d.endswith(".egg-info")
+            and not os.path.exists(os.path.join(dirpath, d, "pyvenv.cfg"))
         ]
 
         for filename in filenames:

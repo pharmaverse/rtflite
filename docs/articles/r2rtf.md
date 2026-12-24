@@ -99,7 +99,7 @@ Arguments have the same name in both packages, except for:
 | r2rtf function | Argument in rtflite | Description |
 |---|---|---|
 | `rtf_page()` | `page_title`, `page_footnote`, `page_source` | Arguments of `rtf_encode()` in r2rtf |
-| `rtf_figure()` | `figures` | The files of the figures, which are the first argument of `rtf_figure()` |
+| `rtf_figure()` | `figures` | The paths of the figures. The first argument of `rtf_figure()` is the result of `rtf_read_figure()` |
 | `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter` with the path of LibreOffice, which is `options(r2rtf.libreoffice = )` in r2rtf, and with a time limit |
 
 ## Option values
@@ -140,7 +140,7 @@ Some arguments have other forms:
 
 These differences are intended:
 
-- **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Numbers such as `100000` and `0.0001` are not `1e+05` and `1e-04`. NaN is an empty cell, and infinite numbers are `inf`, not `NaN` and `Inf`. A duration is `1 day, 2:00:00`, not a number without its unit. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
+- **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Numbers such as `100000` and `0.0001` are not `1e+05` and `1e-04`, and numbers with more than 18 digits always have an exponent. NaN is an empty cell, and infinite numbers are `inf`, not `NaN` and `Inf`. A duration is `1 day, 2:00:00`, not a number without its unit. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
 - **Colors.** The color table has only the colors of the document. Black is one of them, and r2rtf writes no color table if a document has only black. The table has all colors of r2rtf with `RTFPage(use_color=True)`, or if a text has the number of a color, such as `{\cf552 High}`.
 - **Page breaks.** A page break can be at another row if a text almost fills its lines, because the measured width of some characters is different. rtflite measures mathematical symbols and Greek letters with the font, and r2rtf uses the width of the letter n. r2rtf also measures Calibri with the width of Times New Roman, and Georgia and Cambria with the width of Arial. See [Pagination](pagination.md).
 - **Empty column header.** `RTFColumnHeader(text="")` and `RTFColumnHeader(text=[])` display no header. `rtf_colheader("")` and `rtf_colheader(character(0))` display the names of the columns, and `rtf_body(as_colheader = FALSE)` displays no header.
@@ -149,7 +149,7 @@ These differences are intended:
 - **Output files.** `write_rtf()` needs the path of a file. In r2rtf, it can also be a connection, or `""` for the console.
 - **HTML files.** `write_html()` does not change the output of LibreOffice. r2rtf moves titles, footnotes, and page headers into the table, and removes the height of lines.
 - **Conversion with LibreOffice.** A conversion stops after 120 seconds. Use `LibreOfficeConverter(timeout=None)` for no limit, as in r2rtf. If a computer has several versions, rtflite uses `soffice` or `libreoffice` before names with a version such as `libreoffice24.8`, and r2rtf after them.
-- **Content of figures.** `RTFFigure` needs the paths of the files. `rtf_figure()` also accepts the result of `rtf_read_figure()`.
+- **Content of figures.** `RTFFigure` needs the paths of the files, and `rtf_figure()` the content of the files, which is the result of `rtf_read_figure()`.
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 
 The tests of rtflite compare the output with r2rtf. The file [`known_differences.py`](https://github.com/pharmaverse/rtflite/blob/main/tests/known_differences.py) has the exact differences for these tests.

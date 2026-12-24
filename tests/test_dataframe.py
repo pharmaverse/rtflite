@@ -17,6 +17,7 @@ import rtflite as rtf
 from rtflite.dataframe import format_data, to_polars
 
 from .conftest import import_module
+from .utils_snapshot import assert_parity
 
 DATA = {"a": [1, 2], "b": ["x", None], "c": [0.5, 1.25]}
 
@@ -230,8 +231,12 @@ class TestFormatData:
                     "123456789012345680",
                 ],
             ),
-            ([1e19, 1.5e300], pl.Float64, ["1e+19", "1.5e+300"]),
-            ([0.1, 3.3, 16777216], pl.Float32, ["0.1", "3.3", "16777216"]),
+            ([1e18, 1.5e300], pl.Float64, ["1e+18", "1.5e+300"]),
+            (
+                [0.1, 3.3, 16777216, 123456789, 1e11, None],
+                pl.Float32,
+                ["0.1", "3.3", "16777216", "123456800", "100000000000", None],
+            ),
             ([2**53 + 1, -1], pl.Int64, ["9007199254740993", "-1"]),
             ([True, False, None], pl.Boolean, ["True", "False", None]),
             ([Decimal("1.50")], pl.Decimal(10, 2), ["1.50"]),
@@ -276,6 +281,47 @@ class TestFormatData:
         df = format_data(pl.DataFrame({"x": pl.Series(values, dtype=dtype)}))
         assert df["x"].dtype == pl.String
         assert df["x"].to_list() == expected
+
+    def test_values_match_r2rtf(self, r_snapshot):
+        # ```{r, values}
+        # library(r2rtf)
+        # utc <- paste("2024-01-15", c("09:30:15.5", "09:30:10", "00:00:00"))
+        # new_york <- paste("2024-01-15", c("09:30:00", "00:00:00"))
+        # data.frame(
+        #   number = c(3, 0.1 + 0.2, -0.0012, 123456.75),
+        #   long = c(1234567890123456, 123456789012345680, 1234567890123456.5, -2^53),
+        #   integer = c(1L, NA, 30000L, 123456789L),
+        #   date = as.Date("2024-01-15"),
+        #   utc = as.POSIXct(c(utc, NA), tz = "UTC", format = "%Y-%m-%d %H:%M:%OS"),
+        #   new_york = as.POSIXct(c(new_york, NA, NA), tz = "America/New_York")
+        # ) |>
+        #   rtf_body() |>
+        #   rtf_encode() |>
+        #   write_rtf(tempfile()) |>
+        #   readLines() |>
+        #   cat(sep = "\n")
+        # ```
+        times = [
+            dt.datetime(2024, 1, 15, 9, 30, 15, 500000),
+            dt.datetime(2024, 1, 15, 9, 30, 10),
+            dt.datetime(2024, 1, 15),
+            None,
+        ]
+        new_york = [dt.datetime(2024, 1, 15, 9, 30), times[2], None, None]
+        long = [1234567890123456, 123456789012345680, 1234567890123456.5, -(2**53)]
+        df = pl.DataFrame(
+            {
+                "number": [3.0, 0.1 + 0.2, -0.0012, 123456.75],
+                "long": [float(value) for value in long],
+                "integer": [1, None, 30000, 123456789],
+                "date": [dt.date(2024, 1, 15)] * 4,
+                "utc": times,
+                "new_york": pl.Series(new_york).dt.replace_time_zone(
+                    "America/New_York"
+                ),
+            }
+        )
+        assert_parity(r_snapshot, rtf.RTFDocument(df=df), "values")
 
     def test_whole_numbers_of_pandas(self):
         """A column of integers with a missing value has floating-point numbers."""
