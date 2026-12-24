@@ -9,9 +9,9 @@ from PIL import Image
 
 import rtflite as rtf
 from rtflite.pagination import PageBreakCalculator, RTFPagination
-from rtflite.rich_text import strip_rich_text
 from rtflite.row import TextContent
 from rtflite.services.color_service import color_service
+from rtflite.strwidth import measure_lines
 from rtflite.text_conversion import encode_text
 
 RED = "\\red255\\green0\\blue0;"
@@ -353,8 +353,12 @@ class TestDocument:
         assert color_service._current_document_colors is None
 
 
+def get_visible_text(text: str) -> str:
+    return "\n".join(line for line, _ in measure_lines(text))
+
+
 class TestWidth:
-    def test_strip_rich_text(self):
+    def test_formatting_is_not_visible(self):
         theme = {
             ".all": {
                 "font": 4,
@@ -365,7 +369,7 @@ class TestWidth:
             }
         }
         text = rtf.rich_text("a {.all b {.strong c}} \\{d\\}", theme)
-        assert strip_rich_text(text) == "a b c \\{d\\}"
+        assert get_visible_text(text) == "a b c \\{d\\}"
 
     @pytest.mark.parametrize(
         ("text", "expected"),
@@ -377,16 +381,60 @@ class TestWidth:
             ("{.strong a\\\\}", "a\\\\"),
         ],
     )
-    def test_strip_removes_only_braces_of_tags(self, text, expected):
-        assert strip_rich_text(rtf.rich_text(text)) == expected
+    def test_only_braces_of_tags_are_removed(self, text, expected):
+        assert get_visible_text(rtf.rich_text(text)) == expected
 
-    def test_strip_leaves_other_text_unchanged(self):
+    def test_other_text_is_visible(self):
         text = "3.5{^\\dagger} \\mathbb{R}"
-        assert strip_rich_text(text) == text
+        assert get_visible_text(text) == text
 
-    def test_string_width_ignores_formatting(self):
-        text = rtf.rich_text("n=50 {.alert (75%)}", ALERT)
-        assert rtf.get_string_width(text) == rtf.get_string_width("n=50 (75%)")
+    @pytest.mark.parametrize("style", [{"color": "red"}, {"format": "u"}, {}])
+    def test_formatting_without_effect(self, style):
+        text = rtf.rich_text("n=50 {.a (75%)}", {".a": style})
+        width = rtf.get_string_width("n=50 (75%)")
+        assert rtf.get_string_width(text) == pytest.approx(width)
+
+    def test_formatting_changes_the_width(self):
+        def get_width(text, theme=None):
+            return rtf.get_string_width(rtf.rich_text(text, theme), font_size=9)
+
+        width = rtf.get_string_width
+        n = width("n ", font_size=9)
+        for tag, text_format in [(".strong", "b"), (".emph", "i")]:
+            assert get_width(f"n {{{tag} a}}") == pytest.approx(
+                n + width("a", 1, 9, text_format=text_format)
+            )
+        # A group has the style of the group around it
+        theme = {".a": {"font": 9, "font_size": 18}, ".b": {"font_size": 9.5}}
+        assert get_width("n {.a A{.b B}{b}C}", theme) == pytest.approx(
+            n + width("A{b}C", 9, 18) + width("B", 9, 9.5)
+        )
+        for text in ("n {.strong {.emph k}}", "n {.emph {.strong k}}"):
+            assert get_width(text) == pytest.approx(
+                n + width("k", 1, 9, text_format="bi")
+            )
+
+    def test_font_that_does_not_exist(self):
+        """RTF code can have the number of a font that is not in the font table."""
+        assert rtf.get_string_width(r"{\f40 a}", 4) == rtf.get_string_width("a", 4)
+
+    def test_line_breaks_in_a_group(self):
+        lines = measure_lines(rtf.rich_text("a{.strong b\nc}d"))
+        bold = [rtf.get_string_width(text, text_format="b") for text in "bc"]
+        assert lines == [
+            ("ab", rtf.get_string_width("a") + bold[0]),
+            ("cd", bold[1] + rtf.get_string_width("d")),
+        ]
+
+    def test_large_text_in_a_group_needs_more_lines(self):
+        text = rtf.rich_text("{.big large text}", {".big": {"font_size": 24}})
+        document = rtf.RTFDocument(
+            df=pl.DataFrame({"a": [text] * 6, "b": ["x"] * 6}),
+            rtf_page=rtf.RTFPage(nrow=6),
+            rtf_column_header=[],
+            rtf_body=rtf.RTFBody(col_rel_width=[1, 5]),
+        )
+        assert document.rtf_encode().count("\\page{") == 1
 
     def test_pagination_matches_plain_text(self):
         calculator = PageBreakCalculator(
@@ -400,7 +448,7 @@ class TestWidth:
         )
         rich = rtf.rich_text(
             "{.x 75%}",
-            {".x": {"color": "red", "background_color": "yellow", "format": "b"}},
+            {".x": {"color": "red", "background_color": "yellow", "format": "u"}},
         )
         pages = [
             calculator.calculate_row_metadata(

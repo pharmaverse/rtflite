@@ -32,6 +32,8 @@
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect for footnotes and
   sources (#297).
+- `get_string_width()` has the argument `text_format` for the width of bold and italic
+  text (#328).
 - Add the font SimSun, `text_font=11`, and the arguments `border_color_first` and
   `border_color_last` of `RTFPage`, like in r2rtf (#320).
 - `write_html()` writes one HTML file with the figures inside. Before, each figure was
@@ -209,6 +211,10 @@ These changes match the output of r2rtf for the same arguments.
   wide as the font size, and other characters have half of this width. Before, the
   width depended on the font, and tables with Chinese text had too few page
   breaks. Text can also have a line break before and after these characters (#311).
+- Bold and italic text in Times New Roman and Arial, and formatted parts of a text from
+  `rich_text()`, are measured with their format, like in r2rtf. Before, a text with a
+  larger font size in a tag could have too few lines. The width does not include
+  kerning, which Word does not use by default (#328).
 - Characters in RTF code, such as `\uc1\u8805*`, are measured as one character, and
   `\line` is a line break at the end of formatted text too. Before, page breaks could be
   at the wrong row (#311).

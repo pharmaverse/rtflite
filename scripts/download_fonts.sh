@@ -14,6 +14,11 @@ mv -f liberation-fonts-ttf-2.1.5/LiberationMono-Regular.ttf "$ROOT_DIR/src/rtfli
 mv -f liberation-fonts-ttf-2.1.5/LiberationSans-Regular.ttf "$ROOT_DIR/src/rtflite/fonts/liberation/"
 mv -f liberation-fonts-ttf-2.1.5/LiberationSerif-Regular.ttf "$ROOT_DIR/src/rtflite/fonts/liberation/"
 
+# Bold and italic. Latin characters of Liberation Sans have the same width if italic.
+for name in Sans-Bold Serif-Bold Serif-Italic Serif-BoldItalic; do
+  mv -f "liberation-fonts-ttf-2.1.5/Liberation$name.ttf" "$ROOT_DIR/src/rtflite/fonts/liberation/"
+done
+
 curl -s -S -L -o "$ROOT_DIR/src/rtflite/fonts/cros/Caladea-Regular.ttf" https://github.com/huertatipografica/Caladea/raw/refs/heads/master/fonts/ttf/Caladea-Regular.ttf
 curl -s -S -L -o "$ROOT_DIR/src/rtflite/fonts/cros/Carlito-Regular.ttf" https://github.com/googlefonts/carlito/raw/refs/heads/main/fonts/ttf/Carlito-Regular.ttf
 curl -s -S -L -o "$ROOT_DIR/src/rtflite/fonts/cros/Gelasio-Regular.ttf" https://github.com/SorkinType/Gelasio/raw/refs/heads/main/fonts/ttf/Gelasio-Regular.ttf

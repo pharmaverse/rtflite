@@ -31,7 +31,7 @@ from rtflite.row import (
     TextContent,
     Utils,
 )
-from rtflite.strwidth import get_string_width, split_lines
+from rtflite.strwidth import measure_lines
 
 
 def _to_nested_list(v):
@@ -428,11 +428,9 @@ class TextAttributes(RTFComponent):
 
         # Simple approximation: divide the width of each line by the available
         # width and round up
-        widths = [
-            get_string_width(text=line, font=font, font_size=font_size)
-            for line in split_lines(text)
-        ]
-        return sum(max(1, math.ceil(width / available_width)) for width in widths)
+        text_format = lookup_value(self.text_format, row_idx, col_idx) or ""
+        lines = measure_lines(text, font, font_size, text_format)
+        return sum(max(1, math.ceil(width / available_width)) for _, width in lines)
 
 
 class CellAttributes(TextAttributes):

@@ -120,3 +120,20 @@ class FontMapping:
             "Symbol": "liberation/LiberationSerif-Regular.ttf",
             "SimSun": "liberation/LiberationSerif-Regular.ttf",
         }
+
+    @staticmethod
+    def get_font_path(name: FontName, bold: bool, italic: bool) -> str:
+        """Get the font file that has the width of bold or italic characters.
+
+        Latin characters of Arial have the same width if they are italic. There are no
+        files for the styles of Calibri, Georgia, Cambria, and Courier New.
+        """
+        path = FontMapping.get_font_paths()[name]
+        styles = {
+            "liberation/LiberationSans-Regular.ttf": ("Regular", "Bold"),
+            "liberation/LiberationSerif-Regular.ttf": ("Italic", "BoldItalic"),
+        }.get(path)
+        if styles is None or not (bold or italic):
+            return path
+        style = styles[bold] if italic else "Bold"
+        return path.replace("Regular", style)

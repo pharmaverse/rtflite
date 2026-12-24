@@ -10,12 +10,11 @@ from PIL import ImageFont
 
 import rtflite.fonts
 
+from .core.constants import RTFConstants
 from .fonts_mapping import FontMapping, FontName, FontNumber
-from .rich_text import strip_rich_text
+from .rich_text import TextStyle, split_rich_text
 
 Unit = Literal["in", "mm", "px"]
-
-_FONT_PATHS = FontMapping.get_font_paths()
 
 RTF_FONT_NUMBERS = FontMapping.get_font_name_to_number_mapping()
 RTF_FONT_NAMES: Mapping[int, FontName] = FontMapping.get_font_number_to_name_mapping()
@@ -39,12 +38,11 @@ _TOLERANCE = 1e-6
 
 
 @cache
-def _load_font(font_name: FontName) -> ImageFont.FreeTypeFont:
-    font_path = pkg_resources.files(rtflite.fonts) / _FONT_PATHS[font_name]
+def _load_font(path: str) -> ImageFont.FreeTypeFont:
     # The default layout engine depends on the installation of Pillow. The basic
     # engine is always available, so page breaks are the same everywhere.
     return ImageFont.truetype(
-        str(font_path),
+        str(pkg_resources.files(rtflite.fonts) / path),
         size=_MEASURE_SIZE,
         layout_engine=ImageFont.Layout.BASIC,
     )
@@ -57,47 +55,44 @@ def _get_east_asian_width(character: str) -> str:
 
 
 @cache
-def _get_fixed_width(character: str, font_name: FontName) -> float | None:
-    """Get the width in em of a character that is not measured with the font.
+def _get_character_width(
+    character: str, font_name: FontName, bold: bool, italic: bool
+) -> float:
+    """Get the width of a character in em, which is the font size.
 
-    A program displays it with another font. Full-width characters, such as Chinese
-    ones and emoji, have a width of 1 em in all fonts. 0.5 em is the width of
-    half-width forms, and an estimate for other characters.
+    A program displays characters that the font does not have with another font.
+    Full-width characters, such as Chinese ones and emoji, have a width of 1 em in all
+    fonts. 0.5 em is the width of half-width forms, and an estimate for other
+    characters.
     """
-    if character.isascii():
-        return None
     # Accents that are added to a character, and characters that are not displayed
     if character > "\xff" and category(character) in ("Mn", "Me", "Cf"):
         return 0.0
-    if _get_east_asian_width(character) in "FW":
+    if not character.isascii() and _get_east_asian_width(character) in "FW":
         return 1.0
 
+    font = _load_font(FontMapping.get_font_path(font_name, bold, italic))
     # The font has no character for U+FFFF, so this is the box of a missing glyph
-    font = _load_font(font_name)
-    return 0.5 if font.getbbox(character) == font.getbbox("\uffff") else None
-
-
-def _measure(text: str, font_name: FontName) -> float:
-    """Measure characters of a font at the size `_MEASURE_SIZE`."""
+    if not character.isascii() and font.getbbox(character) == font.getbbox("\uffff"):
+        return 0.5
     if font_name == "Courier New":
-        # The metric-compatible font has 1229 instead of 1228.8
-        return len(text) * 0.6 * _MEASURE_SIZE
-    return _load_font(font_name).getlength(text)
+        # The metric-compatible font has 1229 / 2048
+        return 0.6
+    return font.getlength(character) / _MEASURE_SIZE
 
 
-def _get_line_length(line: str, font_name: FontName) -> float:
-    """Measure a line of text at the size `_MEASURE_SIZE`."""
-    if line.isascii():
-        return _measure(line, font_name)
+def _measure(text: str, style: TextStyle) -> float:
+    """Get the width of a text in inches.
 
-    length = 0.0
-    for width, group in groupby(line, lambda c: _get_fixed_width(c, font_name)):
-        text = "".join(group)
-        if width is None:
-            length += _measure(text, font_name)
-        else:
-            length += len(text) * width * _MEASURE_SIZE
-    return length
+    This is the sum of the widths of the characters. Word does not use kerning by
+    default.
+    """
+    font_name = RTF_FONT_NAMES[style.font]
+    width = sum(
+        _get_character_width(character, font_name, style.bold, style.italic)
+        for character in text
+    )
+    return width * style.font_size / _POINTS_PER_INCH
 
 
 def _decode_unicode(match: re.Match[str]) -> str:
@@ -107,11 +102,39 @@ def _decode_unicode(match: re.Match[str]) -> str:
     return data.decode("utf-16-le", errors="replace")
 
 
-def split_lines(text: str) -> list[str]:
-    """Split the visible text at explicit line breaks."""
+def measure_lines(
+    text: str,
+    font: FontName | FontNumber = "Times New Roman",
+    font_size: float = 12,
+    text_format: str = "",
+) -> list[tuple[str, float]]:
+    """Get the visible text and the width in inches of each line of a text.
+
+    The arguments are the same as in `get_string_width()`.
+    """
+    font_number = font if isinstance(font, int) else RTF_FONT_NUMBERS.get(font)
+    if font_number is None or font_number not in RTF_FONT_NAMES:
+        kind = "number" if isinstance(font, int) else "name"
+        raise ValueError(f"Unsupported font {kind}: {font}")
+    for code in text_format:
+        if code not in RTFConstants.FORMAT_CODES:
+            raise ValueError(f"Unsupported text format: {code}")
+
     # The end of a group can also be the end of the control word for a line break
     text = _LINE_BREAK.sub(lambda match: match[1] or "\n", text)
-    return strip_rich_text(_UNICODE.sub(_decode_unicode, text)).split("\n")
+    text = _UNICODE.sub(_decode_unicode, text)
+    style = TextStyle(
+        font_number,
+        font_size,
+        bold="b" in text_format,
+        italic="i" in text_format,
+    )
+    lines = [("", 0.0)]
+    for part, part_style in split_rich_text(text, style):
+        for i, value in enumerate(part.split("\n")):
+            line, width = ("", 0.0) if i else lines.pop()
+            lines.append((line + value, width + _measure(value, part_style)))
+    return lines
 
 
 def get_string_width(
@@ -120,6 +143,7 @@ def get_string_width(
     font_size: float = 12,
     unit: Unit = "in",
     dpi: float = 72.0,
+    text_format: str = "",
 ) -> float:
     """
     Calculate the width of a string for a given font and size.
@@ -131,39 +155,30 @@ def get_string_width(
     of 0.5 em.
 
     Args:
-        text: The string to measure. Formatting added by `rich_text()` is ignored.
-            For text with line breaks, the width of the longest line is returned.
+        text: The string to measure. Formatting added by `rich_text()` is used, but
+            not measured. For text with line breaks, the width of the longest line is
+            returned.
         font: RTF font name or RTF font number (1-11).
         font_size: Font size in points.
         unit: Unit to return the width in.
         dpi: Dots per inch used to convert the width to pixels.
+        text_format: Text format, for example `"b"` for bold text and `"i"` for italic
+            text. Bold and italic text in Calibri, Georgia, and Cambria is measured as
+            regular text.
 
     Returns:
         Width of the string in the specified unit.
 
     Raises:
-        ValueError: If an unsupported font name/number or unit is provided.
+        ValueError: If an unsupported font name/number, unit, or text format is
+            provided.
     """
-    # Convert font type number to name if needed
-    if isinstance(font, int):
-        if font not in RTF_FONT_NAMES:
-            raise ValueError(f"Unsupported font number: {font}")
-        font_name = RTF_FONT_NAMES[font]
-    else:
-        font_name = font
-
-    if font_name not in _FONT_PATHS:
-        raise ValueError(f"Unsupported font name: {font_name}")
-
     if unit not in ("in", "mm", "px"):
         raise ValueError(f"Unsupported unit: {unit}")
 
-    points = (
-        max(_get_line_length(line, font_name) for line in split_lines(text))
-        * font_size
-        / _MEASURE_SIZE
+    inches = max(
+        width for _, width in measure_lines(text, font, font_size, text_format)
     )
-    inches = points / _POINTS_PER_INCH
 
     if unit == "mm":
         return inches * _MM_PER_INCH
@@ -178,6 +193,7 @@ def get_line_count(
     font: FontName | FontNumber = "Times New Roman",
     font_size: float = 12,
     indent: float = 0,
+    text_format: str = "",
 ) -> int:
     """
     Estimate the number of lines of a text like r2rtf.
@@ -193,19 +209,17 @@ def get_line_count(
         font: RTF font name or RTF font number (1-11).
         font_size: Font size in points.
         indent: Indentation of the first line in inches.
+        text_format: Text format, for example `"b"` for bold text.
 
     Returns:
         Number of lines, at least 1.
     """
-    lines = split_lines(text)
-    text_width = get_string_width(text, font=font, font_size=font_size) + indent
-    if width <= 0 or text_width / width - _TOLERANCE <= 1:
+    lines = get_line_widths(text, font, font_size, indent, text_format)
+    if width <= 0:
         return len(lines)
 
     n_lines = 0
-    for line, line_width in zip(
-        lines, get_line_widths(text, font, font_size, indent), strict=True
-    ):
+    for line, line_width in lines:
         if line_width / width - _TOLERANCE > 1:
             max_length = _get_text_length(line) / line_width * width + _TOLERANCE
             n_lines += _count_wrapped_lines(line, int(max_length))
@@ -219,15 +233,19 @@ def get_line_widths(
     font: FontName | FontNumber = "Times New Roman",
     font_size: float = 12,
     indent: float = 0,
-) -> list[float]:
-    """Estimate the width of each line of a text with line breaks like r2rtf.
+    text_format: str = "",
+) -> list[tuple[str, float]]:
+    """Get the visible text of each line, and estimate its width in inches like r2rtf.
 
-    Only the longest line is measured. The average width of its characters gives the
-    width of the other lines.
+    The widest line has its measured width. The average width of the characters gives
+    the width of the other lines.
     """
-    lengths = [_get_text_length(line) for line in split_lines(text)]
-    text_width = get_string_width(text, font=font, font_size=font_size) + indent
-    return [length / max(1, *lengths) * text_width for length in lengths]
+    lines = measure_lines(text, font, font_size, text_format)
+    text_width = max(width for _, width in lines) + indent
+    max_length = max(1, *(_get_text_length(line) for line, _ in lines))
+    return [
+        (line, _get_text_length(line) / max_length * text_width) for line, _ in lines
+    ]
 
 
 def _get_text_length(text: str) -> int:
