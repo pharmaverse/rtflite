@@ -61,7 +61,9 @@ We use polars for data manipulation to create a dataframe with the information
 we want to render in an RTF table.
 
 !!! note
-    Other dataframe packages can also be used for the same purpose.
+    Other dataframe packages can also be used for the same purpose. The index of
+    a pandas data frame is not displayed. Use `reset_index()` to display its values
+    in columns, for example after `groupby()` or `pivot_table()`.
 
 In this AE example, we provide the number of subjects with each type of AE by treatment group.
 
@@ -313,6 +315,7 @@ When `text_convert = True` (default for titles and data):
 When `text_convert = False`:
 - LaTeX patterns like `a_b` remain unchanged as literal text
 - Underscores stay as underscores: `a_b` displays as `a_b`
+- A line break (`\n`) displays as a space
 
 ```python exec="on" source="above" session="default"
 # Example showing text_convert behavior with subscript patterns
@@ -358,6 +361,7 @@ converter.convert(
       (titles, data, footnotes, sources).
     - **Underscore patterns**: `a_b` becomes subscript when conversion is enabled.
     - **LaTeX symbols**: `\\alpha`, `\\beta`, etc. convert to Unicode symbols.
+      An accent such as `\\bar{x}` is displayed on its letter.
     - **Literal characters**: Write `\\_`, `\\^`, `\\{`, `\\}`, and `\\\\` for characters
       that would otherwise be converted. Braces and backslashes that are not part of
       a command, as in `{1, 2}` or `C:\\data`, are displayed as they are.

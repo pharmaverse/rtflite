@@ -229,6 +229,20 @@ These changes match the output of r2rtf for the same arguments.
 - Fix footnotes and sources with several lines in a table. A backslash at the end of a
   line removed the line break, and braces at the start of a line were not displayed
   (#365).
+- A format in one line of a footnote or source in a table, such as `^` in `kg/m^2`, ends
+  at the end of this line. Before, all lines below it had this format, and were small and
+  raised (#396).
+- A number directly after an RTF control word without a parameter is displayed, as in
+  `LS mean\line-0.53`, `18\endash64`, and `10\super9/L`. Before, programs displayed only
+  `.53`, because they read `-0` as a part of the control word (#398).
+- A line break between two words is displayed as a space with `text_convert=False`. Before,
+  the words were joined (#397).
+- LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
+  is one character or command. Before, they were displayed on the character before it
+  (#400).
+- Braces directly after a tag of `rich_text()` are never displayed, like in r2rtf. Before,
+  they were displayed if the tag had a color. Use `\{` and `\}` to display them, as in
+  `{.alert \{1, 2\}}` (#399).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).
@@ -241,6 +255,13 @@ These changes match the output of r2rtf for the same arguments.
 - Fix `assemble_rtf()` for files that start with a table, without a title. In
   LibreOffice, they were on the same page as the file before them, or had its page size
   (#328).
+- Fix `assemble_rtf()` for a file without a page header or footer after a file that has
+  one. The empty page header or footer of this file has a height of 1 point. Before, it had
+  12 points, so a nearly full page became two pages, for example with a title on one page
+  and its figure on the next page (#411).
+- Fix `assemble_rtf()` for files that were opened and saved in LibreOffice. The second and
+  later files start on a new page with their own page header. Before, their tables were
+  below the table of the file before them (#412).
 - Fix `concatenate_docx()`. The second and later files had the pictures, page headers,
   page footers, page size, and margins of the first file, and could have wrong or empty
   pages. Content that cannot be copied, such as footnotes of Word, is an error (#343).
@@ -332,6 +353,12 @@ These changes match the output of r2rtf for the same arguments.
 - `LibreOfficeConverter` stops all processes of LibreOffice after `timeout` seconds, and
   removes its temporary files. Before, the conversion continued in another process
   (#375).
+- `LibreOfficeConverter.convert()` has an error if different input files have the same
+  output file, for example `a/ae.rtf` and `b/ae.rtf`, and writes no file. Before, only the
+  output of the last file was kept with `overwrite=True` (#413).
+- `write_html()` writes the page numbers of the RTF file for `\pagenumber`, `\pagefield`,
+  and `\pagenumber_hardcoding` in a page header or footer. Before, LibreOffice displayed
+  wrong numbers, for example `Page 0 of 5` on the second of two pages (#414).
 - Values that are assigned to a component have the result of the same values in the
   constructor. For example, `page.orientation = "landscape"` also changes the size and
   the margins of the page. Before, they kept the values of a portrait page (#368).
@@ -354,10 +381,15 @@ These changes match the output of r2rtf for the same arguments.
 
 - Add the article "Coming from r2rtf" with the functions, arguments, and output that
   differ from r2rtf (#255). It has the forms of values for columns, rows, and cells, and
-  all functions and classes that are only in rtflite (#378, #380).
+  all functions and classes that are only in rtflite (#378, #380, #402).
 - The adverse events table of the article "AE summary" has numbers without decimals, and
   percentages with two decimals. Correct the descriptions of `subline_by`, of divider
   rows, and of the values for each cell (#379).
+- The table of the example "Column widths" is not transposed anymore. The quick start
+  describes that the index of a pandas data frame is not displayed (#405).
+- The API reference and `model_json_schema()` have the default values of each component,
+  such as the single borders of `RTFBody`. Before, they had the values of the base class,
+  such as no borders (#403).
 
 ### Maintenance
 

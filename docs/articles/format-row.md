@@ -80,7 +80,9 @@ width_demo = [
     ["Small", "Medium text content", "Much wider column for longer text"],
 ]
 
-df_widths = pl.DataFrame(width_demo, schema=["narrow", "standard", "wide"])
+df_widths = pl.DataFrame(
+    width_demo, schema=["narrow", "standard", "wide"], orient="row"
+)
 
 # Apply different column width ratios
 doc_widths = rtf.RTFDocument(

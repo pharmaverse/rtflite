@@ -98,7 +98,9 @@ text_path = converter.convert(
 
 With `format="html"`, LibreOffice writes each picture as a separate file next to the
 HTML file. Use `format="html:HTML:EmbedImages"`, like `write_html()`, for one HTML
-file with the pictures inside.
+file with the pictures inside. An HTML file has no pages, so LibreOffice displays wrong
+numbers for the fields of `\pagenumber` and `\pagefield`. `write_html()` writes the
+numbers of the RTF file instead of these fields.
 
 Filter names and options are passed through to LibreOffice unchanged. See
 [LibreOffice's filter tables](https://help.libreoffice.org/latest/en-US/text/shared/guide/convertfilters.html)
@@ -133,6 +135,9 @@ files = ["file1.rtf", "file2.rtf", "file3.rtf"]
 converter = rtf.LibreOfficeConverter()
 converter.convert(input_files=files, output_dir="pdfs/", format="pdf", overwrite=True)
 ```
+
+The output files have the names of the input files. If files in different directories have
+the same name, convert them to different output directories.
 
 ## CI/CD integration
 

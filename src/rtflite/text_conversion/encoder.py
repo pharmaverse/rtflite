@@ -6,6 +6,7 @@ and RTF control words. Everything else is written so that it is displayed as is.
 """
 
 import re
+from collections.abc import Sequence
 
 from ..core.constants import RTFConstants
 from ..rich_text import COLOR_SPAN, match_color_reference
@@ -37,8 +38,24 @@ _CONTROL_WORDS_WITH_NUMBER = (
     "picw pich picwgoal pichgoal picscalex picscaley"
 )
 
+# RTF control words that are switched off with the number 0, as in `\b0`
+_CONTROL_WORDS_WITH_SWITCH = (
+    "b i ul uld uldb ulw ulth uldash uldashd uldashdd ulwave strike striked caps scaps "
+    "outl shad embo impr hyphpar"
+)
+
+# Other RTF control words that change the display of the text after them
+_OTHER_FORMATS = (
+    "plain ulnone super sub nosupersub f fs cf cb highlight chshdng chcbpat chcfpat "
+    "expnd expndtw kerning up dn charscalex"
+)
+
 _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
+_SWITCHES = frozenset(_CONTROL_WORDS_WITH_SWITCH.split())
+# The other words never have a number. The placeholders for page numbers are not RTF
+_WORDS_WITHOUT_NUMBER = _ALLOWED_WORDS - _SWITCHES - {"pgnhardcoding", "totalpage"}
+_FORMATS = _SWITCHES.union(_OTHER_FORMATS.split()) - {"hyphpar"}
 
 # A space after a control word is part of it, and not displayed
 _CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
@@ -47,6 +64,18 @@ _CONTROL_WORD = re.compile(r"\\([a-z]+)(?![A-Za-z])(-?[0-9]+)?( ?)")
 _CONTROL_SYMBOL = re.compile(r"\\(?:[\\{}~_-]|'[0-9A-Fa-f]{2})")
 
 _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
+
+# Line ends between two words, which would be joined, because programs ignore line ends
+# in RTF code. The code of a picture is matched as well, because its line ends are not
+# text
+_LINE_END = re.compile(
+    r"(\{\\pict(?![a-z])[^{}]*)|(?<=[^ \t\r\n])[\r\n]*\n[\r\n]*(?=[^ \t\r\n])"
+)
+
+# LaTeX accents are combining characters, which are displayed on the character before
+# them, so `x` of `\bar{x}` must be first. The argument is one character or one command
+_ACCENT = re.compile(r"(\\[A-Za-z]+)\{(?:[^\\{}^_ \t\r\n]|(?P<command>\\[A-Za-z]+))\}")
+_COMBINING_CHARACTER = re.compile("[\u0300-\u036f\u20d0-\u20ff]")
 
 # Tokens for page numbers, with the longest name first
 _PAGE_TOKEN = re.compile(
@@ -66,6 +95,16 @@ _PLACEHOLDER = r"\\(?:pgnhardcoding|totalpage)(?![A-Za-z])"
 _PAGE_PLACEHOLDER = re.compile(
     rf"\\\\|((?!{_PLACEHOLDER})\\[a-z]+(?:-?\d+)?)?(-?{_PLACEHOLDER})"
 )
+
+# Page breaks, and the fields for the page and the number of pages. Escaped characters
+# are matched as well
+_PAGE_FIELD = re.compile(
+    r"\\[^a-zA-Z]|\\page(?![a-zA-Z])|\\chpgn(?![a-zA-Z]) ?"
+    r"|\{\\field\{\\\*\\fldinst NUMPAGES \}\}"
+)
+
+# Escaped characters, braces, and control words in encoded text
+_RTF_TOKEN = re.compile(r"\\[^a-z]|[{}]|\\([a-z]+)(-?[0-9]+)?")
 
 _converter = TextConverter()
 
@@ -106,7 +145,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     - With `convert`, LaTeX commands such as `\alpha`, the shortcuts `^`, `_`, `>=`,
       `<=`, and line breaks, and the page numbers `\pagenumber`, `\pagefield`,
       `\pagenumber_hardcoding`, and `\totalpage`. An underscore or caret is written
-      as `\_` or `\^`.
+      as `\_` or `\^`. Without `convert`, a line break is a space.
     - Balanced braces that start with markup, such as `{^a}`, that contain an RTF
       control word, or that follow markup, such as `x_{max}`.
 
@@ -126,6 +165,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     output: list[str] = []
     braces: list[tuple[int, bool]] = []  # Index in the output, and if it is a group
     is_markup = False  # Whether the last part of the text was markup
+    accent = ""  # Accent for the group that starts with the next brace
     colors_end = 0  # End of the control words of `rich_text()`, such as `\cf<red>`
     position = 0
 
@@ -148,7 +188,8 @@ def encode_text(text: str, convert: bool = True) -> str:
                 # The start of a group that programs ignore if they do not know it
                 if output[start + 1 : start + 2] == ["\\\\*"]:
                     output[start + 1] = "\\*"
-            output.append("}" if is_group else "\\}")
+            output.append(f"{accent}}}" if is_group else "\\}")
+            accent = ""
             position += 1
             continue
 
@@ -158,6 +199,8 @@ def encode_text(text: str, convert: bool = True) -> str:
             encoded, end = match
             is_markup = character in "\\^_" and text[position:end] not in ("\\_", "\\^")
             starts_group = follows_brace
+            if _is_accent(text, position):
+                accent, encoded = encoded, ""
         elif follows_brace and text.startswith("\\*\\", position):
             encoded, end = "\\\\*", position + 2
         elif character == "\\" and (symbol := _CONTROL_SYMBOL.match(text, position)):
@@ -175,7 +218,57 @@ def encode_text(text: str, convert: bool = True) -> str:
         output.append(encoded)
         position = end
 
-    return "".join(output)
+    encoded = "".join(output)
+    if convert:
+        return encoded
+    return _LINE_END.sub(lambda match: match[1] or " ", encoded)
+
+
+def join_lines(lines: Sequence[str], start: str) -> str:
+    r"""Join encoded lines with line breaks.
+
+    The lines are in one group, so a format such as `\super` would continue in the lines
+    below. A line is a group if the formats at its end are not those at its start.
+
+    Args:
+        lines: Encoded lines of text.
+        start: RTF code before the first line.
+
+    Returns:
+        RTF code of the lines.
+    """
+    *above, last = lines
+    above = [
+        line
+        if _get_end_format(f"{start} {line}") == _get_end_format(start)
+        else f"{{{line}}}"
+        for line in above
+    ]
+    return "\\line ".join([*above, last])
+
+
+def _get_end_format(rtf: str) -> dict[str, str]:
+    r"""Get the control word of each kind of format at the end of RTF code.
+
+    The formats of a group end with it. A format that is switched off, as in `\b0`, is
+    left out.
+    """
+    groups: list[dict[str, str]] = [{}]
+    for token in _RTF_TOKEN.finditer(rtf):
+        word, number = token.groups()
+        if token[0] == "{":
+            groups.append(groups[-1].copy())
+        elif token[0] == "}":
+            groups.pop()
+        elif word in _FORMATS:
+            # These words replace each other
+            kind = "ul" if word.startswith("ul") else word
+            kind = "super" if word in ("sub", "nosupersub") else kind
+            groups[-1].pop(kind, None)
+            is_off = number == "0" and word != "f"
+            if not is_off and word not in ("ulnone", "nosupersub"):
+                groups[-1][kind] = token[0]
+    return groups[-1]
 
 
 def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
@@ -207,6 +300,34 @@ def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
     return _PAGE_PLACEHOLDER.sub(replace, rtf)
 
 
+def replace_page_fields(rtf: str) -> str:
+    r"""Replace the fields for page numbers in a document by numbers.
+
+    An HTML file has no pages, so LibreOffice displays numbers without a meaning for
+    these fields. The page header and page footer are before the first page break, so
+    they have the number of the first page.
+
+    Args:
+        rtf: RTF document.
+
+    Returns:
+        RTF document with the number of the page and the number of pages.
+    """
+    page = 1
+    total = 1 + sum(match[0] == "\\page" for match in _PAGE_FIELD.finditer(rtf))
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal page
+        if match[0] == "\\page":
+            page += 1
+        # The braces separate a number from a control word before it, such as `\tab`
+        if match[0].startswith("\\chpgn"):
+            return f"{{{page}}}"
+        return f"{{{total}}}" if match[0].startswith("{") else match[0]
+
+    return _PAGE_FIELD.sub(replace, rtf)
+
+
 def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     """Encode the LaTeX command or shortcut at a position of the text."""
     if text[position] != "\\":
@@ -230,6 +351,17 @@ def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:
     return None
 
 
+def _is_accent(text: str, position: int) -> bool:
+    """Check if there is a LaTeX accent with its argument, such as `\\bar{x}`."""
+    match = _ACCENT.match(text, position)
+    if match is None:
+        return False
+    characters = _converter.symbol_mapper.latex_to_char
+    return bool(_COMBINING_CHARACTER.match(characters.get(match[1], ""))) and (
+        match["command"] is None or match["command"] in characters
+    )
+
+
 def _match_control_word(
     text: str, position: int, has_colors: bool
 ) -> tuple[str, int] | None:
@@ -239,6 +371,10 @@ def _match_control_word(
 
     match = _CONTROL_WORD.match(text, position)
     if match and (match[1] in _ALLOWED_WORDS or _has_number(match)):
+        if match[2] and match[1] in _WORDS_WITHOUT_NUMBER:
+            # The number is text. Without the space, programs read it as a part of the
+            # control word
+            return f"\\{match[1]} ", match.end(1)
         end = match.end()
         # The character that is displayed by programs without Unicode, as in `\u945*`
         if match[1] == "u" and not match[3] and text[end : end + 1] in ("*", "?"):

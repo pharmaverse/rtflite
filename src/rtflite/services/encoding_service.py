@@ -10,6 +10,7 @@ from ..core.constants import RTFConstants
 from ..input import RTFBody, RTFColumnHeader, RTFFootnote, RTFPage, RTFSource
 from ..resolve import select_columns
 from ..row import Border, Cell, Row, TextContent, Utils
+from ..text_conversion.encoder import join_lines
 
 
 class RTFEncodingService:
@@ -330,17 +331,15 @@ class RTFEncodingService:
 
         # Each line is encoded on its own, because the start and end of a line can be
         # displayed characters, such as a backslash, that have a meaning in RTF code
-        lines = [
-            config._text_content(line, i)._convert_special_chars()
-            for i, line in enumerate(config.text)
-        ]
+        contents = [config._text_content(line, i) for i, line in enumerate(config.text)]
+        lines = [content._convert_special_chars() for content in contents]
         update = {
             "border_bottom": config.border_bottom,
             "border_color_bottom": config.border_color_bottom,
         }
         if not self._has_separate_lines(config):
             # All lines have the same attributes
-            lines = ["\\line ".join(lines)]
+            lines = [join_lines(lines, contents[0]._get_text_formatting())]
             update = {name: rows[:1] for name, rows in update.items()}
         if len(update["border_bottom"]) == 1:
             # The border is below the last line

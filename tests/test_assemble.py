@@ -160,6 +160,14 @@ def get_sections(path) -> list[str]:
     return re.split(r"\\sectd", path.read_text(encoding="utf-8"))[1:]
 
 
+def get_page_sizes(path) -> list[tuple[int, int]]:
+    """Get the width and height of each page in LibreOffice."""
+    rtf.LibreOfficeConverter().convert(path, path.parent, overwrite=True)
+    pdf = path.with_suffix(".pdf").read_bytes()
+    boxes = re.findall(rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", pdf)
+    return [(int(width), int(height)) for width, height in boxes]
+
+
 class TestAssembleRtf:
     def test_colors(self, tmp_path):
         files = [
@@ -272,7 +280,7 @@ class TestAssembleRtf:
         # The third file has no header, and must not repeat the one of the second file
         assert ["Header 1" in section for section in sections] == [True, False, False]
         assert ["Header 2" in section for section in sections] == [False, True, False]
-        assert "{\\header\\pard\\par}" in sections[2]
+        assert "{\\header\\pard\\fs2\\par}" in sections[2]
 
     def test_assembled_file_as_input(self, tmp_path):
         files = [
@@ -293,7 +301,14 @@ class TestAssembleRtf:
     @pytest.mark.parametrize("header", [None, "Header"])
     @pytest.mark.parametrize(
         "title, n_paragraphs",
-        [(None, 2), ("", 1), (["", ""], 1), (["", "Title"], 0), (" \\\\trowd", 0)],
+        [
+            (None, 2),
+            ("", 1),
+            (["", ""], 1),
+            (["", "Title"], 0),
+            (" \\\\trowd", 0),
+            ("\\pagefield", 0),
+        ],
     )
     def test_paragraphs_before_table(self, tmp_path, header, title, n_paragraphs):
         """Two paragraphs, or a text, are between a section break and a table."""
@@ -309,6 +324,63 @@ class TestAssembleRtf:
 
         output = assemble_rtf(path, tmp_path / "output.rtf")
         assert paragraph not in output.read_text()
+
+    def test_section_type_of_saved_files(self, tmp_path):
+        """Each file starts on a new page, also if a word processor saved it (#412)."""
+        paths = []
+        for name in ("none", "col", "even", "odd", "page"):
+            paths.append(tmp_path / f"{name}.rtf")
+            paths[-1].write_text(
+                f"{{\\rtf1{{\\fonttbl{{\\f0 Arial;}}}}\\sectd\\sbk{name}\\pgndec "
+                f"\\\\sbknone\\par\\sect\\sectd\\sbk{name} B\\par}}"
+            )
+        output = assemble_rtf([paths[0], *paths], tmp_path / "output.rtf")
+        text = output.read_text()
+        assert text.count("\\pgndec \\\\sbknone\\par\\sect\\sectd\\sbk") == 6
+        # Sections in a file keep their type, and the first file does not change
+        assert re.findall(r"(?<!\\)\\sbk([a-z]+)", text) == [
+            *("none", "none"),
+            *("none", "col", "even", "odd", "page", "page"),
+        ]
+
+    @pytest.mark.parametrize(
+        ("content", "n_paragraphs"),
+        [
+            ("{\\*\\ftnsep\\chftnsep}", 2),
+            ("{\\*\\ftnsep\\pard\\chftnsep\\par}{\\*\\pnseclvl1{\\pntxta .}}", 2),
+            ("{\\*\\bkmkstart a}{\\*\\bkmkend a}\\pard\\par ", 1),
+            ("{\\*\\ftnsep\\chftnsep}{\\pard Text\\par}", 0),
+            ("{\\pard{\\field{\\*\\fldinst PAGE}}\\par}", 0),
+            ("{\\pard{\\*\\shppict{\\pict\\pngblip 00}}\\par}", 0),
+        ],
+    )
+    def test_groups_before_table_of_saved_files(self, tmp_path, content, n_paragraphs):
+        """A group such as the footnote separator of LibreOffice is not displayed."""
+        path = tmp_path / "1.rtf"
+        row = "\\trowd\\cellx100 a\\cell\\row"
+        fonts = "{\\fonttbl{\\f0 Arial;}}"
+        path.write_text(f"{{\\rtf1{fonts}\\sectd\\sbknone{content}{row}}}")
+        output = assemble_rtf([path] * 2, tmp_path / "output.rtf").read_text()
+        paragraphs = "{\\pard\\fs2\\par}\n" * n_paragraphs
+        first, second = output.split("\\sect}")
+        assert f"\\sectd\\sbknone{content}{row}" in first
+        assert f"\\sectd{content}{paragraphs}{row}" in second
+
+    @pytest.mark.requires("libreoffice")
+    def test_saved_files_in_libreoffice(self, tmp_path):
+        """Files that LibreOffice saved as RTF start on a new page (#412)."""
+        portrait, landscape = (612, 792), (792, 612)
+        write_document(tmp_path / "table.rtf")
+        write_document(tmp_path / "title.rtf", title="Title", header="Header")
+        write_document(tmp_path / "wide.rtf", n_rows=30, orientation="landscape")
+        paths = [tmp_path / f"{name}.rtf" for name in ("table", "title", "wide")]
+        rtf.LibreOfficeConverter().convert(paths, tmp_path / "saved", format="rtf")
+        table, title, wide = [tmp_path / "saved" / path.name for path in paths]
+
+        output = tmp_path / "output.rtf"
+        assemble_rtf([title, table, title, wide, paths[1], table, table], output)
+        sizes = [portrait] * 3 + [landscape] * 2 + [portrait] * 3
+        assert get_page_sizes(output) == sizes
 
     def test_control_words_as_text(self, tmp_path):
         """Text that is displayed does not change the page setup."""
@@ -350,7 +422,7 @@ class TestAssembleRtf:
         sections = [text for text in get_sections(again) if "Row" in text]
         assert ["Header 2" in text for text in sections] == [True, False, True]
         text = again.read_text().split("\\sect}")[1]
-        assert "{\\header\\pard\\par}" in text
+        assert "{\\header\\pard\\fs2\\par}" in text
 
     def test_files_of_r2rtf(self, tmp_path):
         snapshots = Path(__file__).parent / "__r_snapshots__" / "test_r2rtf_parity"
@@ -452,12 +524,38 @@ class TestAssembleRtf:
         for names, sizes in outputs.items():
             path = tmp_path / f"{'-'.join(names)}.rtf"
             assemble_rtf([tmp_path / f"{name}.rtf" for name in names], path)
-            pdf = rtf.LibreOfficeConverter().convert(path, tmp_path, "pdf")
-            boxes = re.findall(
-                rb"/MediaBox\s*\[\s*0 0 (\d+)[.\d]* (\d+)", Path(pdf).read_bytes()
-            )
-            pages = [(int(width), int(height)) for width, height in boxes]
-            assert pages == sizes, names
+            assert get_page_sizes(path) == sizes, names
+
+    @pytest.mark.requires("libreoffice")
+    def test_page_header_of_other_files_needs_no_space(self, tmp_path):
+        """A figure that fits below its title is not on the next page (#411)."""
+        write_document(tmp_path / "none.rtf")
+        write_document(
+            tmp_path / "text.rtf",
+            header="Header",
+            rtf_page_footer=rtf.RTFPageFooter(text="Footer"),
+        )
+        picture = tmp_path / "figure.png"
+        Image.new("RGB", (6, 4), "red").save(picture)
+        # The height is between the largest one alone, and the one below or above an
+        # empty line of 12 points
+        for orientation, width, height, size in (
+            ("landscape", 8, 4.56, (792, 612)),
+            ("portrait", 6, 7.31, (612, 792)),
+        ):
+            figure = tmp_path / f"{orientation}.rtf"
+            rtf.RTFDocument(
+                rtf_page=rtf.RTFPage(orientation=orientation),
+                rtf_title=rtf.RTFTitle(text="Figure"),
+                rtf_figure=rtf.RTFFigure(
+                    figures=picture, fig_width=width, fig_height=height
+                ),
+            ).write_rtf(figure)
+            assert get_page_sizes(figure) == [size]
+            for name in ("none", "text"):
+                output = tmp_path / f"{name}-{orientation}.rtf"
+                assemble_rtf([tmp_path / f"{name}.rtf", figure, figure], output)
+                assert get_page_sizes(output) == [(612, 792), size, size]
 
     @pytest.mark.requires("libreoffice", "pypdf")
     def test_page_numbers_of_each_file(self, tmp_path):

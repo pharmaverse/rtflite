@@ -10,7 +10,16 @@ import pytest
 from PIL import Image
 
 from rtflite.encode import RTFDocument
-from rtflite.input import RTFBody, RTFColumnHeader, RTFFigure, RTFTitle
+from rtflite.input import (
+    RTFBody,
+    RTFColumnHeader,
+    RTFFigure,
+    RTFPage,
+    RTFPageFooter,
+    RTFPageHeader,
+    RTFTitle,
+)
+from rtflite.text_conversion import replace_page_fields
 
 
 def _normalize_extracted_text(text: str) -> str:
@@ -155,3 +164,47 @@ def test_write_html_contains_figures(tmp_path: Path):
     assert [name for name, _ in images] == ["png", "jpeg", "png"]
     sizes = [Image.open(BytesIO(b64decode(data))).size for _, data in images]
     assert sizes[:2] == [(20, 20), (30, 20)]
+
+
+@pytest.mark.requires("libreoffice")
+def test_page_numbers_in_html(tmp_path: Path):
+    """An HTML file has no pages, so the numbers are not fields (#414)."""
+    text = "Page \\pagenumber of \\pagefield"
+    document = RTFDocument(
+        df=pl.DataFrame({"a": ["x"] * 30}),
+        rtf_page=RTFPage(nrow=20),
+        rtf_page_header=RTFPageHeader(text=f"Header {text}"),
+        rtf_page_footer=RTFPageFooter(
+            text="Footer Page \\pagenumber_hardcoding of \\totalpage"
+        ),
+        rtf_title=RTFTitle(text=f"Title {text}"),
+    )
+    rtf = document.rtf_encode()
+    html = document.write_html(tmp_path / "output.html").read_text(encoding="utf-8")
+    html = _normalize_extracted_text(_html_to_text(html.partition("<body")[2]))
+    assert re.findall(r"(\w+) Page (\d+ of \d+)", html) == [
+        ("Header", "1 of 2"),
+        ("Title", "1 of 2"),
+        ("Title", "2 of 2"),
+        ("Footer", "1 of 2"),
+    ]
+    # The RTF file has fields
+    assert rtf.count("Page \\chpgn ") == 4
+    assert document.rtf_encode() == rtf
+
+
+@pytest.mark.parametrize(
+    ("rtf", "expected"),
+    [
+        ("\\chpgn  of {\\field{\\*\\fldinst NUMPAGES }} ", "{1} of {3} "),
+        ("\\tab\\chpgn\\b x", "\\tab{1}\\b x"),
+        # Displayed text, and other names
+        ("\\\\chpgn \\\\page", "\\\\chpgn \\\\page"),
+        ("\\\\\\chpgn \\{\\field", "\\\\{1}\\{\\field"),
+        ("\\pagebb\\chpgnx \\*", "\\pagebb\\chpgnx \\*"),
+    ],
+)
+def test_replace_page_fields(rtf, expected):
+    actual = replace_page_fields(f"{rtf}\\page{{\\chpgn }}\\page {rtf}")
+    last = expected.replace("{1}", "{3}")
+    assert actual == f"{expected}\\page{{{{2}}}}\\page {last}"
