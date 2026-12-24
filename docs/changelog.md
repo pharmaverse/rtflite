@@ -334,6 +334,9 @@ These changes match the output of r2rtf for the same arguments.
 - `LibreOfficeConverter.convert()` has an error if different input files have the same
   output file, for example `a/ae.rtf` and `b/ae.rtf`, and writes no file. Before, only the
   output of the last file was kept with `overwrite=True` (#413).
+- `write_html()` writes the page numbers of the RTF file for `\pagenumber`, `\pagefield`,
+  and `\pagenumber_hardcoding` in a page header or footer. Before, LibreOffice displayed
+  wrong numbers, for example `Page 0 of 5` on the second of two pages (#414).
 - Values that are assigned to a component have the result of the same values in the
   constructor. For example, `page.orientation = "landscape"` also changes the size and
   the margins of the page. Before, they kept the values of a portrait page (#368).

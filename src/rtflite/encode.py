@@ -38,6 +38,7 @@ from .input import (
 )
 from .paths import get_output_path
 from .resolve import resolve_document
+from .text_conversion import replace_page_fields
 
 # Components that every document has, so that None is the default component
 _REQUIRED_COMPONENTS = ("rtf_page", "rtf_column_header", "rtf_body")
@@ -488,6 +489,9 @@ class RTFDocument(BaseModel):
         all intermediate files to avoid placing artifacts alongside the
         requested output path.
 
+        The HTML file has the page numbers of the RTF file. The page header and page
+        footer are displayed once, with the number of the first page.
+
         Args:
             file_path: Destination path for the HTML file.
                 Accepts string or Path input. Can be absolute or relative.
@@ -574,9 +578,13 @@ class RTFDocument(BaseModel):
             tempfile.TemporaryDirectory() as rtf_dir,
             tempfile.TemporaryDirectory() as output_dir,
         ):
-            rtf_path = Path(rtf_dir) / f"{target_path.stem}.rtf"
+            rtf_path = self.write_rtf(Path(rtf_dir) / f"{target_path.stem}.rtf")
+            if format.startswith("html"):
+                # LibreOffice has no pages in an HTML file, and displays wrong numbers
+                text = replace_page_fields(rtf_path.read_text(encoding="utf-8"))
+                rtf_path.write_text(text, encoding="utf-8")
             converted = converter.convert(
-                input_files=self.write_rtf(rtf_path),
+                input_files=rtf_path,
                 output_dir=Path(output_dir),
                 format=format,
                 overwrite=True,

@@ -67,6 +67,13 @@ _PAGE_PLACEHOLDER = re.compile(
     rf"\\\\|((?!{_PLACEHOLDER})\\[a-z]+(?:-?\d+)?)?(-?{_PLACEHOLDER})"
 )
 
+# Page breaks, and the fields for the page and the number of pages. Escaped characters
+# are matched as well
+_PAGE_FIELD = re.compile(
+    r"\\[^a-zA-Z]|\\page(?![a-zA-Z])|\\chpgn(?![a-zA-Z]) ?"
+    r"|\{\\field\{\\\*\\fldinst NUMPAGES \}\}"
+)
+
 _converter = TextConverter()
 
 
@@ -205,6 +212,34 @@ def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
         return (word or "") + value
 
     return _PAGE_PLACEHOLDER.sub(replace, rtf)
+
+
+def replace_page_fields(rtf: str) -> str:
+    r"""Replace the fields for page numbers in a document by numbers.
+
+    An HTML file has no pages, so LibreOffice displays numbers without a meaning for
+    these fields. The page header and page footer are before the first page break, so
+    they have the number of the first page.
+
+    Args:
+        rtf: RTF document.
+
+    Returns:
+        RTF document with the number of the page and the number of pages.
+    """
+    page = 1
+    total = 1 + sum(match[0] == "\\page" for match in _PAGE_FIELD.finditer(rtf))
+
+    def replace(match: re.Match[str]) -> str:
+        nonlocal page
+        if match[0] == "\\page":
+            page += 1
+        # The braces separate a number from a control word before it, such as `\tab`
+        if match[0].startswith("\\chpgn"):
+            return f"{{{page}}}"
+        return f"{{{total}}}" if match[0].startswith("{") else match[0]
+
+    return _PAGE_FIELD.sub(replace, rtf)
 
 
 def _match_shortcut(text: str, position: int) -> tuple[str, int] | None:

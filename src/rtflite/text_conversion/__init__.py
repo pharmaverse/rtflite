@@ -10,7 +10,12 @@ text_convert parameter found throughout RTF components.
 """
 
 from .converter import TextConverter
-from .encoder import encode_characters, encode_text, insert_page_numbers
+from .encoder import (
+    encode_characters,
+    encode_text,
+    insert_page_numbers,
+    replace_page_fields,
+)
 from .symbols import LaTeXSymbolMapper
 
 
@@ -49,6 +54,7 @@ __all__ = [
     "encode_characters",
     "encode_text",
     "insert_page_numbers",
+    "replace_page_fields",
     "TextConverter",
     "LaTeXSymbolMapper",
 ]
