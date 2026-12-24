@@ -15,6 +15,8 @@ class ComponentDefaults(griffe.Extension):
     """Display the default values and descriptions of the JSON schema."""
 
     def on_package(self, *, pkg: griffe.Module, **kwargs: Any) -> None:
+        if pkg.name != "rtflite":
+            return
         for component in pkg["input"].classes.values():
             schema = json.loads(component.extra["griffe_pydantic"].get("schema", "{}"))
             for name, field in schema.get("properties", {}).items():
