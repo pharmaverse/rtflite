@@ -393,6 +393,34 @@ class TestFixedRowsPerPage:
                 rtf_body=[rtf.RTFBody(), rtf.RTFBody(rows_per_page=2)],
             )
 
+    def test_list_with_one_table_that_is_displayed(self):
+        """Like in r2rtf, a table without rows and column header is not displayed."""
+
+        def encode(tables, bodies, **kwargs):
+            document = rtf.RTFDocument(
+                df=tables, rtf_body=[rtf.RTFBody(**body) for body in bodies], **kwargs
+            )
+            return document.rtf_encode()
+
+        empty, table = numbers(0), numbers(3)
+        fixed = {"rows_per_page": [2, 1]}
+        expected = encode([table], [fixed])
+        assert expected.count("\\page{") == 1
+        for body in ({"as_colheader": False}, {"as_colheader": False, **fixed}):
+            assert encode([empty, table], [body, fixed]) == expected
+            assert encode([table, empty], [fixed, body]) == expected
+        headers = [[None], [rtf.RTFColumnHeader()]]
+        output = encode([empty, table], [{}, fixed], rtf_column_header=headers)
+        assert output == expected
+
+        # The number of rows of a table that is not displayed has no effect
+        bodies = [{"as_colheader": False, **fixed}, {}, {}]
+        assert encode([empty, table, table], bodies) == encode([table] * 2, [{}, {}])
+
+        # A table without rows is displayed if it has a column header
+        with pytest.raises(ValueError, match="`rows_per_page` of RTFBody is not supp"):
+            encode([empty, table], [{}, fixed])
+
 
 class TestSeveralTables:
     def document(self, tables, headers, bodies=None, **kwargs) -> rtf.RTFDocument:
@@ -675,10 +703,43 @@ class TestGroups:
 
     @pytest.mark.parametrize("name", ["page_by", "subline_by"])
     def test_missing_value_has_no_label(self, name):
-        with pytest.raises(ValueError, match="'g' has missing values"):
-            self.groups(["G1", None, "G2"], **{name: "g"})
-        with pytest.raises(ValueError, match="'g' has missing values"):
-            self.groups(["G1", None, "G1", "G2"], **{name: "g"})
+        nan = float("nan")
+        for values in (
+            ["G1", None, "G2"],
+            ["G1", None, "G1", "G2"],
+            [1.0, 1.0, nan, nan],
+            [nan, 1.0, nan],
+        ):
+            message = f"`{name}` column 'g' has missing values"
+            with pytest.raises(ValueError, match=message):
+                self.groups(values, **{name: "g"})
+
+    def test_nan_is_a_missing_value_of_group_by(self):
+        nan = float("nan")
+        labels = self.groups([1.5, 1.5, nan, None, nan, 2.0], group_by="g")
+        assert labels == [["1.5", "", "", "", "", "2"]]
+        with pytest.raises(ValueError, match=r"Row 3 .* \(g=None\)"):
+            self.groups([nan, 1.0, None], group_by="g")
+
+    @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
+    def test_values_with_the_same_text_are_a_group(self, name):
+        """Like in r2rtf, a group has the values that are displayed in the same way."""
+        groups = {
+            "page_by": [["0.3", "1", "2", "3", "0.4", "4"]],
+            "subline_by": [["1", "2", "3"], ["4"]],
+            "group_by": [["0.3", "", "", "0.4"]],
+        }
+        assert self.groups([0.3, 0.1 + 0.2, 0.3, 0.4], **{name: "g"}) == groups[name]
+        # These values have a different text
+        labels = self.groups(["0.3", "0.30", "0.3 ", "0.4"], group_by="g")
+        assert labels == [["0.3", "0.30", "0.3 ", "0.4"]]
+        with pytest.raises(ValueError, match=r"Row 3 .* \(g='0.3'\)"):
+            self.groups([0.3, 0.30000000001, 0.1 + 0.2], **{name: "g"})
+
+    def test_first_row_with_values_with_the_same_text(self):
+        values = [0.3, 0.1 + 0.2, 0.4, 0.4]
+        labels = self.groups(values, page_by="g", pageby_row="first_row")
+        assert labels == [["1", "2", "3", "4"]]
 
     @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
     def test_column_is_named_twice(self, name):

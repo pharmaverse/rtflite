@@ -44,7 +44,8 @@ Before you update existing programs:
 - Footnotes and sources do not need `as_table=False` in documents with figures (#249).
 - Export `rtf_read_figure()` (#249).
 - Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
-  example `rows_per_page=[5, 6]` (#316).
+  example `rows_per_page=[5, 6]` (#316). In a list of tables, only one table can be
+  displayed. Tables without rows and column header do not count (#406).
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect (#297).
 - `get_string_width()` has the argument `text_format` for the width of bold and italic
@@ -83,7 +84,8 @@ output that was not as requested.
 - `page_by`, `subline_by`, and `group_by` cannot have the same column, or a column more
   than once. The rows of each `page_by` and `subline_by` group must be together, and
   their values cannot be missing. Use `"-----"` for `page_by` groups without a label. At
-  least one column of the table must be in none of `page_by` and `subline_by` (#242).
+  least one column of the table must be in none of `page_by` and `subline_by` (#242). NaN
+  is a missing value (#408).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
 - `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
   pages had more lines than `nrow` (#314). The same applies to a table without rows if the
@@ -244,6 +246,8 @@ These changes match the output of r2rtf for the same arguments.
   `page_by` group, and can be repeated in different groups. Fix missing values, which
   were part of the group above, and nested `page_by` labels that were not displayed
   after a `"-----"` value (#242).
+- Values of `page_by`, `subline_by`, and `group_by` that are displayed as the same text,
+  such as `0.3` and `0.1 + 0.2`, are in the same group, like in r2rtf (#406).
 - Fix `RTFPage(border_first="")`, which did not remove the border, tables without
   rows, which had no border at the end, and the page setup after the first page,
   which had a different size and no landscape orientation (#247).

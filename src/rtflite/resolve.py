@@ -63,15 +63,10 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
         )
 
     bodies = cast(list[RTFBody], document.rtf_body)
-    column_headers: Any = document.rtf_column_header
-    if "rtf_column_header" not in document.model_fields_set:
-        # Each table has the names of its columns
-        column_headers = [column_headers] * len(document.df)
-    section_headers = _group_headers(column_headers, len(document.df))
     sections = [
         _resolve_section(df, body, headers, f"rtf_body[{i}]", f"rtf_column_header[{i}]")
         for i, (df, body, headers) in enumerate(
-            zip(document.df, bodies, section_headers, strict=True)
+            zip(document.df, bodies, _get_section_headers(document), strict=True)
         )
     ]
     return document.model_copy(
@@ -80,6 +75,22 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
             "rtf_column_header": [headers for _, headers in sections],
         }
     )
+
+
+def find_displayed_tables(document: RTFDocument) -> list[int]:
+    """Find the tables of a document with a list of data frames that are displayed.
+
+    Like in r2rtf, a table without rows and column header is not displayed.
+    """
+    dfs = cast(list[pl.DataFrame], document.df)
+    bodies = cast(list[RTFBody], document.rtf_body)
+    return [
+        i
+        for i, (df, body, headers) in enumerate(
+            zip(dfs, bodies, _get_section_headers(document), strict=True)
+        )
+        if df.height or any(_has_text(header, body, df.columns) for header in headers)
+    ]
 
 
 def _get_cell_attributes(component: Any) -> list[str]:
@@ -117,6 +128,16 @@ def select_rows(attributes: Any, rows: Sequence[int], n_rows: int) -> Any:
     )
 
 
+def _get_section_headers(document: RTFDocument) -> list[list[RTFColumnHeader]]:
+    """Get the headers of each table of a document with a list of data frames."""
+    n_sections = len(cast(list[pl.DataFrame], document.df))
+    headers: Any = document.rtf_column_header
+    if "rtf_column_header" not in document.model_fields_set:
+        # Each table has the names of its columns
+        headers = [headers] * n_sections
+    return _group_headers(headers, n_sections)
+
+
 def _group_headers(headers: Any, n_sections: int) -> list[list[RTFColumnHeader]]:
     """Get the headers of each section of a document."""
     if not any(isinstance(item, list) for item in headers):
@@ -131,6 +152,15 @@ def _group_headers(headers: Any, n_sections: int) -> list[list[RTFColumnHeader]]
     if n_sections == 1:
         return [[header for section in sections for header in section]]
     return sections
+
+
+def _has_text(header: RTFColumnHeader, body: RTFBody, columns: Sequence[str]) -> bool:
+    """Check if a header is displayed, which can have the names of the columns."""
+    if header.text is not None:
+        return bool(header.text)
+    # The column names are not a header if the body sets `as_colheader=False`. Like in
+    # r2rtf, there is no header if no column has a name.
+    return body.as_colheader and any(body._displayed_columns(columns))
 
 
 def _resolve_section(
@@ -158,15 +188,12 @@ def _resolve_section(
     body_widths = [
         width for width, show in zip(col_rel_width, is_displayed, strict=True) if show
     ]
-    # Like in r2rtf, there is no header if no column has a name
-    has_names = body.as_colheader and any(displayed)
     resolved_headers = [
         _resolve_header(
             header, displayed, body_widths, is_displayed, f"{header_name}[{i}]"
         )
         for i, header in enumerate(headers)
-        # The column names are not a header if the body sets `as_colheader=False`
-        if header.text or (header.text is None and has_names)
+        if _has_text(header, body, df.columns)
     ]
     return body, resolved_headers
 

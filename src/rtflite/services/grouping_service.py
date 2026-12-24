@@ -12,6 +12,8 @@ from typing import Any
 
 import polars as pl
 
+from ..dataframe import format_data
+
 # Value of a `page_by` column for rows without a label
 NO_LABEL = "-----"
 
@@ -144,6 +146,9 @@ class GroupingService:
         if df.is_empty():
             return
 
+        # Like in r2rtf, the text of the values defines the groups, so 0.3 and 0.1 + 0.2
+        # are the same group. NaN has no text.
+        df = format_data(df.select(columns))
         for name, names in (("page_by", page_by), ("subline_by", subline_by)):
             for column in names or []:
                 if df[column].null_count():

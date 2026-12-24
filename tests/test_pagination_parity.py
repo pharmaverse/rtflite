@@ -638,6 +638,30 @@ def test_rows_per_page(r_snapshot):
     assert_parity(r_snapshot, document, "rows_per_page")
 
 
+def test_rows_per_page_with_a_table_without_rows(r_snapshot):
+    """A table without rows and column header is not displayed."""
+    # ```{r, rows_per_page_with_a_table_without_rows}
+    # library(r2rtf)
+    # tables <- list(data.frame(id = character()), data.frame(id = 1:5))
+    # tables[[1]] <- rtf_body(tables[[1]], as_colheader = FALSE)
+    # tables[[2]] <- tables[[2]] |>
+    #   rtf_colheader("ID") |>
+    #   rtf_body(rows_per_page = c(2, 3))
+    # tables |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    df = pl.DataFrame({"id": range(1, 6)})
+    document = rtf.RTFDocument(
+        df=[df.clear(), df],
+        rtf_column_header=[[None], [rtf.RTFColumnHeader(text=["ID"])]],
+        rtf_body=[rtf.RTFBody(), rtf.RTFBody(rows_per_page=[2, 3])],
+    )
+    assert_parity(r_snapshot, document, "rows_per_page_with_a_table_without_rows")
+
+
 def test_rows_per_page_with_page_by(r_snapshot):
     # ```{r, rows_per_page_with_page_by}
     # library(r2rtf)
@@ -771,3 +795,35 @@ def test_page_by_first_row_with_group_by(r_snapshot):
         rtf_body=rtf.RTFBody(page_by=["g", "h"], group_by="k", pageby_row="first_row"),
     )
     assert_parity(r_snapshot, document, "page_by_first_row_with_group_by")
+
+
+def test_groups_of_numbers(r_snapshot):
+    """Values that are displayed in the same way are in the same group."""
+    # ```{r, groups_of_numbers}
+    # library(r2rtf)
+    # data.frame(
+    #   s = c(0.3, 0.1 + 0.2, 0.3, 0.7, 0.1 * 7, 0.7),
+    #   p = c(1.1 * 3, 3.3, 3.3, 3.3, 3.3, 1.1 * 3),
+    #   g = c(1 / 3, 1 - 2 / 3, NA, 0.6, 0.2 * 3, NA),
+    #   x = c(0.1 + 0.2, 1, 2, NA, 2.5, 1e-10)
+    # ) |>
+    #   rtf_colheader("G | X") |>
+    #   rtf_body(subline_by = "s", page_by = "p", group_by = "g") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "s": [0.3, 0.1 + 0.2, 0.3, 0.7, 0.1 * 7, 0.7],
+                "p": [1.1 * 3, 3.3, 3.3, 3.3, 3.3, 1.1 * 3],
+                "g": [1 / 3, 1 - 2 / 3, None, 0.6, 0.2 * 3, None],
+                "x": [0.1 + 0.2, 1, 2, None, 2.5, 1e-10],
+            }
+        ),
+        rtf_column_header=rtf.RTFColumnHeader(text=["G", "X"]),
+        rtf_body=rtf.RTFBody(subline_by="s", page_by="p", group_by="g"),
+    )
+    assert_parity(r_snapshot, document, "groups_of_numbers")
