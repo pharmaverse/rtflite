@@ -127,6 +127,24 @@ class TestEscaping:
         text = "\\alpha {^a} x_1 >= 2"
         assert encode_text(text, convert=False) == "\\\\alpha \\{^a\\} x_1 >= 2"
 
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("Placebo\n(N=86)", "Placebo (N=86)"),
+            ("a\r\nb\n\nc", "a b c"),
+            ("\u00e9\n{\\b b}\nc", "\\uc1\\u233* {\\b b} c"),
+            ("C:\\pictures\\\nb", "C:\\\\pictures\\\\ b"),
+            # The space ends the control word, like the line end
+            ("\\b\na\\b0\nb", "\\b a\\b0 b"),
+            ("\\b\n{a}", "\\b \\{a\\}"),
+            # Line ends that do not join two words, and those in the code of a picture
+            ("\na \nb\n c\t\nd\n", None),
+            ("{\\pict\\pngblip\\picw9 89\n50\r\n4e}", None),
+        ],
+    )
+    def test_line_break_without_conversion(self, text, expected):
+        assert encode_text(text, convert=False) == (expected or text)
+
     def test_literal_text_in_table(self):
         """The values of issue #231 are displayed in every component."""
         for text in ("BMI }25", "set {1,2", "path C:\\data\\adam"):

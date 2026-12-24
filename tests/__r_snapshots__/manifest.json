@@ -79,6 +79,7 @@
     "test_r2rtf_parity/header_cells": "25346b6e7255ff43",
     "test_r2rtf_parity/justified_lines": "9e446c46d165cbf8",
     "test_r2rtf_parity/line_breaks": "09d8b2bb963252d5",
+    "test_r2rtf_parity/line_breaks_without_conversion": "90c8e0abc0cae321",
     "test_r2rtf_parity/no_column_header": "c16c10e886551705",
     "test_r2rtf_parity/no_page_borders": "c133a353bbf8652a",
     "test_r2rtf_parity/numbers_after_control_words": "fed58557943f1166",

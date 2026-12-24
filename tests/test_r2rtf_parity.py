@@ -268,6 +268,45 @@ def test_numbers_after_control_words(r_snapshot):
     assert_parity(r_snapshot, document, "numbers_after_control_words")
 
 
+def test_line_breaks_without_conversion(r_snapshot):
+    # ```{r, line_breaks_without_conversion}
+    # library(r2rtf)
+    # text <- "first\nsecond"
+    # data.frame(g = text, a = c(text, "a \nb\n", "\\b\na\r\nb\n\nc")) |>
+    #   rtf_page_header(text, text_convert = FALSE) |>
+    #   rtf_title(text, text_convert = FALSE) |>
+    #   rtf_subline(text, text_convert = FALSE) |>
+    #   rtf_colheader(text, text_convert = FALSE) |>
+    #   rtf_body(page_by = "g", text_convert = FALSE) |>
+    #   rtf_footnote(c(text, "third"), text_convert = FALSE) |>
+    #   rtf_source(text, text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = "first\nsecond"
+    components = {
+        f"rtf_{name}": getattr(rtf, component)(text=text, text_convert=False)
+        for name, component in {
+            "page_header": "RTFPageHeader",
+            "title": "RTFTitle",
+            "subline": "RTFSubline",
+            "column_header": "RTFColumnHeader",
+            "source": "RTFSource",
+        }.items()
+    }
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {"g": text, "a": [text, "a \nb\n", "\\b\na\r\nb\n\nc"]},
+        ),
+        rtf_body=rtf.RTFBody(page_by="g", text_convert=False),
+        rtf_footnote=rtf.RTFFootnote(text=[text, "third"], text_convert=False),
+        **components,
+    )
+    assert_parity(r_snapshot, document, "line_breaks_without_conversion")
+
+
 def test_characters(r_snapshot):
     # ```{r, characters}
     # library(r2rtf)

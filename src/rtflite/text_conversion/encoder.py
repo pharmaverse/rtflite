@@ -65,6 +65,13 @@ _CONTROL_SYMBOL = re.compile(r"\\(?:[\\{}~_-]|'[0-9A-Fa-f]{2})")
 
 _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
 
+# Line ends between two words, which would be joined, because programs ignore line ends
+# in RTF code. The code of a picture is matched as well, because its line ends are not
+# text
+_LINE_END = re.compile(
+    r"(\{\\pict(?![a-z])[^{}]*)|(?<=[^ \t\r\n])[\r\n]*\n[\r\n]*(?=[^ \t\r\n])"
+)
+
 # Tokens for page numbers, with the longest name first
 _PAGE_TOKEN = re.compile(
     "(?:"
@@ -126,7 +133,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     - With `convert`, LaTeX commands such as `\alpha`, the shortcuts `^`, `_`, `>=`,
       `<=`, and line breaks, and the page numbers `\pagenumber`, `\pagefield`,
       `\pagenumber_hardcoding`, and `\totalpage`. An underscore or caret is written
-      as `\_` or `\^`.
+      as `\_` or `\^`. Without `convert`, a line break is a space.
     - Balanced braces that start with markup, such as `{^a}`, that contain an RTF
       control word, or that follow markup, such as `x_{max}`.
 
@@ -195,7 +202,10 @@ def encode_text(text: str, convert: bool = True) -> str:
         output.append(encoded)
         position = end
 
-    return "".join(output)
+    encoded = "".join(output)
+    if convert:
+        return encoded
+    return _LINE_END.sub(lambda match: match[1] or " ", encoded)
 
 
 def join_lines(lines: Sequence[str], start: str) -> str:

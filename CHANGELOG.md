@@ -230,6 +230,8 @@ These changes match the output of r2rtf for the same arguments.
 - A number directly after an RTF control word without a parameter is displayed, as in
   `LS mean\line-0.53`, `18\endash64`, and `10\super9/L`. Before, programs displayed only
   `.53`, because they read `-0` as a part of the control word (#398).
+- A line break between two words is displayed as a space with `text_convert=False`. Before,
+  the words were joined (#397).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
   columns are displayed without spaces around them, and columns without names have no
   header, like in r2rtf (#371).

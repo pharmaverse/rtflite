@@ -313,6 +313,7 @@ When `text_convert = True` (default for titles and data):
 When `text_convert = False`:
 - LaTeX patterns like `a_b` remain unchanged as literal text
 - Underscores stay as underscores: `a_b` displays as `a_b`
+- A line break (`\n`) displays as a space
 
 ```python exec="on" source="above" session="default"
 # Example showing text_convert behavior with subscript patterns
