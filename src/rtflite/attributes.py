@@ -535,6 +535,16 @@ class CellAttributes(TextAttributes):
             check_color(color, "border color")
         return v
 
+    @field_validator("cell_height", "cell_justification")
+    @classmethod
+    def validate_row_attribute(cls, v):
+        if any(len(set(row)) > 1 for row in v):
+            raise ValueError(
+                "All cells of a row must have the same value. Use a tuple for one "
+                "value for each row"
+            )
+        return v
+
     @field_validator("cell_justification")
     @classmethod
     def validate_cell_justification(cls, v):

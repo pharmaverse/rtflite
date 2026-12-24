@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..attributes import TableAttributes, lookup_value
 from ..core.constants import RTFConstants
 from ..services.grouping_service import NO_LABEL, get_group_starts, get_label_rows
-from ..strwidth import get_line_count, get_line_widths
+from ..strwidth import get_line_count, measure_lines
 
 # Space between the borders and the text of a cell in inches, on both sides together
 _CELL_PADDING = 0.2
@@ -574,10 +574,8 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
             if lookup_value(component.text_justification, i) in ("l", "r"):
                 space -= indent
         n_lines += sum(
-            max(1, math.ceil(line_width / space)) if space > 0 else 1
-            for _, line_width in get_line_widths(
-                text, font, font_size, first, text_format or ""
-            )
+            max(1, math.ceil((line_width + first) / space)) if space > 0 else 1
+            for _, line_width in measure_lines(text, font, font_size, text_format or "")
         )
     return n_lines
 

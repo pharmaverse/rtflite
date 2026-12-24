@@ -192,8 +192,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
             )
         )
         if not pages:
-            # The title and other components are displayed without data
-            if position.lines > space.available(first=position.page == 1, last=True):
+            # The title and other components are displayed without data and labels
+            available = space.available(first=position.page == 1, last=True)
+            if position.lines > available + space.reserved:
                 position.start_page()
             return [
                 PageContext(

@@ -498,6 +498,18 @@ class TestSeveralTables:
         document = self.document(tables, [HEADER, None, None])
         assert get_labels(document) == [["ID", "1", "2", "3", "4", "Footnote"]]
 
+    @pytest.mark.parametrize(("n", "pages"), [(7, 1), (8, 2)])
+    def test_last_table_without_rows(self, n, pages):
+        """A table without rows has no labels, and only needs a line for the header."""
+        df = pl.DataFrame({"g": ["G"] * n, "x": ["1"] * n})
+        document = rtf.RTFDocument(
+            df=[df, df.clear()],
+            rtf_page=rtf.RTFPage(nrow=10),
+            rtf_column_header=[[rtf.RTFColumnHeader(text="X")]] * 2,
+            rtf_body=[rtf.RTFBody(page_by="g")] * 2,
+        )
+        assert len(get_rows(document)) == pages
+
     def test_first_table_fills_the_first_page(self):
         document = rtf.RTFDocument(
             df=[

@@ -81,6 +81,8 @@ output that was not as requested.
   `nrow="12"` or `nrow=True`, and booleans can only be `True` or `False`, not `"off"`
   or `1`. Before, these values were converted (#319).
 - `text_space` can only be 1, 1.5, or 2, like in r2rtf (#319).
+- `cell_height` and `cell_justification` must be the same for all cells of a row. Before,
+  only the value of the first column was used (#319).
 - `fig_width` and `fig_height` of `RTFFigure` must have one value, or one value for
   each figure. Before, missing values were filled with the last value, and additional
   values were ignored (#322).
@@ -215,6 +217,8 @@ These changes match the output of r2rtf for the same arguments.
   `rich_text()`, are measured with their format, like in r2rtf. Before, a text with a
   larger font size in a tag could have too few lines. The width does not include
   kerning, which Word does not use by default (#328).
+- Each line of a text with line breaks is measured on its own for page breaks. Before,
+  the width of the longest line was used for all lines (#328).
 - Characters in RTF code, such as `\uc1\u8805*`, are measured as one character, and
   `\line` is a line break at the end of formatted text too. Before, page breaks could be
   at the wrong row (#311).
