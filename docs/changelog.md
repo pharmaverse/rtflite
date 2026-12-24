@@ -224,12 +224,13 @@ These changes match the output of r2rtf for the same arguments.
 - Fix footnotes and sources with several lines in a table. A backslash at the end of a
   line removed the line break, and braces at the start of a line were not displayed
   (#365).
-- A format in one line of a footnote or source in a table, such as `^` in `kg/m^2`, ends
-  at the end of this line. Before, all lines below it had this format, and were small and
-  raised (#396).
-- A number directly after an RTF control word without a parameter is displayed, as in
-  `LS mean\line-0.53`, `18\endash64`, and `10\super9/L`. Before, programs displayed only
-  `.53`, because they read `-0` as a part of the control word (#398).
+- A format in one value of a list of footnotes or sources in a table, such as `^` in
+  `"kg/m^2"`, or `\b`, ends with this value. Before, all lines below it had this format, and
+  were small and raised. A format that is switched off in a later value continues, as in
+  `["\\i a", "b\\i0  c"]` (#396).
+- A number or hyphen directly after an RTF control word without a parameter is displayed,
+  as in `LS mean\line-0.53`, `18\endash64`, and `10\super9/L`. Before, programs displayed
+  only `.53`, because they read `-0` as a part of the control word (#398).
 - A line break between two words is displayed as a space with `text_convert=False`. Before,
   the words were joined (#397).
 - LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
