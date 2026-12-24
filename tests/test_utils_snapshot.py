@@ -4,7 +4,8 @@ import re
 
 import pytest
 
-from .known_differences import apply_known_differences
+from . import known_differences
+from .known_differences import KnownDifference, apply_known_differences
 from .utils_snapshot import assert_parity
 
 SNAPSHOT = r"""{\fonttbl{\f7\ffroman\fcharset1\fprq2 Cambria;}
@@ -14,6 +15,22 @@ SNAPSHOT = r"""{\fonttbl{\f7\ffroman\fcharset1\fprq2 Cambria;}
 \clbrdrb\brdrs\brdrw15\cellx4500
 \pard\hyphpar0\sb15 \cell
 """
+
+
+DIFFERENCES = [
+    KnownDifference("Font", "*/*", r2rtf=r"\\ffroman", rtflite=r"\\froman"),
+    KnownDifference(
+        "Picture",
+        "test_figure_parity/*",
+        r2rtf=r"(\{\\pict[^{}]*\})\n\{(\\pard[^{}]*)\\par\}",
+        rtflite=r"{\2\1\\par}",
+    ),
+]
+
+
+@pytest.fixture(autouse=True)
+def differences(monkeypatch):
+    monkeypatch.setattr(known_differences, "KNOWN_DIFFERENCES", DIFFERENCES)
 
 
 @pytest.fixture

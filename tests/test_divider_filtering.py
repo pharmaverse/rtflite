@@ -36,7 +36,7 @@ class TestDividerFiltering:
 
         # Verify RTF contains all data
         assert "A" in rtf_output
-        assert r"\uc1\u8805* B" in rtf_output  # >=B converted
+        assert r"\uc1\u8805*B" in rtf_output  # >=B converted
         assert "<C" in rtf_output
         assert "D" in rtf_output
         assert "Results" in rtf_output

@@ -45,8 +45,6 @@ class TestRTFConstants:
         mapping = RTFConstants.RTF_CHAR_MAPPING
         assert "^" in mapping
         assert "_" in mapping
-        assert ">=" in mapping
-        assert "<=" in mapping
         assert "\\pagenumber" in mapping
 
     def test_control_codes(self):

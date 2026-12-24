@@ -21,20 +21,6 @@ class KnownDifference(NamedTuple):
 
 KNOWN_DIFFERENCES = [
     KnownDifference(
-        "r2rtf has a typo in the family of the font Cambria",
-        snapshots="*/*",
-        r2rtf=r"\\ffroman(?=\S* Cambria;)",
-        rtflite=r"\\froman",
-        issue=279,
-    ),
-    KnownDifference(
-        "The picture of a figure is in the paragraph with its alignment. In r2rtf, it "
-        "is before the paragraph, and LibreOffice does not align it",
-        snapshots="test_figure_parity/*",
-        r2rtf=r"(\{\\pict[^{}]*\})\n\{(\\pard[^{}]*)\\par\}",
-        rtflite=r"{\2\1\\par}",
-    ),
-    KnownDifference(
         "r2rtf repeats the page header and footer on each page",
         snapshots="*/*",
         r2rtf=(
@@ -48,15 +34,6 @@ KNOWN_DIFFERENCES = [
         snapshots="test_pagination_parity/several_tables",
         r2rtf=r"(?<=\\row\\pard\n)\\paperw.*\n\\margl.*\n",
         rtflite="",
-    ),
-    KnownDifference(
-        "r2rtf has no title on the pages after the first page of several tables",
-        snapshots="test_pagination_parity/several_tables",
-        r2rtf=r"(\\page\{.*\n\\paperw.*\n\\margl.*\n)(?!.*Title)",
-        rtflite=(
-            r"\1{\\pard\\hyphpar\\sb180\\sa180\\fi0\\li0\\ri0\\qc\\fs24"
-            r"{\\f0 Title}\\par}\n"
-        ),
     ),
 ]
 

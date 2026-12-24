@@ -88,9 +88,8 @@ def _escape(text: str) -> str:
 
 _SHORTCUTS = {
     **RTFConstants.RTF_CHAR_MAPPING,
-    # These are mapped to a LaTeX command
-    ">=": _escape("\u2265 "),
-    "<=": _escape("\u2264 "),
+    ">=": _escape("\u2265"),
+    "<=": _escape("\u2264"),
 }
 
 

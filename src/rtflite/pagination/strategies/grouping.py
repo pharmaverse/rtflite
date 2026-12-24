@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 import polars as pl
@@ -26,35 +26,48 @@ class PageByStrategy(DefaultPaginationStrategy):
         page: PageContext,
     ) -> None:
         body = context.rtf_body
-        if not body.page_by:
+        page_by = body.page_by
+        if not page_by:
             return
 
         first = page.rows[0]
+
+        def get_labels(row: int, level: int) -> dict[str, Any]:
+            """Get the labels of a row for the columns starting at a level."""
+            groups = {
+                column: group_row
+                for column, group_row in zip(
+                    page_by[level:],
+                    metadata["group_rows"][row][level:],
+                    strict=True,
+                )
+                if context.df[column][row] != NO_LABEL
+            }
+            return {
+                # A label has the attributes of the first row of its group
+                "group_rows": groups,
+                "group_values": self._get_group_values(context.df, groups, row),
+            }
+
+        repeated = get_labels(
+            first, 0 if body.pageby_header else metadata["pageby_level"][first]
+        )
         if body.pageby_row == "first_row":
             is_label = metadata["is_label"]
-            if body.pageby_header and not metadata["is_group_start"][first]:
-                label = first
-                while not metadata["is_group_start"][label]:
-                    label -= 1
-                if is_label[label]:
-                    page.rows = [label, *page.rows]
-                    page.data = context.df[page.rows]
+            if body.pageby_header:
+                # A row can be the label of several groups
+                labels = {row for row in repeated["group_rows"].values() if row < first}
+                page.rows = [*sorted(labels), *page.rows]
+                page.data = context.df[page.rows]
             page.label_rows = [i for i, row in enumerate(page.rows) if is_label[row]]
             return
 
-        def get_labels(row: int, level: int) -> dict[str, Any]:
-            return self._get_group_values(context.df, body.page_by or [], row, level)
-
-        level = 0 if body.pageby_header else metadata["pageby_level"][first]
-        page.pageby_header_info = {
-            "row": first,
-            "group_values": get_labels(first, level),
-        }
+        page.pageby_header_info = {"row": first, **repeated}
         page.group_boundaries = [
             {
                 "absolute_row": row,
                 "page_relative_row": i,
-                "group_values": get_labels(row, metadata["pageby_level"][row]),
+                **get_labels(row, metadata["pageby_level"][row]),
             }
             for i, row in enumerate(page.rows)
             if i > 0 and metadata["is_group_start"][row]
@@ -62,14 +75,9 @@ class PageByStrategy(DefaultPaginationStrategy):
 
     @staticmethod
     def _get_group_values(
-        df: pl.DataFrame, columns: Sequence[str], row: int, level: int = 0
+        df: pl.DataFrame, columns: Iterable[str], row: int
     ) -> dict[str, Any]:
-        """Get the labels of a row for the columns starting at a level."""
-        return {
-            column: value
-            for column in columns[level:]
-            if (value := df[column][row]) != NO_LABEL
-        }
+        return {column: df[column][row] for column in columns}
 
 
 class SublineStrategy(PageByStrategy):

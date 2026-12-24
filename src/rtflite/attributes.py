@@ -442,8 +442,13 @@ class TableAttributes(TextAttributes):
             "'merge_rest')"
         ),
     )
-    cell_nrow: list[list[PositiveInt]] = Field(
-        default=[[1]], description="Number of rows per cell"
+    cell_nrow: list[list[PositiveInt]] | None = Field(
+        default=None,
+        description=(
+            "Number of lines of each row of the table body, or of the footnote or "
+            "source, which is used for page breaks. By default, it is estimated from "
+            "the text"
+        ),
     )
 
     @classmethod

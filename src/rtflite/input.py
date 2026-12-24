@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from contextlib import suppress
+from numbers import Number
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -7,6 +8,7 @@ from pydantic import BeforeValidator, Field, field_validator, model_validator
 
 from rtflite.attributes import (
     PositiveFloat,
+    PositiveInt,
     RTFComponent,
     TableAttributes,
     TextAttributes,
@@ -248,11 +250,14 @@ class RTFPage(RTFComponent):
 
     Attributes:
         nrow: Total number of rows per page including ALL components:
-            - Column headers (if displayed)
+            - Title and subline
+            - Column headers
+            - Labels of `page_by` and `subline_by` groups
             - Data rows
-            - Footnotes (if present)
-            - Source lines (if present)
-            This is NOT just data rows - it's the complete row budget.
+            - Footnote and source
+            This is NOT just data rows - it's the complete row budget. No page has
+            more lines, unless one row is higher than a page. A value without space
+            for one row is an error.
 
         border_first: Border style for the first row of the table.
             Defaults to "double" for emphasis.
@@ -879,6 +884,19 @@ class RTFBody(TableAttributes):
             "above each group. Forces pagination."
         ),
     )
+    rows_per_page: Sequence[PositiveInt] | None = Field(
+        default=None,
+        min_length=1,
+        description=(
+            "Number of table rows on each page. For example, `[5, 6]` displays the "
+            "first 5 rows on page 1 and the next 6 rows on page 2. The last value is "
+            "used for all other pages. A page also ends at the end of a `subline_by` "
+            "group, and of a `page_by` group with `new_page=True`. Labels of groups "
+            "are not counted. By default, `nrow` of `RTFPage` defines the pages. With "
+            "`rows_per_page`, there is only a warning if a page has more lines than "
+            "`nrow`. It cannot be used in a list of tables."
+        ),
+    )
     last_row: bool = Field(
         default=True,
         description="Whether the table contains the last row of the final table",
@@ -888,6 +906,11 @@ class RTFBody(TableAttributes):
     @classmethod
     def convert_text(cls, v):
         return [v] if isinstance(v, str) else v
+
+    @field_validator("rows_per_page", mode="before")
+    @classmethod
+    def convert_rows_per_page(cls, v):
+        return [v] if isinstance(v, Number) else v
 
     @model_validator(mode="after")
     def validate_page_by_logic(self):

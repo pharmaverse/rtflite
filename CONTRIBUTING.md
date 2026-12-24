@@ -109,7 +109,8 @@ ruff format .
 
 Some tests compare the output with [r2rtf](https://merck.github.io/r2rtf/). Their
 R code is in comments, and the output of r2rtf is in `tests/__r_snapshots__/`.
-If you change the R code, record the output again. This needs R with r2rtf:
+If you change the R code, record the output again. This needs R with the version of
+r2rtf in `tests/__r_snapshots__/manifest.json`, see `tests/r_snapshots.py`:
 
 ```bash
 python -m tests.r_snapshots
@@ -154,11 +155,22 @@ uv python pin x.y.z
 
 The latest Python release versions are often promptly supported by uv.
 
-### Publishing
+### Release
 
-Publish on PyPI (maintainer token required):
+Between releases, the version is the next version with `.dev0`, and the first heading
+of `CHANGELOG.md` is "rtflite (development version)". For a release:
 
-```bash
-uv build
-uv publish
-```
+1. Set the version in `pyproject.toml`, for example from `2.7.0.dev0` to `2.7.0`, and
+   run `uv lock`.
+2. Change the first heading of `CHANGELOG.md` to the version, for example
+   "rtflite 2.7.0", and run `sh docs/scripts/sync.sh`.
+3. Merge these changes, and create a tag for the version, for example `v2.7.0`.
+4. Publish on PyPI (maintainer token required):
+
+    ```bash
+    uv build
+    uv publish
+    ```
+
+5. Set the next development version in `pyproject.toml`, run `uv lock`, and add the
+   heading "rtflite (development version)" to `CHANGELOG.md`.

@@ -1,6 +1,6 @@
 # Coming from r2rtf
 
-rtflite is a Python port of the R package [r2rtf](https://merck.github.io/r2rtf/). The same table has the same RTF output in both packages, except for the differences on this page.
+rtflite is a Python port of the R package [r2rtf](https://merck.github.io/r2rtf/). The same table has the same RTF output in both packages, except for the differences on this page. The page describes the development version of r2rtf ([1.3.1.9000](https://github.com/elong0527/r2rtf)).
 
 In r2rtf, functions add attributes to a data frame. In rtflite, a document has a component for each of these functions:
 
@@ -61,6 +61,7 @@ A list with one value for each column is a vector in r2rtf, and a list in a list
 | `write_rtf()` | `RTFDocument.write_rtf` |
 | `write_docx()` | `RTFDocument.write_docx` |
 | `write_html()` | `RTFDocument.write_html` |
+| `write_pdf()` | `RTFDocument.write_pdf` |
 | `assemble_rtf()` | `assemble_rtf` |
 | `assemble_docx()` | `assemble_docx` |
 | `utf8Tortf()` | Not needed, because all text is converted |
@@ -85,6 +86,7 @@ Arguments have the same name in both packages, except for:
 | `write_rtf()` | `rtf`, `file` | `file_path` |
 | `write_docx()` | `rtf`, `file` | `file_path` |
 | `write_html()` | `rtf`, `file` | `file_path` |
+| `write_pdf()` | `rtf`, `file` | `file_path` |
 | `assemble_rtf()` | `input`, `output` | `input_files`, `output_file` |
 | `assemble_rtf()` | `landscape` | Not needed, because each file keeps its orientation |
 | `assemble_docx()` | `input`, `output` | `input_files`, `output_file` |
@@ -96,12 +98,11 @@ Arguments have the same name in both packages, except for:
 These differences are intended:
 
 - **Values that are not text.** Logical values are `True` and `False`, not `TRUE` and `FALSE`. Large numbers are `100000`, not `1e+05`. See [Text formatting](format-text.md#numbers-dates-and-missing-values).
-- **Special characters.** Braces and backslashes that are not part of an RTF command are displayed. In r2rtf, they can damage the document. Characters that are not ASCII are always encoded for RTF.
 - **Colors.** The color table has only the colors of the document. Use `RTFPage(use_color=True)` for all colors of r2rtf.
-- **Page breaks.** Line breaks in table cells are counted as lines, and labels of groups are not separated from their rows. See [Pagination](pagination.md). The measured width of a text can also be slightly different, so a page break can move if a text almost fills a line. r2rtf measures text with font sizes in whole points, for example 8 instead of 7.5.
+- **Page breaks.** Empty lines of titles and footnotes are counted, and a `page_by` group with the label `"-----"` uses no line. `cell_nrow` can be used with `page_by` and `subline_by`, and for column headers, footnotes, and sources. If a document has one page, titles that are only on the first page and footnotes that are only on the last page are both counted. See [Pagination](pagination.md). The measured width of a text can also be slightly different, so a page break can move if a text almost fills a line. r2rtf measures text with font sizes in whole points, for example 8 instead of 7.5.
 - **Closing border.** If `page_footnote="first"` and the footnote is a table, the table still has its closing border on the last page.
-- **Several tables.** The titles, sublines, footnotes, and sources are on the pages that `RTFPage` defines. r2rtf displays them on some of these pages only.
-- **Figures.** The alignment of figures also works in LibreOffice.
+- **Several tables.** The titles, sublines, footnotes, and sources are on the pages that `RTFPage` defines. r2rtf displays the title and subline of each table above this table, and only on its pages.
+- **Rows as labels.** With `pageby_row="first_row"` and several `page_by` columns, a row that is the label of several groups is displayed once. r2rtf displays it for each column.
 - **Assembled files.** Each file keeps its page size, orientation, margins, page header, page footer, and colors. See [Assemble](assemble.md).
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 

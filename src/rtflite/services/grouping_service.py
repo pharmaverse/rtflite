@@ -34,6 +34,34 @@ def get_group_starts(df: pl.DataFrame, columns: Sequence[str]) -> list[int]:
     ]
 
 
+def get_label_rows(
+    df: pl.DataFrame, page_by: Sequence[str], subline_by: Sequence[str]
+) -> list[bool]:
+    """Find the rows that are labels with `pageby_row="first_row"`.
+
+    These are the first rows of all `page_by` groups with a label.
+
+    Raises:
+        ValueError: If a group has no row below its label.
+    """
+    n_all = len(subline_by) + len(page_by)
+    starts = get_group_starts(df, [*subline_by, *page_by])
+    is_label = [False] * df.height
+    for row, start in enumerate(starts):
+        for column in page_by[max(0, start - len(subline_by)) :]:
+            if df[column][row] == NO_LABEL:
+                continue
+            if row == df.height - 1 or starts[row + 1] < n_all:
+                raise ValueError(
+                    '`pageby_row="first_row"` uses the first row of each group as its '
+                    f"label, but the group {df[column][row]!r} of '{column}' has no "
+                    'row below its label. Use `pageby_row="column"` to display the '
+                    "values of the column."
+                )
+            is_label[row] = True
+    return is_label
+
+
 class GroupingService:
     """Service to validate groups, and to hide repeated values of `group_by` columns"""
 
@@ -150,20 +178,7 @@ class GroupingService:
                     )
 
         if first_row_header and page_by:
-            n_all = len(subline_by or []) + len(page_by)
-            is_start = [start < n_all for start in starts]
-            for row, label in enumerate(df[page_by[-1]]):
-                if (
-                    is_start[row]
-                    and label != NO_LABEL
-                    and (row == df.height - 1 or is_start[row + 1])
-                ):
-                    raise ValueError(
-                        '`pageby_row="first_row"` needs at least two rows in each '
-                        f"group, but the group {label!r} of '{page_by[-1]}' has only "
-                        'one. Use `pageby_row="column"` to display the values of the '
-                        "column."
-                    )
+            get_label_rows(df, page_by, subline_by or [])
 
     def _validate_no_overlapping_grouping_vars(
         self,

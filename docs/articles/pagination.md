@@ -4,15 +4,17 @@ rtflite divides long tables into pages. Each page has its own title, column head
 
 ## How pages are filled
 
-`RTFPage(nrow=...)` is the number of lines on a page. The default is 40 lines for portrait and 24 lines for landscape pages. These lines are counted:
+`RTFPage(nrow=...)` is the number of lines on a page. The default is 40 lines for portrait and 24 lines for landscape pages. A row that does not fit in the lines that are left is on the next page. These lines are counted:
 
-- The title and subline.
+- The title, subline, footnote, and source, on the pages where they are displayed.
 - The column headers.
-- The labels of `page_by` groups, including labels that are repeated at the top of a page. Each label is one line.
+- The labels of `subline_by` groups. All pages have the same space for them, which is the space for the longest labels.
+- The labels of `page_by` groups. On each page, one line for each `page_by` column is reserved for labels that are repeated at the top of the page. A label is always on the page of the row below it.
 - The rows of the table.
-- The footnote and source. They are counted on each page with `page_footnote="all"` or `page_source="all"`. Otherwise, rows are moved from the last page to a new page if there is not enough space below the table.
 
-A row with long text has several lines. rtflite estimates the number of lines from the width of the text with the font, font size, and indentation of each cell. `RTFBody(cell_nrow=...)` sets the minimum number of lines of the rows.
+If the last page has no space for the footnote or source, up to three rows are moved to a new page. An `nrow` without space for one row is an error.
+
+All text can have several lines, because it has line breaks or because it is long. rtflite estimates the number of lines from the width of the text with the font, font size, and indentation. Use `cell_nrow` of `RTFBody`, `RTFColumnHeader`, `RTFFootnote`, or `RTFSource` to define the number of lines if the estimate is wrong.
 
 ```python
 import polars as pl
@@ -31,7 +33,22 @@ doc.write_rtf("table.rtf")  # 3 pages: 39 rows, 39 rows, and 22 rows
 
 !!! note
 
-    The number of lines is an estimate, because word processors have their own rules for line breaks. A page with rows that have several lines can have a few more lines than `nrow`. Use a smaller `nrow` if a word processor starts a new page before the end of a page.
+    The number of lines is an estimate, because word processors have their own rules for line breaks. Use a smaller `nrow` if a word processor starts a new page before the end of a page.
+
+## Define the rows of each page
+
+Use `rows_per_page` if the page breaks should not depend on the number of lines. The last value is used for all other pages:
+
+```python
+doc = rtf.RTFDocument(
+    df=df,
+    rtf_body=rtf.RTFBody(rows_per_page=[30, 35]),
+)
+
+doc.write_rtf("rows-per-page.rtf")  # 3 pages: 30 rows, 35 rows, and 35 rows
+```
+
+Labels of groups are not counted. A page also ends at the end of a `subline_by` group, and of a `page_by` group with `new_page=True`. There is a warning if a page has more lines than `nrow`. The argument is not available for a list of data frames.
 
 ## Groups
 
@@ -48,7 +65,7 @@ The columns are a hierarchy in the order `subline_by`, `page_by`, and `group_by`
 
 ## Several tables
 
-The tables of a document with a list of data frames are below each other. A table starts on the page where the table before it ends, unless it has `subline_by` or `new_page=True`. If a table continues on the next page, its column header is repeated. Use `rtf_column_header=[[header], [None]]` for a second table without a column header.
+The tables of a document with a list of data frames are below each other. A table starts on the page where the table before it ends, unless it has `subline_by` or `new_page=True`. If a table continues on the next page, its column header is repeated. The title, subline, footnote, and source belong to the document, so a page has each of them at most once. Use `rtf_column_header=[[header], [None]]` for a second table without a column header.
 
 ## Borders
 

@@ -13,20 +13,8 @@ class RTFDocumentService:
 
         self.encoding_service = RTFEncodingService()
 
-    def count_additional_rows(self, document: Any, header_rows: int) -> tuple[int, int]:
-        """Count the lines on a page that are not rows of the data.
-
-        These are the lines of titles, column headers, footnotes, and sources. Like in
-        r2rtf, a component that is not on all pages is counted only for the last page,
-        and the labels of `subline_by` are not counted.
-
-        Args:
-            document: Document with resolved components
-            header_rows: Lines of the column headers and labels that are repeated
-
-        Returns:
-            The number of lines for every page, and for the last page
-        """
+    def count_component_lines(self, document: Any) -> dict[str, int]:
+        """Count the lines of the title, subline, footnote, and source of a document."""
         from ..pagination.core import count_text_lines
 
         page = document.rtf_page
@@ -37,27 +25,15 @@ class RTFDocumentService:
                 return count_text_lines(component, page.col_width)
             if not hasattr(component, "as_table"):
                 return count_text_lines(component, page_width)
-            is_aligned = component.text_justification[0] in ("l", "r")
-            indent = (
-                self.encoding_service._get_table_indent(component, page)
-                if is_aligned
-                else 0
-            )
+            indent = self.encoding_service._get_table_indent(component, page)
             return count_text_lines(
                 component, page_width, indent / RTFConstants.TWIPS_PER_INCH
             )
 
-        every_page = last_page = header_rows + count(document.rtf_subline)
-        for component, location in (
-            (document.rtf_title, page.page_title),
-            (document.rtf_footnote, page.page_footnote),
-            (document.rtf_source, page.page_source),
-        ):
-            n_lines = count(component)
-            last_page += n_lines
-            if location == "all":
-                every_page += n_lines
-        return every_page, last_page
+        return {
+            name: count(getattr(document, f"rtf_{name}"))
+            for name in ("title", "subline", "footnote", "source")
+        }
 
     def generate_page_break(self, document) -> str:
         """Generate proper RTF page break sequence."""

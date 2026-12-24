@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+import warnings
+from collections.abc import Sequence
+from dataclasses import dataclass
+from functools import cache, partial
 from typing import Any
 
 import polars as pl
@@ -9,11 +12,14 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..attributes import TableAttributes, lookup_value
 from ..core.constants import RTFConstants
-from ..services.grouping_service import NO_LABEL, get_group_starts
-from ..strwidth import get_line_count, get_string_width, get_wrapped_line_count
+from ..services.grouping_service import NO_LABEL, get_group_starts, get_label_rows
+from ..strwidth import get_line_count, get_string_width, split_lines
 
 # Space between the borders and the text of a cell in inches, on both sides together
 _CELL_PADDING = 0.2
+
+# Name of the lines that are reserved for labels at the top of a page
+PAGE_BY_LABELS = "page_by labels"
 
 
 class RTFPagination(BaseModel):
@@ -30,43 +36,230 @@ class RTFPagination(BaseModel):
     orientation: str = Field(..., description="Page orientation")
 
 
-class PageCounter:
-    """Assigns pages to rows in the order of a document.
+class PageSpace(BaseModel):
+    """Lines of a page, and the lines that are not available for rows of a table"""
 
-    Like in r2rtf, the page is the total number of lines divided by the lines per page.
-    A row with several lines at the end of a page is on the page of its last line.
-    """
-
-    def __init__(self, lines_per_page: int) -> None:
-        self.lines_per_page = max(1, lines_per_page)
-        self.lines_of_pages: dict[int, int] = {}
-        self._first_page = 1
-        self._lines = 0
-
-    @property
-    def page(self) -> int:
-        """Page of the last row."""
-        return self._first_page + max(0, self._lines - 1) // self.lines_per_page
+    nrow: int = Field(..., description="Lines of a page")
+    components: dict[str, int] = Field(
+        default_factory=dict,
+        description=(
+            "Lines of each component that is not a row of the table, such as titles "
+            "and column headers"
+        ),
+    )
+    locations: dict[str, str] = Field(
+        default_factory=dict,
+        description="Pages with a component: 'all' (the default), 'first', or 'last'",
+    )
 
     @property
-    def is_new_page(self) -> bool:
-        """Whether there are no rows on the current page."""
-        return self._lines == 0
+    def reserved(self) -> int:
+        """Lines for the labels that are repeated at the top of a page."""
+        return self.components.get(PAGE_BY_LABELS, 0)
+
+    def available(self, first: bool = False, last: bool = False) -> int:
+        """Get the lines for the rows of a table on a page of the document."""
+        displayed = {"all": True, "first": first, "last": last}
+        return self.nrow - sum(
+            lines
+            for name, lines in self.components.items()
+            if displayed[self.locations.get(name, "all")]
+        )
+
+    def check(self, available: int) -> None:
+        """Check that there is space for a row.
+
+        Raises:
+            ValueError: If there is no line for the rows of a table.
+        """
+        if available < 1:
+            components = ", ".join(
+                f"{name} ({lines})" for name, lines in self.components.items() if lines
+            )
+            raise ValueError(
+                f"Increase `nrow` of `RTFPage`. It is {self.nrow}, but at least "
+                f"{self.nrow + 1 - available} lines are required for one row of the "
+                f"table and {components}"
+            )
+
+
+@dataclass
+class PagePosition:
+    """Page of a document, and the lines of the tables that are already on it"""
+
+    page: int = 1
+    lines: int = 0
 
     def start_page(self) -> None:
         """Start a new page, unless the current page is empty."""
-        if not self.is_new_page:
-            self._first_page = self.page + 1
-            self._lines = 0
+        if self.lines:
+            self.page += 1
+            self.lines = 0
 
-    def add(self, lines: int) -> int:
-        """Add a row and get its page."""
-        self._lines += lines
-        return self.page
 
-    def record(self, page: int, lines: int) -> None:
-        """Record the lines that are displayed on a page."""
-        self.lines_of_pages[page] = self.lines_of_pages.get(page, 0) + lines
+@dataclass
+class RowLines:
+    """Number of lines of a row, and of the `page_by` labels above it"""
+
+    row: int
+    labels: list[int]  # Labels of the groups that start with this row
+    repeated: int  # Other labels that are displayed if a page starts with this row
+    starts_section: bool  # Whether the row is always on a new page
+
+    @property
+    def total(self) -> int:
+        return self.row + sum(self.labels)
+
+
+def assign_pages(
+    rows: Sequence[RowLines], space: PageSpace, position: PagePosition
+) -> list[int]:
+    """Assign rows to pages like r2rtf.
+
+    A row is on a new page if it does not fit on the current page with its labels. No
+    page has more lines than `nrow`, unless a row is higher than a page.
+
+    Args:
+        rows: Rows of a table
+        space: Lines of the pages
+        position: Page where the table starts. If the first row does not fit there, the
+            position is changed to the next page.
+
+    Returns:
+        Page of each row
+
+    Raises:
+        ValueError: If a page has no space for a row
+    """
+    every_page = space.available()
+    first_page = space.available(first=position.page == 1)
+    lines = [every_page, first_page, space.available(last=True)]
+    if len(rows) == 1 and position.page == 1 and not position.lines:
+        lines.append(space.available(first=True, last=True))
+    space.check(min(lines))
+
+    def start_page(row: RowLines, available: int, unused: int = 0) -> int:
+        """Count the lines of the first row of a page that are not reserved lines.
+
+        Labels that do not fit in the unused lines of the page before use the reserved
+        lines, so the page has space for the same number of rows as other pages.
+        """
+        movable = max(0, min(sum(row.labels), space.reserved - row.repeated))
+        used = row.total + max(0, row.repeated - space.reserved)
+        moved = max(0, min(movable, unused))
+        if used - moved > available:
+            moved = min(movable, moved + available)
+        return used - moved
+
+    available = first_page - position.lines
+    used = start_page(rows[0], available)
+    if position.lines and used > available:
+        position.start_page()
+        available = every_page
+        used = start_page(rows[0], available)
+
+    pages = [position.page]
+    for row in rows[1:]:
+        if row.starts_section:
+            used = start_page(row, every_page)
+            pages.append(pages[-1] + 1)
+            available = every_page
+        elif used + row.total > available:
+            used = start_page(row, every_page, unused=available - used)
+            pages.append(pages[-1] + 1)
+            available = every_page
+        else:
+            used += row.total
+            pages.append(pages[-1])
+
+    n_moved = _count_moved_rows(rows, pages, space, position)
+    return [page + (i >= len(rows) - n_moved) for i, page in enumerate(pages)]
+
+
+def _count_moved_rows(
+    rows: Sequence[RowLines],
+    pages: Sequence[int],
+    space: PageSpace,
+    position: PagePosition,
+) -> int:
+    """Count the rows that are moved to a new page if the last page has too many lines.
+
+    Up to three rows, including labels, are moved together.
+    """
+    page = pages[-1]
+    is_first = page == 1
+    lines_before = position.lines if page == position.page else 0
+    last_rows = [row for row, number in zip(rows, pages, strict=True) if number == page]
+
+    # Like in r2rtf, the reserved lines are not used to check the space
+    used = sum(row.total for row in last_rows)
+    used += max(0, last_rows[0].repeated - space.reserved)
+    if used + lines_before <= space.available(first=is_first, last=True):
+        return 0
+
+    n_moved, lines, n_rows = 1, 0, 0
+    for n, row in enumerate(reversed(last_rows), 1):
+        # If all rows are moved from the first page, the new page is the first page
+        is_same_page = is_first and not lines_before and n == len(last_rows)
+        available = space.available(first=is_same_page, last=True) + space.reserved
+        lines += row.total
+        if lines + row.repeated <= available:
+            n_moved = n
+        n_rows += 1 + len(row.labels)
+        if n_rows >= 3:
+            break
+    if n_moved == len(last_rows) and not lines_before:
+        # The page would be empty, and the new page has the same space
+        return 0
+    return n_moved
+
+
+def assign_fixed_pages(
+    rows: Sequence[RowLines],
+    rows_per_page: Sequence[int],
+    space: PageSpace,
+) -> list[int]:
+    """Assign a fixed number of rows to each page.
+
+    Args:
+        rows: Rows of a table
+        rows_per_page: Number of rows on each page. The last number is used for all
+            other pages.
+        space: Lines of the pages, for a warning if a page has more lines
+
+    Returns:
+        Page of each row
+    """
+    pages: list[int] = []
+    page, n_rows = 1, 0
+    for row in rows:
+        is_full = n_rows == rows_per_page[min(page, len(rows_per_page)) - 1]
+        if n_rows and (is_full or row.starts_section):
+            page, n_rows = page + 1, 0
+        n_rows += 1
+        pages.append(page)
+
+    too_long = [
+        str(page)
+        for page, lines in count_page_lines(rows, pages).items()
+        if lines
+        > space.available(first=page == 1, last=page == pages[-1]) + space.reserved
+    ]
+    if too_long:
+        warnings.warn(
+            f"Page {', '.join(too_long)} defined by `rows_per_page` has more lines "
+            f"than `nrow` of `RTFPage` ({space.nrow})",
+            stacklevel=2,
+        )
+    return pages
+
+
+def count_page_lines(rows: Sequence[RowLines], pages: Sequence[int]) -> dict[int, int]:
+    """Count the lines of the rows and labels on each page."""
+    lines: dict[int, int] = {}
+    for row, page in zip(rows, pages, strict=True):
+        lines[page] = lines.get(page, row.repeated) + row.total
+    return lines
 
 
 class PageBreakCalculator(BaseModel):
@@ -85,8 +278,8 @@ class PageBreakCalculator(BaseModel):
     ) -> list[int]:
         """Estimate the number of lines of each row
 
-        The estimate uses the font, font size, and indentation of each cell. It is at
-        least the value of `cell_nrow`.
+        The estimate uses the font, font size, indentation, and line spacing of the
+        cells. There is no estimate if the attributes have a value for `cell_nrow`.
 
         Args:
             df: Data of the columns that are displayed in the table
@@ -97,21 +290,10 @@ class PageBreakCalculator(BaseModel):
         Returns:
             Number of lines for each row
         """
-        lines = [1] * df.height
-        for column, (series, width) in enumerate(zip(df, col_widths, strict=False)):
-            for row, value in enumerate(series):
-                lines[row] = max(
-                    lines[row],
-                    _count_cell_lines(
-                        "" if value is None else str(value),
-                        width,
-                        table_attrs,
-                        row,
-                        column,
-                        font_size,
-                    ),
-                )
-        return lines
+        return [
+            _count_row_lines(values, col_widths, table_attrs, row, font_size=font_size)
+            for row, values in enumerate(df.iter_rows())
+        ]
 
     def calculate_row_metadata(
         self,
@@ -122,11 +304,13 @@ class PageBreakCalculator(BaseModel):
         table_attrs: TableAttributes | None = None,
         removed_column_indices: Sequence[int] | None = None,
         font_size: float = 9,
-        additional_rows_per_page: int = 0,
         new_page: bool = False,
         first_row_header: bool = False,
-        additional_rows_last_page: int | None = None,
-        counter: PageCounter | None = None,
+        repeat_labels: bool = True,
+        label_attrs: TableAttributes | None = None,
+        rows_per_page: Sequence[int] | None = None,
+        space: PageSpace | None = None,
+        position: PagePosition | None = None,
     ) -> pl.DataFrame:
         """Assign a page to each row of the data, like r2rtf.
 
@@ -138,13 +322,15 @@ class PageBreakCalculator(BaseModel):
             table_attrs: Attributes of the displayed columns
             removed_column_indices: Columns that are not displayed
             font_size: Font size in points if there are no attributes
-            additional_rows_per_page: Lines on every page that are not table rows, for
-                example titles and column headers
             new_page: Whether `page_by` groups start a new page
             first_row_header: Whether the first row is the label of a `page_by` group
-            additional_rows_last_page: Lines on the last page that are not table rows,
-                if this is the last table of the document
-            counter: Lines and pages before this table, if there are any
+            repeat_labels: Whether labels are repeated if a group continues on a page
+            label_attrs: Attributes of all columns of the data, for the labels
+            rows_per_page: Number of rows on each page, without rows that are labels.
+                By default, `nrow` defines the pages.
+            space: Lines of each component on a page. By default, all lines are rows.
+            position: Page where the table starts. It is changed to the page where the
+                table ends.
 
         Returns:
             Data frame with these columns for each row of the data:
@@ -153,16 +339,19 @@ class PageBreakCalculator(BaseModel):
             - `data_rows`: lines of the row
             - `pageby_header_rows`: lines of the group labels above the row
             - `total_rows`: lines of the row and the labels
-            - `page`: page number, with gaps if a row has more lines than a page
+            - `page`: page number
             - `pageby_level`: index of the first `page_by` column with a new group in
                 this row, or the number of `page_by` columns
+            - `group_rows`: first row of the current group of each `page_by` column
             - `is_group_start`, `is_subline_start`: whether a new group starts here
             - `is_label`: whether the row is the label of its group
+
+        Raises:
+            ValueError: If a page has no space for a row
         """
         page_by, subline_by = page_by or [], subline_by or []
-        counter = counter or PageCounter(
-            self.pagination.nrow - additional_rows_per_page
-        )
+        space = space or PageSpace(nrow=self.pagination.nrow)
+        position = position or PagePosition()
         removed = set(removed_column_indices or [])
         lines = self.calculate_content_rows(
             df.select(name for i, name in enumerate(df.columns) if i not in removed),
@@ -176,50 +365,73 @@ class PageBreakCalculator(BaseModel):
 
         starts = get_group_starts(df, [*subline_by, *page_by])
         n_subline, n_all = len(subline_by), len(subline_by) + len(page_by)
+        levels = [max(0, start - n_subline) for start in starts]
         is_label = [False] * df.height
-        if first_row_header and page_by:
-            is_label = [
-                start < n_all and label != NO_LABEL
-                for start, label in zip(starts, df[page_by[-1]], strict=True)
+        if first_row_header:
+            is_label = get_label_rows(df, page_by, subline_by)
+
+        group_rows: list[list[int]] = []
+        for row, level in enumerate(levels):
+            outer = group_rows[-1][:level] if row else []
+            group_rows.append(outer + [row] * (len(page_by) - level))
+
+        if label_attrs is not None:
+            # `cell_nrow` is the height of the rows below the labels
+            label_attrs = label_attrs.model_copy(update={"cell_nrow": None})
+
+        @cache
+        def count_label_lines(row: int, level: int) -> int:
+            """Count the lines of a label that starts in a row."""
+            if first_row_header:
+                return lines[row]
+            column = df.columns.index(page_by[level])
+            return _count_row_lines(
+                [df[row, column]], col_widths[-1:], label_attrs, row, column, font_size
+            )
+
+        rows: list[RowLines] = []
+        labels = [0] * df.height
+        for row, groups in enumerate(group_rows):
+            if is_label[row]:
+                continue
+            # First row and lines of each label that belongs to the row
+            shown = [
+                (first, count_label_lines(first, i))
+                for i, first in enumerate(groups)
+                if df[row, page_by[i]] != NO_LABEL
             ]
+            if first_row_header:
+                # A row can be the label of several groups
+                shown = list(dict.fromkeys(shown))
+            start = row - 1 if row and is_label[row - 1] else row
+            own = [n_lines for first, n_lines in shown if first == start]
+            if not first_row_header:
+                labels[row] = sum(own)
+            rows.append(
+                RowLines(
+                    row=lines[row],
+                    labels=own,
+                    repeated=sum(n_lines for first, n_lines in shown if first != start)
+                    if repeat_labels
+                    else 0,
+                    starts_section=starts[start] < (n_all if new_page else n_subline),
+                )
+            )
 
         pages: list[int] = []
-        labels: list[int] = []
-        first_row = 0
-        for row, start in enumerate(starts):
-            if start < n_subline or (new_page and start < n_all):
-                counter.start_page()
-                first_row = row
-            if is_label[row]:
-                # Like in r2rtf, a label has one line
-                lines[row] = 1
-            labels.append(
-                0 if first_row_header else max(0, n_all - max(start, n_subline))
-            )
-            # Labels are on the page of the row below them
-            pages.append(counter.add(labels[row] + lines[row]))
-        for row in range(df.height - 2, -1, -1):
-            if is_label[row]:
-                pages[row] = pages[row + 1]
+        if rows:
+            if rows_per_page:
+                row_pages = assign_fixed_pages(rows, rows_per_page, space)
+            else:
+                row_pages = assign_pages(rows, space, position)
+            if row_pages[-1] != position.page:
+                position.page, position.lines = row_pages[-1], 0
+            position.lines += count_page_lines(rows, row_pages)[position.page]
 
-        if additional_rows_last_page is not None and pages:
-            n_lines = counter.lines_of_pages.get(pages[-1], 0) + sum(
-                labels[row] + lines[row]
-                for row, page in enumerate(pages)
-                if page == pages[-1]
-            )
-            if n_lines > self.pagination.nrow - additional_rows_last_page:
-                # Like in r2rtf, three rows are moved to make space for a footnote
-                n_moved = 0
-                for row in range(df.height - 1, first_row - 1, -1):
-                    # Labels stay with the rows below them
-                    if n_moved >= 3 and not is_label[row]:
-                        break
-                    pages[row] += 1
-                    n_moved += 1 + labels[row]
-
-        for page, n_labels, n_lines in zip(pages, labels, lines, strict=True):
-            counter.record(page, n_labels + n_lines)
+            # A label is on the page of the row below it
+            remaining = iter(row_pages)
+            pages = [0 if label else next(remaining) for label in is_label]
+            pages = [page or pages[row + 1] for row, page in enumerate(pages)]
 
         return pl.DataFrame(
             {
@@ -228,7 +440,8 @@ class PageBreakCalculator(BaseModel):
                 "pageby_header_rows": labels,
                 "total_rows": [a + b for a, b in zip(lines, labels, strict=True)],
                 "page": pages,
-                "pageby_level": [max(0, start - n_subline) for start in starts],
+                "pageby_level": levels,
+                "group_rows": group_rows,
                 "is_group_start": [bool(page_by) and start < n_all for start in starts],
                 "is_subline_start": [start < n_subline for start in starts],
                 "is_label": is_label,
@@ -240,6 +453,7 @@ class PageBreakCalculator(BaseModel):
                 "total_rows": pl.Int64,
                 "page": pl.Int64,
                 "pageby_level": pl.Int64,
+                "group_rows": pl.List(pl.Int64),
                 "is_group_start": pl.Boolean,
                 "is_subline_start": pl.Boolean,
                 "is_label": pl.Boolean,
@@ -247,29 +461,75 @@ class PageBreakCalculator(BaseModel):
         )
 
 
+def _get_attribute(
+    attributes: Any, name: str, row: int, column: int, default: Any
+) -> Any:
+    value = lookup_value(getattr(attributes, name, None), row, column)
+    return default if value is None else value
+
+
 def _count_cell_lines(
-    text: str,
+    value: Any,
     width: float,
     attributes: Any,
     row: int,
     column: int,
     font_size: float = 9,
-    count: Callable[..., int] = get_line_count,
 ) -> int:
-    """Estimate the lines of a table cell with a width in inches."""
-
-    def get(name: str, default: Any) -> Any:
-        value = lookup_value(getattr(attributes, name, None), row, column)
-        return default if value is None else value
-
-    indent = get("text_indent_left", 0) + get("text_indent_right", 0)
-    n_lines = count(
-        text,
-        width - _CELL_PADDING - indent / RTFConstants.TWIPS_PER_INCH,
-        font=get("text_font", 1),
-        font_size=get("text_font_size", font_size),
+    """Estimate the lines of a value with the attributes of a cell."""
+    get = partial(_get_attribute, attributes, row=row, column=column)
+    return get_line_count(
+        _get_text(value, get("text_convert", default=True)),
+        width,
+        font=get("text_font", default=1),
+        font_size=get("text_font_size", default=font_size),
+        indent=get("text_indent_first", default=0) / RTFConstants.TWIPS_PER_INCH,
     )
-    return max(n_lines, get("cell_nrow", 1))
+
+
+def _count_row_lines(
+    values: Sequence[Any],
+    widths: Sequence[float],
+    attributes: Any,
+    row: int = 0,
+    first_column: int = 0,
+    font_size: float = 9,
+) -> int:
+    """Estimate the lines of a table row, which are the lines of its highest cell.
+
+    Args:
+        values: Values of the cells
+        widths: Width of each cell in inches
+        attributes: Attributes of the table, or None
+        row: Row of the attributes
+        first_column: Column of the attributes for the first cell
+        font_size: Font size in points if there are no attributes
+    """
+    get = partial(_get_attribute, attributes, row=row, default=0)
+    columns = range(first_column, first_column + len(values))
+    if n_lines := max((get("cell_nrow", column=i) for i in columns), default=0):
+        return n_lines
+
+    n_lines = 1
+    for column, value, width in zip(columns, values, widths, strict=False):
+        indent = get("text_indent_left", column=column) + get(
+            "text_indent_right", column=column
+        )
+        space = width - _CELL_PADDING - indent / RTFConstants.TWIPS_PER_INCH
+        n_lines = max(
+            n_lines,
+            _count_cell_lines(value, space, attributes, row, column, font_size),
+        )
+
+    # The line spacing is a multiple of the height of a line
+    spacing = getattr(attributes, "text_space", None) or [[1]]
+    return math.ceil(n_lines * max(1, *(value for row in spacing for value in row)))
+
+
+def _get_text(value: Any, convert: bool) -> str:
+    """Get the text of a value with the line breaks that are displayed."""
+    text = "" if value is None else str(value)
+    return text if convert else text.replace("\n", " ")
 
 
 def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
@@ -277,39 +537,48 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
 
     Args:
         component: Text component of a document
-        width: Width of the page without margins in inches
+        width: Width of the page without margins in inches, or of the table for text in
+            a table
         indent: Space between the page margin and the table in inches, for text that is
-            not in a table
+            aligned with the side of the table, but not in a table
 
     Returns:
         Number of lines, 0 without text
     """
     if component is None or not component.text:
         return 0
+    if cell_nrow := getattr(component, "cell_nrow", None):
+        return sum(value for row in cell_nrow for value in row)
 
     n_lines = 0
-    for i, text in enumerate(component.text):
-        values: list[Any] = [
-            lookup_value(getattr(component, name), i) or 0
-            for name in (
-                "text_font",
-                "text_font_size",
-                "text_indent_first",
-                "text_indent_left",
-                "text_indent_right",
-            )
-        ]
-        font, font_size, first, left, right = values
-        first /= RTFConstants.TWIPS_PER_INCH
+    for i, value in enumerate(component.text):
+        text = _get_text(value, lookup_value(component.text_convert, i))
+        font, font_size = (
+            lookup_value(getattr(component, name), i)
+            for name in ("text_font", "text_font_size")
+        )
+        first, left, right = (
+            (lookup_value(getattr(component, f"text_indent_{name}"), i) or 0)
+            / RTFConstants.TWIPS_PER_INCH
+            for name in ("first", "left", "right")
+        )
         space = width - _CELL_PADDING
         if hasattr(component, "as_table"):
-            space -= indent + (left + right) / RTFConstants.TWIPS_PER_INCH
+            space -= left + right
             if component.as_table:
-                n_lines += get_wrapped_line_count(text, space, font, font_size, first)
+                n_lines += get_line_count(text, space, font, font_size, first)
                 continue
+            if lookup_value(component.text_justification, i) in ("l", "r"):
+                space -= indent
+        # Like in r2rtf, the average width of the characters gives the width of a line
         text_width = get_string_width(text, font, font_size) + first
-        n_lines += math.ceil(text_width / space) if space > 0 else 1
-    return max(1, n_lines)
+        lengths = [len(line) for line in split_lines(text)]
+        character_width = text_width / max(1, *lengths)
+        n_lines += sum(
+            max(1, math.ceil(length * character_width / space)) if space > 0 else 1
+            for length in lengths
+        )
+    return n_lines
 
 
 def count_header_lines(header: Any, width: float) -> int:
@@ -319,14 +588,41 @@ def count_header_lines(header: Any, width: float) -> int:
     widths = header.col_rel_width or [1.0]
     if len(widths) == 1:
         widths = widths * len(header.text)
+    return _count_row_lines(
+        header.text,
+        [width * relative / sum(widths) for relative in widths],
+        header,
+    )
+
+
+def count_subline_by_lines(
+    df: pl.DataFrame, columns: Sequence[str], attributes: Any, width: float
+) -> int:
+    """Estimate the lines of the `subline_by` labels, which are the same on each page.
+
+    Args:
+        df: Data of the table
+        columns: Columns with the labels
+        attributes: Attributes of all columns
+        width: Width of the page without margins in inches
+
+    Returns:
+        Lines of the group that has the most lines
+    """
     return max(
-        _count_cell_lines(
-            text or "",
-            width * relative / sum(widths),
-            header,
-            0,
-            column,
-            count=get_wrapped_line_count,
-        )
-        for column, (text, relative) in enumerate(zip(header.text, widths, strict=True))
+        (
+            sum(
+                _count_cell_lines(
+                    df[row, name],
+                    width - _CELL_PADDING,
+                    attributes,
+                    row,
+                    df.columns.index(name),
+                )
+                for name in columns
+            )
+            for row, start in enumerate(get_group_starts(df, columns))
+            if start < len(columns)
+        ),
+        default=0,
     )

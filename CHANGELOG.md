@@ -27,6 +27,11 @@
   a single path and `Path` objects, and create missing directories (#238, #249).
 - Footnotes and sources do not need `as_table=False` in documents with figures (#249).
 - Export `rtf_read_figure()` (#249).
+- Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
+  example `rows_per_page=[5, 6]` (#316).
+- `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
+  that are counted for page breaks. Before, it had no effect for footnotes and
+  sources (#297).
 
 ### Breaking changes
 
@@ -53,11 +58,13 @@ output that was not as requested.
 - `pageby_row="first_row"` uses the first row of each group as its label, like in
   r2rtf. The value of the `page_by` column is not displayed. Before, the argument had
   no effect, or displayed the value with `new_page=True`. Remove the argument to
-  display the value (#239).
+  display the value. A group without a row below its label is an error (#239).
 - `page_by`, `subline_by`, and `group_by` cannot have the same column. The rows of
   each `page_by` and `subline_by` group must be together, and their values cannot be
   missing. Use `"-----"` for `page_by` groups without a label (#242).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
+- `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
+  pages had more lines than `nrow` (#314).
 - Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
 
 ### Deprecations
@@ -85,7 +92,16 @@ These changes match the output of r2rtf for the same arguments.
 - Page breaks can be at other rows. All lines of titles, sublines, column headers,
   repeated labels, footnotes, and sources are counted. A footnote that is only on the
   last page does not take space on other pages. The number of lines of a row depends
-  on the font, font size, and indentation of its cells, and on `cell_nrow` (#241).
+  on the font, font size, and indentation of its cells (#241).
+- Pages do not have more lines than `nrow`, unless one row is higher than a page. Titles
+  and footnotes on the first page and `subline_by` labels are counted, and `cell_nrow`
+  replaces the estimated number of lines (#314).
+- Line breaks and long text are counted in all text, such as column headers, titles,
+  footnotes, and labels. Line breaks that are not displayed because of
+  `text_convert=False` are not counted (#315).
+- The values `"-----"` and `""` of a `subline_by` column are displayed. `"-----"` only
+  has a special meaning for `page_by` (#317).
+- A `page_by` group with the label `"-----"` uses no line of the page (#295).
 - Documents with several data frames have page breaks with a title, column header, and
   borders on each page. Before, the tables could be longer than a page (#240).
 - `new_page=True` displays the `page_by` value above each group and removes the column
@@ -101,6 +117,8 @@ These changes match the output of r2rtf for the same arguments.
 - Text with several formats, such as `"^_"`, has them in the order of the argument.
   Before, the order was alphabetical. Text with a background color and without a
   text color is black (#255).
+- `>=` and `<=` are replaced by the symbol only. Before, a space was added after the
+  symbol (#309).
 
 ### Bug fixes
 
@@ -127,6 +145,7 @@ These changes match the output of r2rtf for the same arguments.
 - Convert LaTeX commands like r2rtf if they are followed by a group or a unit, such
   as `\mu{g}` and `\mug`, or have an argument in brackets, such as `\sqrt[3]`.
   Write `\_` and `\^` for an underscore and a caret (#233).
+- Convert `\times` and `\div`, like in r2rtf (#312).
 - Report the name of the argument and the allowed values for invalid values,
   instead of `AttributeError: __field_name__`. Negative margins, figure sizes that
   are not positive, and `RTFFigure` without figures are errors (#234).
@@ -178,8 +197,11 @@ These changes match the output of r2rtf for the same arguments.
 - Add the `all` extra, which installs all optional dependencies (#251).
 - Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
-- `scripts/update_unicode_latex.py` reads a local file, and keeps the table of LaTeX
-  symbols if the file does not have the expected data (#254).
+- Compare the output with the development version of r2rtf, 1.3.1.9000. The manifest
+  of the R snapshots has the repository and commit of r2rtf (#325, #326).
+- Edit the table of LaTeX symbols by hand, and compare it with the table of r2rtf in the
+  tests. Remove `scripts/update_unicode_latex.py` (#254, #312).
+- The version is a development version between releases (#327).
 - Check the bodies of functions without type annotations with mypy (#251).
 
 ## rtflite 2.6.0

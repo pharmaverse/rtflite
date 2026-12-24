@@ -14,6 +14,14 @@ Estimates the number of lines of each row, and assigns rows to pages like r2rtf.
 
 ::: rtflite.pagination.PageBreakCalculator
 
+## PageSpace
+
+::: rtflite.pagination.PageSpace
+
+## PagePosition
+
+::: rtflite.pagination.PagePosition
+
 ## Pagination contexts and registry
 
 ::: rtflite.pagination.PaginationContext

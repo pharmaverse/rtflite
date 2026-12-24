@@ -91,7 +91,6 @@ def test_page_break_calculator_skips_removed_columns():
         df=df,
         col_widths=col_widths,
         removed_column_indices=removed_indices,
-        additional_rows_per_page=0,
     )
 
     # If logic is correct, it should process A (idx 0) and C (idx 2).

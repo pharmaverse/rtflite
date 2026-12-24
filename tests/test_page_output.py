@@ -166,7 +166,7 @@ class TestSublineBy:
         assert output.isascii()
         assert paragraph(output, "Age") == (
             "{\\pard\\hyphpar\\sb15\\sa15\\fi0\\li0\\ri0\\ql\\fs18"
-            "{\\f0 Age \\uc1\\u8805*  65 \\uc1\\u8805* \\uc1\\u945*}\\par}"
+            "{\\f0 Age \\uc1\\u8805* 65 \\uc1\\u8805* \\uc1\\u945*}\\par}"
         )
 
     def test_label_has_attributes_of_its_group(self):

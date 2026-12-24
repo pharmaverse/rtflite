@@ -134,8 +134,6 @@ class PageRenderer:
         """
         paragraphs = []
         for column, value in info.get("group_values", {}).items():
-            if value is None or value == "":
-                continue
             content = document.rtf_body._text_content(
                 str(value), info.get("row", 0), document.df.columns.index(column)
             )
@@ -204,7 +202,7 @@ class PageRenderer:
                     page_width=document.rtf_page.col_width or 8.5,
                     rtf_body_attrs=document.rtf_body,
                     col_idx=document.df.columns.index(column),
-                    row_idx=label.get("row", label.get("absolute_row", 0)),
+                    row_idx=label["group_rows"][column],
                 )
             )
         return elements
