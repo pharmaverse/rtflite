@@ -12,6 +12,7 @@ from rtflite.text_conversion import TextConverter, encode_text
 from rtflite.text_conversion.encoder import (
     _ALLOWED_WORDS,
     _ALLOWED_WORDS_WITH_NUMBER,
+    insert_page_numbers,
     join_lines,
 )
 from rtflite.text_conversion.symbols import LaTeXSymbolMapper
@@ -185,6 +186,42 @@ class TestControlWords:
         assert encode_text("\\lang x") == "\\uc1\\u10218* x"
         assert encode_text("{\\lang}") == "{\\uc1\\u10218*}"
         assert encode_text("\\lang x", convert=False) == "\\\\lang x"
+
+    @pytest.mark.parametrize("convert", [True, False])
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            ("LS mean\\line-0.53", "LS mean\\line -0.53"),
+            ("Drug A\\line10 mg", "Drug A\\line 10 mg"),
+            ("18\\endash64 years", "18\\endash 64 years"),
+            ("10\\super9/L", "10\\super 9/L"),
+            ("{\\sub0}", "{\\sub 0}"),
+            ("Week\\tab12", "Week\\tab 12"),
+            # These are not changed
+            ("\\line 10 \\line -1", None),
+            ("\\\\line10", None),
+            ("\\b1 a\\b0 b\\ul0  c", None),
+            ("\\fs18\\u945*\\hyphpar0 a", None),
+        ],
+    )
+    def test_number_of_a_word_without_parameter(self, text, expected, convert):
+        assert encode_text(text, convert) == (expected or text)
+
+    def test_number_of_pages_after_a_number(self):
+        text = encode_text("\\line1\\totalpage\\line\\totalpage1")
+        assert insert_page_numbers(text, 1, 3) == "\\line 13\\line 31"
+
+    def test_words_with_a_number(self):
+        """The control words of RTF 1.9.1 with the value 0 for off."""
+        words = {
+            word
+            for word in _ALLOWED_WORDS - {"pgnhardcoding", "totalpage"}
+            if encode_text(f"\\{word}0") == f"\\{word}0"
+        }
+        assert " ".join(sorted(words)) == (
+            "b caps embo hyphpar i impr outl scaps shad strike striked ul uld uldash "
+            "uldashd uldashdd uldb ulth ulw ulwave"
+        )
 
     @pytest.mark.parametrize("convert", [True, False])
     @pytest.mark.parametrize(

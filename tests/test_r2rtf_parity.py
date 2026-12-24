@@ -233,6 +233,41 @@ def test_control_words(r_snapshot):
     assert_parity(r_snapshot, document, "control_words")
 
 
+def test_numbers_after_control_words(r_snapshot):
+    # ```{r, numbers_after_control_words}
+    # library(r2rtf)
+    # text <- c(
+    #   "LS mean\\line-0.53", "Drug A\\line10 mg", "18\\endash64 years", "10\\super9/L",
+    #   "Week\\tab12", "\\b1 a\\b0 b", "\\line 10",
+    #   "\\line1\\totalpage\\line\\totalpage"
+    # )
+    # data.frame(x = text) |>
+    #   rtf_title(text) |>
+    #   rtf_body() |>
+    #   rtf_footnote(text, text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = [
+        "LS mean\\line-0.53",
+        "Drug A\\line10 mg",
+        "18\\endash64 years",
+        "10\\super9/L",
+        "Week\\tab12",
+        "\\b1 a\\b0 b",
+        "\\line 10",
+        "\\line1\\totalpage\\line\\totalpage",
+    ]
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"x": text}),
+        rtf_title=rtf.RTFTitle(text=text),
+        rtf_footnote=rtf.RTFFootnote(text=text, text_convert=False),
+    )
+    assert_parity(r_snapshot, document, "numbers_after_control_words")
+
+
 def test_characters(r_snapshot):
     # ```{r, characters}
     # library(r2rtf)

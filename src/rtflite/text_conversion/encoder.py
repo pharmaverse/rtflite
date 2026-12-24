@@ -53,6 +53,8 @@ _OTHER_FORMATS = (
 _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
 _SWITCHES = frozenset(_CONTROL_WORDS_WITH_SWITCH.split())
+# The other words never have a number. The placeholders for page numbers are not RTF
+_WORDS_WITHOUT_NUMBER = _ALLOWED_WORDS - _SWITCHES - {"pgnhardcoding", "totalpage"}
 _FORMATS = _SWITCHES.union(_OTHER_FORMATS.split()) - {"hyphpar"}
 
 # A space after a control word is part of it, and not displayed
@@ -304,6 +306,10 @@ def _match_control_word(
 
     match = _CONTROL_WORD.match(text, position)
     if match and (match[1] in _ALLOWED_WORDS or _has_number(match)):
+        if match[2] and match[1] in _WORDS_WITHOUT_NUMBER:
+            # The number is text. Without the space, programs read it as a part of the
+            # control word
+            return f"\\{match[1]} ", match.end(1)
         end = match.end()
         # The character that is displayed by programs without Unicode, as in `\u945*`
         if match[1] == "u" and not match[3] and text[end : end + 1] in ("*", "?"):

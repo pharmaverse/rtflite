@@ -81,6 +81,7 @@
     "test_r2rtf_parity/line_breaks": "09d8b2bb963252d5",
     "test_r2rtf_parity/no_column_header": "c16c10e886551705",
     "test_r2rtf_parity/no_page_borders": "c133a353bbf8652a",
+    "test_r2rtf_parity/numbers_after_control_words": "fed58557943f1166",
     "test_r2rtf_parity/page_by_border_color_and_width": "9b4fd2df36e9a118",
     "test_r2rtf_parity/page_header_and_footer": "70891c6144bd2a9f",
     "test_r2rtf_parity/page_header_on_several_pages": "6185a7c6c900e999",
