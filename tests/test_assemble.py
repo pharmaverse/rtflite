@@ -1,4 +1,5 @@
 import re
+import shutil
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -923,6 +924,8 @@ class TestOutputFile:
         path.mkdir()
         with pytest.raises(IsADirectoryError, match="output file"):
             function(files, path)
+        with pytest.raises(IsADirectoryError, match=rf"input files .*all{extension}'"):
+            function([*files, path], tmp_path / f"new{extension}")
 
 
 @pytest.mark.requires("docx")
@@ -979,3 +982,59 @@ def test_concatenate_docx_empty_list(tmp_path):
 def test_concatenate_docx_missing_file(tmp_path):
     with pytest.raises(FileNotFoundError):
         concatenate_docx([tmp_path / "missing.docx"], tmp_path / "out.docx")
+
+
+def _replace_in_zip(path: Path, name: str, old: bytes, new: bytes) -> None:
+    """Change a file of a DOCX file."""
+    with zipfile.ZipFile(path) as file:
+        content = {info: file.read(info) for info in file.namelist()}
+    assert old in content[name]
+    content[name] = content[name].replace(old, new)
+    with zipfile.ZipFile(path, "w") as file:
+        for info, data in content.items():
+            file.writestr(info, data)
+
+
+@pytest.mark.requires("docx")
+@pytest.mark.parametrize("position", [0, 1])
+@pytest.mark.parametrize(
+    ("kind", "reason"),
+    [
+        ("rtf", "Package not found"),
+        ("zip", "Content_Types"),
+        ("docm", "macroEnabled"),
+        ("xml", "tag mismatch"),
+        ("body", "no body"),
+        ("crc", "Bad CRC-32"),
+    ],
+)
+def test_concatenate_docx_other_files(
+    position, kind, reason, sample_docx_files, tmp_path
+):
+    path = tmp_path / "other.docx"
+    shutil.copy(sample_docx_files[0], path)
+    if kind == "rtf":
+        path.write_text("{\\rtf1 text}")
+    elif kind == "zip":
+        with zipfile.ZipFile(path, "w") as file:
+            file.writestr("name", "text")
+    elif kind == "docm":
+        _replace_in_zip(
+            path,
+            "[Content_Types].xml",
+            b"application/vnd.openxmlformats-officedocument.wordprocessingml."
+            b"document.main+xml",
+            b"application/vnd.ms-word.document.macroEnabled.main+xml",
+        )
+    elif kind == "xml":
+        _replace_in_zip(path, "word/document.xml", b"</w:body>", b"")
+    elif kind == "body":
+        _replace_in_zip(path, "word/document.xml", b"w:body>", b"w:other>")
+    else:
+        _replace_in_zip(path, "word/document.xml", b"</w:body>", b"</w:body>")
+        data = path.read_bytes()
+        path.write_bytes(data.replace(b"</w:body>", b"</w:bodY>"))
+    files = [*sample_docx_files]
+    files.insert(position, path)
+    with pytest.raises(ValueError, match=rf"other\.docx' cannot be read .*{reason}"):
+        concatenate_docx(files, tmp_path / "out.docx")

@@ -280,7 +280,13 @@ These changes match the output of r2rtf for the same arguments.
   has the top border of the table when there is no column header (#228).
 - `write_docx()`, `write_html()`, and `write_pdf()` raise `IsADirectoryError` if the
   path is an existing directory, like `write_rtf()`. Before, they wrote a file into the
-  directory (#323).
+  directory (#323). A path such as `"new/"` is an error as well (#363).
+- An image file without content is an error. Before, the document had no picture (#362).
+- The error of `concatenate_docx()` for a file that is not a DOCX file, or is damaged,
+  has the name of the file. A directory as an input file is an error that names it, also
+  for `assemble_rtf()` and `assemble_docx()` (#362).
+- A table without rows has a warning if its page, which is defined by `rows_per_page`,
+  has more lines than `nrow`, like in r2rtf (#362, #363).
 - Columns of pandas with text and numbers, and an empty list of data frames, have clear
   error messages (#324).
 - Fix `rtflite.__version__`, which was `"0.0.1"` for every release (#226).

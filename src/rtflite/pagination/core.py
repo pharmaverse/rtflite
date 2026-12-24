@@ -250,12 +250,17 @@ def assign_fixed_pages(
         > space.available(first=page == 1, last=page == pages[-1]) + space.reserved
     ]
     if too_long:
-        warnings.warn(
-            f"Page {', '.join(too_long)} defined by `rows_per_page` has more lines "
-            f"than `nrow` of `RTFPage` ({space.nrow})",
-            stacklevel=2,
-        )
+        warn_long_pages(too_long, space.nrow)
     return pages
+
+
+def warn_long_pages(pages: Sequence[str], nrow: int) -> None:
+    """Warn that pages defined by the user have too many lines."""
+    warnings.warn(
+        f"Page {', '.join(pages)} defined by `rows_per_page` has more lines than "
+        f"`nrow` of `RTFPage` ({nrow})",
+        stacklevel=2,
+    )
 
 
 def count_page_lines(rows: Sequence[RowLines], pages: Sequence[int]) -> dict[int, int]:

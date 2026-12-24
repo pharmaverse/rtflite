@@ -148,7 +148,7 @@ These differences are intended:
 - **Assembled files.** `assemble_rtf()` writes the page settings once for each file. r2rtf writes them for each page. The pages are the same. The page margins of a file from `assemble_docx()` are 1 inch, and 1.25 inches on the left and right. They are 2.5 cm in r2rtf.
 - **Output files.** `write_rtf()` needs the path of a file. In r2rtf, it can also be a connection, or `""` for the console.
 - **HTML files.** `write_html()` does not change the output of LibreOffice. r2rtf moves titles, footnotes, and page headers into the table, and removes the height of lines.
-- **Conversion with LibreOffice.** A conversion stops after 120 seconds. Use `LibreOfficeConverter(timeout=None)` for no limit, as in r2rtf. If a computer has several versions, rtflite uses `soffice` or `libreoffice` before names with a version such as `libreoffice24.8`, and r2rtf after them.
+- **Conversion with LibreOffice.** A conversion stops after 120 seconds. Use `LibreOfficeConverter(timeout=None)` for no limit, as in r2rtf. If a computer has several versions, rtflite uses `soffice` or `libreoffice` before names with a version such as `libreoffice24.8`, and r2rtf after them. rtflite also checks the version of LibreOffice if you give its path.
 - **Content of figures.** `RTFFigure` needs the paths of the files, and `rtf_figure()` the content of the files, which is the result of `rtf_read_figure()`.
 - **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
 

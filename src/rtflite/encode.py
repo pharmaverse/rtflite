@@ -418,7 +418,7 @@ class RTFDocument(BaseModel):
             Path of the RTF file.
 
         Raises:
-            IsADirectoryError: If the path is an existing directory.
+            IsADirectoryError: If the path is a directory.
 
         Examples:
             ```python
@@ -459,7 +459,7 @@ class RTFDocument(BaseModel):
             Path of the DOCX file.
 
         Raises:
-            IsADirectoryError: If the path is an existing directory.
+            IsADirectoryError: If the path is a directory.
 
         Examples:
             ```python
@@ -504,7 +504,7 @@ class RTFDocument(BaseModel):
             Path of the HTML file.
 
         Raises:
-            IsADirectoryError: If the path is an existing directory.
+            IsADirectoryError: If the path is a directory.
 
         Examples:
             ```python
@@ -543,7 +543,7 @@ class RTFDocument(BaseModel):
             Path of the PDF file.
 
         Raises:
-            IsADirectoryError: If the path is an existing directory.
+            IsADirectoryError: If the path is a directory.
 
         Examples:
             ```python

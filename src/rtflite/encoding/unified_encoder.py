@@ -14,6 +14,7 @@ from ..pagination.core import (
     PageSpace,
     count_header_lines,
     count_subline_by_lines,
+    warn_long_pages,
 )
 from ..pagination.processor import PageFeatureProcessor
 from ..pagination.strategies import PageContext, PaginationContext, StrategyRegistry
@@ -203,6 +204,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
             # Pages that are defined by the user can have more lines
             if not body.rows_per_page:
                 space.check(count_available(), n_rows=0)
+            elif count_available() < 0:
+                warn_long_pages([str(position.page)], space.nrow)
             return [
                 PageContext(
                     page_number=position.page,
