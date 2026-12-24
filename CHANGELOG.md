@@ -321,7 +321,9 @@ These changes match the output of r2rtf for the same arguments.
   arguments have an error that names the argument, and the files of `RTFFigure` are
   checked when it is created (#369).
 - `assemble_rtf()` accepts files with a byte order mark of UTF-8, which some editors
-  add. The error for a file with another encoding names the file (#376).
+  add. Characters that are not ASCII, for example in files from r2rtf 1.3.1, are
+  written as RTF code, so that they are displayed. An additional brace after the end of
+  a file is an error (#376).
 - Paths of figures can start with `~`, like the paths of other files (#377). A name such
   as `~plot.png` is not an error.
 - There is no space after `\landscape` in the RTF code, like in r2rtf (#376).

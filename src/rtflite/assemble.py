@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from .attributes import from_numpy
 from .paths import get_input_paths, get_output_path
 from .services.color_service import color_service
+from .text_conversion import encode_characters
 
 if TYPE_CHECKING:  # pragma: no cover
     from docx.document import Document as DocxDocument
@@ -209,19 +210,26 @@ def _split_colors(table: str) -> list[str]:
     return [color.strip() for color in colors.split(";")[:-1]]
 
 
-def _read_rtf(path: Path) -> _Rtf:
+def _read_text(path: Path) -> str:
+    """Read a text with characters in UTF-8, or in the encoding of RTF files."""
+    data = path.read_bytes()
     try:
         # An editor can add a byte order mark to the file
-        text = path.read_text(encoding="utf-8-sig").strip()
+        return data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return data.decode("cp1252", errors="replace")
+
+
+def _read_rtf(path: Path) -> _Rtf:
+    # r2rtf 1.3.1 and other programs write characters that are not ASCII
+    text = encode_characters(_read_text(path)).strip()
+    try:
         if not text.startswith("{\\rtf"):
             raise ValueError("the file does not start with {\\rtf")
-        text = text[1 : _find_group_end(text, 0) - 1]
-    except UnicodeDecodeError as error:
-        line = error.object.count(b"\n", 0, error.start) + 1
-        raise ValueError(
-            f"'{path}' is not a valid RTF file: the byte "
-            f"{error.object[error.start]:#x} in line {line} is not ASCII or UTF-8"
-        ) from error
+        end = _find_group_end(text, 0)
+        if re.search("[{}]", text[end:]):
+            raise ValueError("there is a brace after the end of the document")
+        text = text[1 : end - 1]
     except ValueError as error:
         raise ValueError(f"'{path}' is not a valid RTF file: {error}") from error
 

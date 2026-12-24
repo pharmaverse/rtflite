@@ -367,29 +367,32 @@ class TestAssembleRtf:
         assert assemble_rtf(str(file), str(output)) == output
         assert "Title 1" in output.read_text()
 
-    @pytest.mark.parametrize("content", ["", "text", "{\\rtf1 text"])
+    @pytest.mark.parametrize("content", ["", "text", "{\\rtf1 text", "{\\rtf1 a}}"])
     def test_file_without_rtf(self, content, tmp_path):
         path = tmp_path / "1.rtf"
         path.write_text(content)
         with pytest.raises(ValueError, match=r"1\.rtf' is not a valid RTF file"):
             assemble_rtf(path, tmp_path / "output.rtf")
 
-    def test_byte_order_mark(self, tmp_path):
-        """An editor can add it to a file with the encoding UTF-8."""
-        path = rtf.RTFDocument(df=pl.DataFrame({"a": ["x"]})).write_rtf(
-            tmp_path / "1.rtf"
-        )
-        expected = assemble_rtf([path, path], tmp_path / "expected.rtf").read_bytes()
-        path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
-        output = assemble_rtf([path, path], tmp_path / "output.rtf").read_bytes()
-        assert output == expected
+    def test_characters_without_rtf_code(self, tmp_path):
+        """r2rtf 1.3.1 writes some characters in the encoding of the computer."""
 
-    def test_other_encoding(self, tmp_path):
-        path = tmp_path / "latin1.rtf"
-        path.write_bytes(b"\xef\xbb\xbf{\\rtf1\\ansi\ncaf\xe9}")
-        with pytest.raises(
-            ValueError, match=r"latin1\.rtf' .* byte 0xe9 in line 2 is not"
-        ):
+        def write(text: str) -> Path:
+            document = rtf.RTFDocument(df=pl.DataFrame({"a": [text]}))
+            return document.write_rtf(tmp_path / "input.rtf")
+
+        text = "Caf\u00e9 \u201c\u20ac5\u201d"
+        expected = assemble_rtf(write(text), tmp_path / "expected.rtf").read_bytes()
+        content = write("TEXT").read_text()
+        for encoding in ("utf-8", "utf-8-sig", "cp1252"):
+            path = tmp_path / f"{encoding}.rtf"
+            path.write_text(content.replace("TEXT", text), encoding=encoding)
+            output = assemble_rtf(path, tmp_path / "output.rtf")
+            assert output.read_bytes() == expected
+
+        path = tmp_path / "utf-16.rtf"
+        path.write_text(content, encoding="utf-16")
+        with pytest.raises(ValueError, match=r"utf-16\.rtf' .* does not start with"):
             assemble_rtf(path, tmp_path / "output.rtf")
 
     @pytest.mark.requires("libreoffice")

@@ -70,19 +70,23 @@ _PAGE_PLACEHOLDER = re.compile(
 _converter = TextConverter()
 
 
+def _encode_character(match: re.Match[str]) -> str:
+    # Characters after U+FFFF have two code units
+    code_units = match[0].encode("utf-16-le", "surrogatepass")
+    return "".join(
+        f"\\uc1\\u{int.from_bytes(code_units[i : i + 2], 'little', signed=True)}*"
+        for i in range(0, len(code_units), 2)
+    )
+
+
+def encode_characters(rtf_text: str) -> str:
+    """Encode the characters of RTF code that are not ASCII as 16-bit numbers."""
+    return re.sub(r"[^\x00-\x7F]", _encode_character, rtf_text)
+
+
 def _escape(text: str) -> str:
-    """Escape backslashes, and characters that are not ASCII as 16-bit numbers."""
-    output = []
-    for character in text.replace("\\", "\\\\"):
-        if character.isascii():
-            output.append(character)
-            continue
-        # Characters after U+FFFF have two code units
-        code_units = character.encode("utf-16-le", "surrogatepass")
-        for i in range(0, len(code_units), 2):
-            number = int.from_bytes(code_units[i : i + 2], "little", signed=True)
-            output.append(f"\\uc1\\u{number}*")
-    return "".join(output)
+    """Escape backslashes, and characters that are not ASCII."""
+    return encode_characters(text.replace("\\", "\\\\"))
 
 
 _SHORTCUTS = {
