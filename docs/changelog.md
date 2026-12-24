@@ -360,10 +360,15 @@ These changes match the output of r2rtf for the same arguments.
 
 - Add the article "Coming from r2rtf" with the functions, arguments, and output that
   differ from r2rtf (#255). It has the forms of values for columns, rows, and cells, and
-  all functions and classes that are only in rtflite (#378, #380).
+  all functions and classes that are only in rtflite (#378, #380, #402).
 - The adverse events table of the article "AE summary" has numbers without decimals, and
   percentages with two decimals. Correct the descriptions of `subline_by`, of divider
   rows, and of the values for each cell (#379).
+- The table of the example "Column widths" is not transposed anymore. The quick start
+  describes that the index of a pandas data frame is not displayed (#405).
+- The API reference and `model_json_schema()` have the default values of each component,
+  such as the single borders of `RTFBody`. Before, they had the values of the base class,
+  such as no borders (#403).
 
 ### Maintenance
 

@@ -12,10 +12,12 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    GetJsonSchemaHandler,
     SerializerFunctionWrapHandler,
     field_validator,
     model_serializer,
 )
+from pydantic_core import CoreSchema
 
 from rtflite.core.constants import RTFConstants
 from rtflite.dataframe import is_data_frame, to_polars
@@ -234,6 +236,22 @@ class RTFComponent(BaseModel):
         They have the same form as the values of a component.
         """
         return {}
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> dict[str, Any]:
+        """Use the defaults of the class, not those of the fields, in the schema.
+
+        The API reference displays the schema.
+        """
+        schema = handler(core_schema)
+        # The schema of the output has no properties
+        properties = handler.resolve_ref_schema(schema).get("properties", {})
+        for name, value in cls._get_defaults({}).items():
+            if name in properties:
+                properties[name]["default"] = value
+        return schema
 
     def __init__(self, **data: Any) -> None:
         given = {

@@ -61,7 +61,9 @@ We use polars for data manipulation to create a dataframe with the information
 we want to render in an RTF table.
 
 !!! note
-    Other dataframe packages can also be used for the same purpose.
+    Other dataframe packages can also be used for the same purpose. The index of
+    a pandas data frame is not displayed. Use `reset_index()` to display its values
+    in columns, for example after `groupby()` or `pivot_table()`.
 
 In this AE example, we provide the number of subjects with each type of AE by treatment group.
 
