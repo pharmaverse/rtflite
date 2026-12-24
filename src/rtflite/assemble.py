@@ -50,7 +50,7 @@ _COLOR_WORDS = (
     "trcfpat",
     "ulc",
 )
-_CONTROL_WORD = re.compile(r"\\([a-zA-Z]+)(-?\d+)? ?")
+_CONTROL_WORD = re.compile(r"\\[^a-zA-Z]|\\([a-zA-Z]+)(-?\d+)? ?")
 # Escaped characters are matched too, because `\\\\f1` is a backslash and the text "f1"
 _CONTROLLED = re.compile(
     r"\\[^a-zA-Z]|\\("
@@ -58,15 +58,11 @@ _CONTROLLED = re.compile(
     + r")(-?\d+)?(?![a-zA-Z0-9])( ?)"
 )
 
-# The first paragraph or table row of a section, and what can be before it: escaped
-# characters, and page headers and footers, which have their own paragraphs
-_FIRST_BLOCK = re.compile(
-    r"\\[^a-zA-Z]|\{\\(?:header|footer)[lrf]?(?![a-zA-Z])|\\(par|trowd)(?![a-zA-Z])"
+# The first table row of a section, and what can be before it: escaped characters, and
+# page headers and footers, which have their own paragraphs
+_TABLE_START = re.compile(
+    r"\\[^a-zA-Z]|\{\\(?:header|footer)[lrf]?(?![a-zA-Z])|\\trowd(?![a-zA-Z])"
 )
-_BLOCK_END = re.compile(r"\\[^a-zA-Z]|\\(par|row)(?![a-zA-Z])")
-# These paragraphs are as small as the one of a page break
-_SMALL_PARAGRAPH = "{\\pard\\fs2\\par}"
-_SECTION_BREAK = "{\\pard\\fs2\\sect}"
 
 
 class _Rtf(NamedTuple):
@@ -112,7 +108,7 @@ def assemble_rtf(
     fonts: dict[int, str] = {}
     colors: list[str] = []
     destinations: set[str] = set()
-    sections = []
+    sections: list[str] = []
     for file in files:
         font_numbers = {
             number: _add_font(fonts, number, font)
@@ -123,13 +119,15 @@ def assemble_rtf(
             for number, color in enumerate(file.colors)
         ]
         text = _update_section(file, font_numbers, color_numbers)
+        if sections:
+            text = _add_paragraphs_before_table(text)
 
-        # A section without a page header has the header of the section before it
-        added = {name for name in ("header", "footer") if f"{{\\{name}" in text}
-        empty = "".join(
-            f"{{\\{name}\\pard\\par}}\n" for name in sorted(destinations - added)
-        )
-        destinations |= added
+        # A section without a page header has the header of the section before it. An
+        # assembled file has several sections.
+        first_section = text[: _find_control_word(text, "sect")]
+        missing = {name for name in destinations if f"{{\\{name}" not in first_section}
+        empty = "".join(f"{{\\{name}\\pard\\par}}\n" for name in sorted(missing))
+        destinations |= {name for name in ("header", "footer") if f"{{\\{name}" in text}
         sections.append(f"\\sectd{_get_section_settings(file)}\n{empty}{text}")
 
     first = files[0]
@@ -145,7 +143,8 @@ def assemble_rtf(
     output += first.groups
     if page_settings:
         output.append(page_settings)
-    output.append(_join_sections(sections))
+    # The paragraph with the section break is as small as the one of a page break
+    output.append("\n{\\pard\\fs2\\sect}\n".join(sections))
 
     output_path = get_output_path(output_file, "rtf")
     output_path.write_text("{" + "\n".join(output) + "\n}\n", encoding="utf-8")
@@ -176,6 +175,14 @@ def _find_group_end(text: str, start: int) -> int:
             if not depth:
                 return match.end()
     raise ValueError("a group has no end")
+
+
+def _find_control_word(text: str, name: str) -> int:
+    """Find a control word, or the end of the text."""
+    for match in _CONTROL_WORD.finditer(text):
+        if match[1] == name:
+            return match.start()
+    return len(text)
 
 
 def _iterate_groups(text: str) -> Iterator[str]:
@@ -224,43 +231,30 @@ def _read_rtf(path: Path) -> _Rtf:
     return _Rtf(start, groups, fonts, colors, page_settings, text)
 
 
-def _find_first_table(text: str) -> int | None:
-    """Find the first row of a section that starts with a table."""
-    position = 0
-    while match := _FIRST_BLOCK.search(text, position):
-        if match[1]:
-            return match.start() if match[1] == "trowd" else None
-        is_group = match[0].startswith("{")
-        position = _find_group_end(text, match.start()) if is_group else match.end()
-    return None
+def _add_paragraphs_before_table(section: str) -> str:
+    """Add small paragraphs to a section that starts with a table.
 
-
-def _ends_with_table(text: str) -> bool:
-    ends = [match[1] for match in _BLOCK_END.finditer(text) if match[1]]
-    return ends[-1:] == ["row"]
-
-
-def _join_sections(sections: list[str]) -> str:
-    """Join sections with section breaks.
-
-    LibreOffice ignores a section break, or uses the page size of the section before it,
-    if there are no paragraphs between the break and a table. A section that ends with a
-    paragraph has no additional paragraph, because it could need another page.
+    LibreOffice removes an empty paragraph between a section break and a table, and the
+    section break with it, but only the first one.
     """
-    if len(sections) == 1:
-        return sections[0]
+    text = ""
+    position = start = 0
+    while match := _TABLE_START.search(section, position):
+        if match[0] == "\\trowd":
+            break
+        position = match.end()
+        if match[0].startswith("{"):
+            text += section[start : match.start()]
+            position = start = _find_group_end(section, match.start())
+    else:
+        return section
 
-    output = []
-    for i, section in enumerate(sections):
-        if i > 0:
-            output.append(_SECTION_BREAK)
-        if (start := _find_first_table(section)) is not None:
-            paragraphs = f"{_SMALL_PARAGRAPH}\n" * 2
-            section = section[:start] + paragraphs + section[start:]
-        output.append(section)
-        if i < len(sections) - 1 and _ends_with_table(section):
-            output.append(_SMALL_PARAGRAPH)
-    return "\n".join(output)
+    text += section[start : match.start()]
+    if re.sub(r"\\[a-zA-Z]+-?\d* ?|[{}\s]", "", text):
+        return section
+    n_paragraphs = len(re.findall(r"\\par(?![a-zA-Z])", text))
+    paragraphs = "{\\pard\\fs2\\par}\n" * (2 - n_paragraphs)
+    return section[: match.start()] + paragraphs + section[match.start() :]
 
 
 def _add_font(fonts: dict[int, str], number: int, font: str) -> int:
@@ -302,7 +296,10 @@ def _update_section(
             # The settings are the same for all pages of a section
             return ""
         if name == "sectd":
-            return f"\\sectd{section_settings}{space}"
+            # The sections of an assembled file have their own settings
+            end = file.text.find("\\sectd", match.end())
+            has_settings = file.text.find("\\pgwsxn", match.end(), end) >= 0
+            return f"\\sectd{'' if has_settings else section_settings}{space}"
         if name is None or value is None:
             return match[0]
         number = int(value)

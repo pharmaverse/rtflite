@@ -172,6 +172,9 @@ These changes match the output of r2rtf for the same arguments.
 - Fix `assemble_rtf()` for files that start with a table, without a title. In
   LibreOffice, they were on the same page as the file before them, or had its page size
   (#328).
+- Fix the page setup in the output of `assemble_rtf()` for page headers that display
+  text such as `\page`, and fix the orientation and the page headers of assembled files
+  that are assembled again (#328).
 - Fix `group_by` with `page_by` or `subline_by`. Values are displayed again in each
   `page_by` group, and can be repeated in different groups. Fix missing values, which
   were part of the group above, and nested `page_by` labels that were not displayed

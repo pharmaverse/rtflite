@@ -257,32 +257,66 @@ class TestAssembleRtf:
         ] == [True, False, True]
 
     @pytest.mark.parametrize("header", [None, "Header"])
-    def test_paragraphs_beside_tables(self, tmp_path, header):
-        """LibreOffice needs small paragraphs between a section break and a table."""
-        paragraph = r"{\pard\fs2\par}"
-        section_break = r"{\pard\fs2\sect}"
-        table = write_document(tmp_path / "table.rtf", header=header)
-        text = write_document(
-            tmp_path / "text.rtf",
-            title="Title",
-            header=header,
-            rtf_footnote=rtf.RTFFootnote(text="Footnote", as_table=False),
+    @pytest.mark.parametrize(
+        "title, n_paragraphs",
+        [(None, 2), ("", 1), (["", ""], 1), (["", "Title"], 0), (" \\\\trowd", 0)],
+    )
+    def test_paragraphs_before_table(self, tmp_path, header, title, n_paragraphs):
+        """Two paragraphs, or a text, are between a section break and a table."""
+        paragraph = "{\\pard\\fs2\\par}\n"
+        path = write_document(tmp_path / "1.rtf", title=title, header=header)
+        output = assemble_rtf([path] * 3, tmp_path / "output.rtf")
+        first, *sections = get_sections(output)
+        assert paragraph not in first
+        assert len(sections) == 2
+        for section in sections:
+            assert section.count(paragraph) == n_paragraphs
+            assert paragraph * n_paragraphs + "\\trowd" in section
+
+        output = assemble_rtf(path, tmp_path / "output.rtf")
+        assert paragraph not in output.read_text()
+
+    def test_control_words_as_text(self, tmp_path):
+        """Text that is displayed does not change the page setup."""
+        header = "\\\\page \\\\sect \\\\trowd"
+        path = write_document(
+            tmp_path / "1.rtf", header=header, orientation="landscape"
         )
-        output = tmp_path / "output.rtf"
+        output = assemble_rtf([path] * 2, tmp_path / "output.rtf")
+        for section in get_sections(output):
+            assert section.startswith("\\pgwsxn15840\\pghsxn12240\\lndscpsxn")
 
-        assert paragraph not in assemble_rtf(table, output).read_text()
-        content = assemble_rtf([table, table], output).read_text()
-        assert content.count(f"{paragraph}\n{paragraph}\n\\trowd") == 2
-        assert content.count(f"{paragraph}\n{section_break}\n") == 1
-        assert content.count(paragraph) == 5
+    def test_orientation_of_assembled_files(self, tmp_path):
+        """The sections of an assembled file keep their orientation."""
+        files = [
+            write_document(tmp_path / "1.rtf", orientation="landscape"),
+            write_document(tmp_path / "2.rtf"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf")
+        again = assemble_rtf([output, *files], tmp_path / "again.rtf")
+        sections = get_sections(again)
+        # An assembled file is a section too
+        assert [
+            "\\lndscpsxn" in section for section in sections if "Row" in section
+        ] == [
+            True,
+            False,
+            True,
+            False,
+        ]
 
-        content = assemble_rtf([text, text], output).read_text()
-        assert content.count(section_break) == 1
-        assert paragraph not in content
-
-        content = assemble_rtf([text, table, text], output).read_text()
-        assert content.count(section_break) == 2
-        assert content.count(paragraph) == 3
+    def test_page_header_of_assembled_files(self, tmp_path):
+        """The first section of an assembled file does not get another page header."""
+        files = [
+            write_document(tmp_path / "1.rtf"),
+            write_document(tmp_path / "2.rtf", header="Header 2"),
+        ]
+        output = assemble_rtf(files, tmp_path / "output.rtf")
+        again = assemble_rtf([files[1], output], tmp_path / "again.rtf")
+        sections = [text for text in get_sections(again) if "Row" in text]
+        assert ["Header 2" in text for text in sections] == [True, False, True]
+        text = again.read_text().split("\\sect}")[1]
+        assert "{\\header\\pard\\par}" in text
 
     def test_files_of_r2rtf(self, tmp_path):
         snapshots = Path(__file__).parent / "__r_snapshots__" / "test_r2rtf_parity"
@@ -321,12 +355,13 @@ class TestAssembleRtf:
         write_document(tmp_path / "long.rtf", n_rows=30)
         write_document(tmp_path / "wide.rtf", n_rows=20, orientation="landscape")
         write_document(tmp_path / "title.rtf", title="Title", header="Header")
+        write_document(tmp_path / "empty.rtf", title="", orientation="landscape")
 
         outputs = {
             ("short", "short"): [portrait, portrait],
             ("wide", "long", "short"): [landscape, portrait, portrait],
             ("long", "wide", "title"): [portrait, landscape, portrait],
-            ("title", "wide", "short"): [portrait, landscape, portrait],
+            ("title", "empty", "short"): [portrait, landscape, portrait],
             ("figure", "short", "figure"): [landscape, portrait, landscape],
         }
         for names, sizes in outputs.items():
