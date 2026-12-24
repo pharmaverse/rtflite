@@ -1,13 +1,21 @@
 """Converter regression tests that do not require LibreOffice."""
 
+import os
+import shutil
 import subprocess
+import sys
+import time
 from pathlib import Path
 from unittest.mock import Mock
 from urllib.parse import unquote, urlparse
 
 import pytest
 
-from rtflite.convert import LibreOfficeConverter
+from rtflite.convert import (
+    LibreOfficeConverter,
+    _get_child_processes,
+    run_process,
+)
 
 
 @pytest.fixture
@@ -45,7 +53,7 @@ def test_supported_versions(executable: Path, monkeypatch: pytest.MonkeyPatch, v
     run = Mock(
         return_value=subprocess.CompletedProcess([], 0, f"LibreOffice {version}")
     )
-    monkeypatch.setattr("rtflite.convert.subprocess.run", run)
+    monkeypatch.setattr("rtflite.convert.run_process", run)
     LibreOfficeConverter(executable)
     assert run.call_args.kwargs["timeout"] == 120
 
@@ -59,7 +67,7 @@ def test_supported_versions(executable: Path, monkeypatch: pytest.MonkeyPatch, v
 )
 def test_invalid_versions(executable, monkeypatch, version, error, message):
     monkeypatch.setattr(
-        "rtflite.convert.subprocess.run",
+        "rtflite.convert.run_process",
         Mock(return_value=subprocess.CompletedProcess([], 0, version)),
     )
     with pytest.raises(error, match=message):
@@ -74,7 +82,7 @@ def test_invalid_timeout(executable, timeout):
 
 def test_version_timeout(executable, monkeypatch):
     monkeypatch.setattr(
-        "rtflite.convert.subprocess.run",
+        "rtflite.convert.run_process",
         Mock(side_effect=subprocess.TimeoutExpired([str(executable)], 2)),
     )
     with pytest.raises(RuntimeError, match="version check timed out after 2"):
@@ -89,7 +97,7 @@ def test_filter_output_filename(
     converter, source, tmp_path, monkeypatch, output_format
 ):
     run = Mock(side_effect=export)
-    monkeypatch.setattr("rtflite.convert.subprocess.run", run)
+    monkeypatch.setattr("rtflite.convert.run_process", run)
     output_dir = tmp_path / "output"
     output = converter.convert(source, output_dir, format=output_format)
     assert output == output_dir / f"report.{output_format.split(':', 1)[0]}"
@@ -122,7 +130,7 @@ def test_isolated_profiles_and_absolute_paths(
         profiles.append(profile)
         return export(cmd, **kwargs)
 
-    monkeypatch.setattr("rtflite.convert.subprocess.run", record_profile)
+    monkeypatch.setattr("rtflite.convert.run_process", record_profile)
     output_dir = Path("output # with spaces")
     for _ in range(2):
         output = converter.convert(source, output_dir, overwrite=True)
@@ -139,7 +147,7 @@ def test_missing_output_fails_even_with_stale_file(
     if existing:
         output.write_bytes(b"old output")
     monkeypatch.setattr(
-        "rtflite.convert.subprocess.run",
+        "rtflite.convert.run_process",
         Mock(
             return_value=subprocess.CompletedProcess([], 0, "", "Could not load input")
         ),
@@ -176,7 +184,7 @@ def test_process_failure_preserves_output(
         export(cmd, **kwargs)  # A failed process may leave partial output.
         raise error
 
-    monkeypatch.setattr("rtflite.convert.subprocess.run", fail)
+    monkeypatch.setattr("rtflite.convert.run_process", fail)
     with pytest.raises(RuntimeError, match=message):
         converter.convert(source, tmp_path, overwrite=True)
     assert output.read_bytes() == b"old output"
@@ -187,7 +195,7 @@ def test_overwrite_requires_opt_in(converter, source, tmp_path, monkeypatch):
     output = tmp_path / "report.pdf"
     output.write_bytes(b"old output")
     run = Mock(side_effect=export)
-    monkeypatch.setattr("rtflite.convert.subprocess.run", run)
+    monkeypatch.setattr("rtflite.convert.run_process", run)
     with pytest.raises(FileExistsError):
         converter.convert(source, tmp_path)
     run.assert_not_called()
@@ -198,7 +206,7 @@ def test_overwrite_requires_opt_in(converter, source, tmp_path, monkeypatch):
 def test_timeout_can_be_disabled(converter, source, tmp_path, monkeypatch):
     converter.timeout = None
     run = Mock(side_effect=export)
-    monkeypatch.setattr("rtflite.convert.subprocess.run", run)
+    monkeypatch.setattr("rtflite.convert.run_process", run)
     converter.convert(source, tmp_path)
     assert run.call_args.kwargs["timeout"] is None
 
@@ -213,7 +221,7 @@ def test_html_companion_files(converter, source, tmp_path, monkeypatch):
         (resources / "image.png").write_bytes(b"nested image")
         return result
 
-    monkeypatch.setattr("rtflite.convert.subprocess.run", export_html)
+    monkeypatch.setattr("rtflite.convert.run_process", export_html)
     output_dir = tmp_path / "output"
     converter.convert(source, output_dir, format="html")
     converter.convert(source, output_dir, format="html", overwrite=True)
@@ -234,7 +242,7 @@ def test_companion_collision_preserves_files(converter, source, tmp_path, monkey
         (output_dir / companion.name).write_bytes(b"new image")
         return result
 
-    monkeypatch.setattr("rtflite.convert.subprocess.run", export_html)
+    monkeypatch.setattr("rtflite.convert.run_process", export_html)
     with pytest.raises(FileExistsError, match="image.png"):
         converter.convert(source, tmp_path, format="html")
     assert companion.read_bytes() == b"old image"
@@ -252,3 +260,90 @@ def test_invalid_format(converter, source, tmp_path, output_format):
 def test_directory_input_rejected(converter, tmp_path):
     with pytest.raises(FileNotFoundError):
         converter.convert(tmp_path, tmp_path / "output")
+
+
+def test_run_process():
+    code = "import sys; print('out'); print('err', file=sys.stderr); sys.exit({})"
+    result = run_process([sys.executable, "-c", code.format(0)])
+    assert (result.stdout, result.stderr) == ("out\n", "err\n")
+    with pytest.raises(subprocess.CalledProcessError) as error:
+        run_process([sys.executable, "-c", code.format(3)])
+    assert (error.value.returncode, error.value.stderr) == (3, "err\n")
+    with pytest.raises(OSError):
+        run_process(["program-that-does-not-exist"])
+
+
+def test_timeout_stops_all_processes(tmp_path):
+    """Like `soffice`, the program starts another process that does the work."""
+    path = tmp_path / "output.txt"
+    work = f"""
+import time
+while True:
+    with open({str(path)!r}, "a") as file:
+        file.write("x")
+    time.sleep(0.01)
+"""
+    start = f"import subprocess, sys; subprocess.run([sys.executable, '-c', {work!r}])"
+    for timeout in (1, 5, 25):  # The start can be slow on a busy computer
+        with pytest.raises(subprocess.TimeoutExpired):
+            run_process([sys.executable, "-c", start], timeout=timeout)
+        if path.exists():
+            break
+
+    size = path.stat().st_size
+    assert size > 0
+    time.sleep(0.3)
+    assert path.stat().st_size == size
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32" or shutil.which("ps") is None, reason="Needs the program ps"
+)
+def test_child_processes_from_ps(monkeypatch):
+    """macOS has no `/proc`."""
+    code = "import subprocess, sys; subprocess.run([sys.executable, '-c', 'input()'])"
+    with subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE) as start:
+        monkeypatch.setattr(sys, "platform", "darwin")
+        for _ in range(100):
+            if children := _get_child_processes(start.pid):
+                break
+            time.sleep(0.1)
+        assert len(children) == 1
+        assert {start.pid, *children} <= {*_get_child_processes(os.getpid())}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows does not use ps")
+def test_timeout_without_ps(monkeypatch, tmp_path):
+    """The process is stopped if its child processes are not known."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setenv("PATH", str(tmp_path))
+    start = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        run_process([sys.executable, "-c", "import time; time.sleep(30)"], timeout=0.5)
+    assert time.monotonic() - start < 20
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no such groups")
+def test_process_gets_the_signals_of_the_group():
+    """For example, `timeout 60 python report.py` also stops LibreOffice."""
+    result = run_process([sys.executable, "-c", "import os; print(os.getpgrp())"])
+    assert int(result.stdout) == os.getpgrp()
+
+
+def test_temporary_files_of_libreoffice(converter, source, tmp_path, monkeypatch):
+    """LibreOffice leaves its temporary files if it is stopped."""
+
+    def fail(cmd, *, env, **kwargs):
+        directories = {Path(env[name]) for name in ("TMPDIR", "TMP", "TEMP")}
+        for directory in directories:
+            (directory / "lu1.tmp").write_text("temporary")
+        assert env.keys() >= os.environ.keys()
+        used.extend(directories)
+        raise subprocess.TimeoutExpired(cmd, 5)
+
+    used: list[Path] = []
+    monkeypatch.setattr("rtflite.convert.run_process", fail)
+    with pytest.raises(RuntimeError, match="timed out"):
+        converter.convert(source, tmp_path)
+    assert len(used) == 1
+    assert not used[0].exists()

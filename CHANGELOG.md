@@ -36,6 +36,8 @@ Before you update existing programs:
 - Add `text_indent_reference` to `RTFFootnote` and `RTFSource`. The value
   `"page_margin"` is the name used by r2rtf, and `"page"` still works (#236).
 - `RTFPage(use_color=True)` writes the table with all colors of r2rtf (#237).
+- `LibreOfficeConverter()` finds names with a version in the `PATH`, such as
+  `libreoffice24.8` (#374).
 - `write_rtf()`, `write_docx()`, `write_html()`, `write_pdf()`, and the functions that
   combine files return the path of the file. The functions that combine files accept
   a single path and `Path` objects, and create missing directories (#238, #249).
@@ -107,6 +109,9 @@ output that was not as requested.
 - Remove arguments of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` that had no
   effect: `border_first`, `border_last`, `border_color_first`, and `border_color_last`,
   and `col_rel_width` of `RTFFootnote` and `RTFSource` (#318).
+- `LibreOfficeConverter()` does not search `/tmp/soffice` and `/tmp/libreoffice`
+  anymore, because all users of a computer can write programs to this directory. Use
+  `LibreOfficeConverter(executable_path="/tmp/soffice")` for this path (#374).
 
 ### Deprecations
 
@@ -278,6 +283,9 @@ These changes match the output of r2rtf for the same arguments.
   which used indices that did not match the document color table (#41).
 - Fix LaTeX symbols being dropped when directly followed by a superscript or
   subscript group, such as `\chi{^2}` (#41).
+- `LibreOfficeConverter` stops all processes of LibreOffice after `timeout` seconds, and
+  removes its temporary files. Before, the conversion continued in another process
+  (#375).
 
 ### Documentation
 

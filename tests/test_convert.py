@@ -1,10 +1,13 @@
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import sleep
 from zipfile import ZipFile
 
+import polars as pl
 import pytest
 
+from rtflite import RTFDocument
 from rtflite.convert import LibreOfficeConverter
 
 
@@ -247,3 +250,15 @@ class TestLibreOfficeConverter:
                 sample_rtf, output_dir, format="pdf:NoSuchFilter", overwrite=True
             )
         assert output.read_bytes() == b"existing output"
+
+    def test_timeout_removes_temporary_files(self, tmp_path, monkeypatch):
+        monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+        monkeypatch.setenv("TMPDIR", str(tmp_path))
+        converter = LibreOfficeConverter()
+        converter.timeout = 1
+        df = pl.DataFrame({f"c{i}": ["value"] * 4000 for i in range(8)})
+        with pytest.raises(RuntimeError, match="conversion timed out after 1 seconds"):
+            RTFDocument(df=df).write_pdf(tmp_path / "output.pdf", converter=converter)
+        # The conversion would write files again if it was not stopped
+        sleep(1)
+        assert list(tmp_path.iterdir()) == []
