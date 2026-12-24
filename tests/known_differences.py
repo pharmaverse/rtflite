@@ -21,15 +21,6 @@ class KnownDifference(NamedTuple):
 
 KNOWN_DIFFERENCES = [
     KnownDifference(
-        "r2rtf repeats the page header and footer on each page",
-        snapshots="*/*",
-        r2rtf=(
-            r"(?<=\\page\{\\pard\\fs2\\par\}\n)"
-            r"(\{\\(header|footer)\n(\{.*\n)+\}\n)+"
-        ),
-        rtflite="",
-    ),
-    KnownDifference(
         "r2rtf repeats the page setup for each table of a page",
         snapshots="test_pagination_parity/several_tables*",
         r2rtf=r"(?<=\\row\\pard\n)\\paperw.*\n\\margl.*\n",

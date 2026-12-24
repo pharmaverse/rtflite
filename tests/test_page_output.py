@@ -58,8 +58,22 @@ class TestPageNumbers:
 
     def test_hardcoded_number_in_header_is_a_field(self):
         # There is one header for all pages
-        header = rtf.RTFPageHeader(text="\\pagenumber_hardcoding of \\totalpage")
-        assert "{\\f0 \\chpgn  of 2}" in encode(numbers(60), rtf_page_header=header)
+        text = "\\pagenumber_hardcoding of \\totalpage"
+        restart = re.compile(r"\\margl.*\n\\pgnrestart\\pgnstarts1\n")
+        for name, component in (
+            ("rtf_page_header", rtf.RTFPageHeader),
+            ("rtf_page_footer", rtf.RTFPageFooter),
+        ):
+            output = encode(numbers(60), **{name: component(text=text)})
+            assert "{\\f0 \\chpgn  of 2}" in output
+            # The number starts again in each file of `assemble_rtf()`
+            assert len(restart.findall(output)) == 1
+
+        for text in ("\\pagenumber", "\\\\pgnhardcoding"):
+            header = rtf.RTFPageHeader(text=text)
+            title = rtf.RTFTitle(text="\\pagenumber_hardcoding")
+            output = encode(rtf_page_header=header, rtf_title=title)
+            assert "pgnrestart" not in output
 
     def test_numbers_without_conversion(self):
         title = rtf.RTFTitle(text="\\pgnhardcoding of \\totalpage", text_convert=False)

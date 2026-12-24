@@ -14,9 +14,19 @@ from .r_snapshots import (
     get_manifest,
     get_r_code,
 )
+from .test_r2rtf_arguments import FUNCTIONS
 from .utils_snapshot import normalize_whitespace
 
 RECORD = "Record the snapshots with `python -m tests.r_snapshots`"
+
+# Functions that both packages have, but without a shared case
+WITHOUT_SNAPSHOT = {
+    "rtf_read_png": "The cases have rtf_read_figure()",
+    "write_docx": "The file is written by LibreOffice",
+    "write_html": "The file is written by LibreOffice",
+    "write_pdf": "The file is written by LibreOffice",
+    "assemble_docx": "The file is written by officer or python-docx",
+}
 
 
 def test_snapshots_have_the_output_of_the_r_code():
@@ -57,6 +67,19 @@ def test_snapshots_are_used():
         test, label = name.split("/")
         source = (TESTS / f"{test}.py").read_text(encoding="utf-8")
         assert f'"{label}"' in source, f"No test uses the snapshot {name}"
+
+
+def test_all_functions_have_a_snapshot():
+    """A change of a function in r2rtf changes a snapshot."""
+    code = "\n".join(
+        code
+        for name, code in get_r_code().items()
+        if not name.startswith("test_r2rtf_arguments/")  # Not the output
+    )
+    called = set(re.findall(r"\b(\w+)\(", code))
+    shared = {name for name, name_in_rtflite in FUNCTIONS.items() if name_in_rtflite}
+    assert len(shared) > 15
+    assert shared - called == WITHOUT_SNAPSHOT.keys()
 
 
 @pytest.mark.parametrize("difference", KNOWN_DIFFERENCES, ids=lambda x: x.description)

@@ -38,6 +38,10 @@ _UNICODE = re.compile(r"(?:\\uc1\\u-?\d+[*?])+")
 # A text can fill a line exactly, so rounding errors are ignored
 _TOLERANCE = 1e-6
 
+# 0.2 inches of the width of a cell are planned for its margins, which have 0.15 inches,
+# so a word can be a little wider without a line break
+_FREE_WIDTH = 0.05
+
 
 @cache
 def _load_font(path: str) -> ImageFont.FreeTypeFont:
@@ -67,8 +71,10 @@ def _get_character_width(
     fonts, and half-width forms of 0.5 em. The width of "n" is an estimate for other
     characters, as in r2rtf.
     """
-    # Accents that are added to a character, and characters that are not displayed
-    if character > "\xff" and category(character) in ("Mn", "Me", "Cf"):
+    # Characters that are not displayed, such as tabs, and accents that are added to a
+    # character
+    kind = category(character)
+    if kind == "Cc" or (character > "\xff" and kind in ("Mn", "Me", "Cf")):
         return 0.0
     if not character.isascii():
         kind = _get_east_asian_width(character)
@@ -85,7 +91,10 @@ def _get_character_width(
     if font_name == "Courier New":
         # The metric-compatible font has 1229 / 2048
         return 0.6
-    return font.getlength(character) / _MEASURE_SIZE
+    width = font.getlength(character) / _MEASURE_SIZE * 1000
+    # The metrics of r2rtf have whole numbers, which are cut for Arial
+    is_arial = font_name in ("Arial", "Arial Greek", "Helvetica")
+    return (math.floor(width) if is_arial else round(width)) / 1000
 
 
 def _measure(text: str, style: TextStyle) -> float:
@@ -217,7 +226,8 @@ def get_line_count(
     Each line of a text with line breaks is counted on its own. If it is wider than
     `width`, the average width of its characters gives the number of characters that
     fit, and it is divided at its spaces, and before and after East Asian characters. A
-    character with the width of the font size counts as two characters.
+    character with the width of the font size counts as two characters. A word is only
+    divided if it is wider than `width` plus 0.05 inches.
 
     Args:
         text: The text to measure.
@@ -238,8 +248,14 @@ def get_line_count(
     n_lines = 0
     for line, line_width in lines:
         if line_width / width - _TOLERANCE > 1:
-            max_length = _get_text_length(line) / line_width * width + _TOLERANCE
-            n_lines += _count_wrapped_lines(line, int(max_length))
+            density = _get_text_length(line) / line_width  # Characters per inch
+            n_lines += _count_wrapped_lines(
+                line,
+                max_length=max(1, int(density * width + _TOLERANCE)),
+                max_word_length=max(
+                    1, int(density * (width + _FREE_WIDTH) + _TOLERANCE)
+                ),
+            )
         else:
             n_lines += 1
     return n_lines
@@ -283,8 +299,11 @@ def _split_word(word: str) -> list[tuple[int, int, int]]:
     return [(length, int(i == last), free) for i, (length, free) in enumerate(parts)]
 
 
-def _count_wrapped_lines(text: str, max_length: int) -> int:
-    """Count the lines of `strwrap(text, width = max_length)` in R, at least 1."""
+def _count_wrapped_lines(text: str, max_length: int, max_word_length: int) -> int:
+    """Count the lines of `strwrap(text, width = max_length)` in R, at least 1.
+
+    A word that is longer than `max_word_length` is divided, unlike in `strwrap()`.
+    """
     # An additional space at the end of a sentence is kept
     words = re.split(r"[ \t]", re.sub(r"[ \t]$", "", text))
     parts = [
@@ -300,5 +319,9 @@ def _count_wrapped_lines(text: str, max_length: int) -> int:
             if not length:
                 continue
         n_lines += not used
+        if free:  # Not one East Asian character
+            n_full = max(0, length - 1) // max_word_length
+            n_lines += n_full
+            length -= n_full * max_word_length
         used += length + space
     return max(1, n_lines)

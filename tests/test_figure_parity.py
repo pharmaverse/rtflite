@@ -82,3 +82,27 @@ def test_figures_landscape(r_snapshot, tmp_path):
         rtf_source=rtf.RTFSource(text="Source", text_justification="l"),
     )
     assert_parity(r_snapshot, document, "figures_landscape")
+
+
+def test_figure_alignment(r_snapshot, tmp_path):
+    # ```{r, figure_alignment}
+    # library(r2rtf)
+    # files <- file.path(tempdir(), c("left.png", "center.jpg", "right.jpeg"))
+    # for (file in files) writeBin(as.raw(c(0, 1, 254, 255)), file)
+    # rtf_read_figure(files) |>
+    #   rtf_figure(fig_align = "right", fig_width = 2, fig_height = c(1, 2, 3)) |>
+    #   rtf_encode(doc_type = "figure") |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    names = ["left.png", "center.jpg", "right.jpeg"]
+    document = rtf.RTFDocument(
+        rtf_figure=rtf.RTFFigure(
+            figures=write_figures(tmp_path, *names),
+            fig_align="right",
+            fig_width=2,
+            fig_height=[1, 2, 3],
+        ),
+    )
+    assert_parity(r_snapshot, document, "figure_alignment")

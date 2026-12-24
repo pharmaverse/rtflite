@@ -1,0 +1,31 @@
+text_font: column cell by_row
+text_format: column cell by_row
+text_font_size: column cell by_row
+text_color: column cell by_row
+text_background_color: column cell by_row
+text_justification: column cell by_row
+text_indent_first: column cell by_row
+text_indent_left: column cell by_row
+text_indent_right: column cell by_row
+text_space: 
+text_space_before: column cell by_row
+text_space_after: column cell by_row
+text_convert: column cell by_row
+text_hyphenation: column cell by_row
+border_left: column cell by_row
+border_right: column cell by_row
+border_top: column cell by_row
+border_bottom: column cell by_row
+border_first: column cell by_row
+border_last: column cell by_row
+border_color_left: column cell by_row
+border_color_right: column cell by_row
+border_color_top: column cell by_row
+border_color_bottom: column cell by_row
+border_color_first: column cell by_row
+border_color_last: column cell by_row
+border_width: column cell by_row
+cell_height: row
+cell_justification: row
+cell_vertical_justification: column cell by_row
+cell_nrow: row
