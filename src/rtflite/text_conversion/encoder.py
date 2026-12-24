@@ -67,7 +67,7 @@ _PAGE_TOKEN = re.compile(
 # placeholder.
 _PLACEHOLDER = r"\\(?:pgnhardcoding|totalpage)(?![A-Za-z])"
 _PAGE_PLACEHOLDER = re.compile(
-    rf"\\\\|((?!{_PLACEHOLDER})\\[a-z]+(?:-?\d+)?)?({_PLACEHOLDER})"
+    rf"\\\\|((?!{_PLACEHOLDER})\\[a-z]+(?:-?\d+)?)?(-?{_PLACEHOLDER})"
 )
 
 _converter = TextConverter()
@@ -184,14 +184,17 @@ def insert_page_numbers(rtf: str, page: int | str, total: int) -> str:
         Encoded text with numbers.
     """
     values = {"\\pgnhardcoding": str(page), "\\totalpage": str(total)}
+    if not any(placeholder in rtf for placeholder in values):
+        return rtf
 
     def replace(match: re.Match[str]) -> str:
         word, placeholder = match.groups()
         if placeholder is None:
             return match.group()
-        value = values[placeholder]
+        name = placeholder.removeprefix("-")
+        value = placeholder.removesuffix(name) + values[name]
         # A number directly after a control word is a part of it, as in `\tab1`
-        if word and value[0].isdigit():
+        if word and re.match("-?[0-9]", value):
             return f"{word} {value}"
         return (word or "") + value
 

@@ -11,7 +11,7 @@ from rtflite.strwidth import (
     get_line_count,
     get_string_width,
 )
-from rtflite.text_conversion import encode_text
+from rtflite.text_conversion import convert_text, encode_text
 
 # Test strings with known characteristics
 TEST_STRINGS = {
@@ -272,6 +272,17 @@ def test_line_breaks(line_break):
 def test_line_break_at_the_end_of_a_group():
     assert get_line_count(r"{\b a\line}b", width=5) == 2
     assert get_line_count(r"{\b a\\line}b", width=5) == 1
+
+
+@pytest.mark.parametrize(
+    "text", [r"{\super\dagger}", r"{\super \dagger}", r"{\b \super\cf2\dagger}"]
+)
+def test_symbol_after_a_format(text):
+    """There can be no space between a control word and a LaTeX command."""
+    assert get_string_width(convert_text(text)) == pytest.approx(
+        get_string_width("\u2020", text_format="b" if r"\b" in text else "")
+    )
+    assert get_string_width(r"{\bullet a}") > get_string_width(r"{\b a}")
 
 
 def test_characters_in_rtf_code():

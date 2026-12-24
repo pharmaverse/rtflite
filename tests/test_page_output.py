@@ -89,6 +89,9 @@ class TestPageNumbers:
             ("\\totalpages", "\\totalpages"),
             # The number is not a part of the control word before it
             ("\\tab\\totalpage", "\\tab 9"),
+            ("\\tab-\\totalpage", "\\tab -9"),
+            ("\\fs18-\\totalpage", "\\fs18 -9"),
+            ("a-\\totalpage", "a-9"),
             ("{\\b\\fs18\\pgnhardcoding}", "{\\b\\fs18 3}"),
             ("\\tab \\pgnhardcoding", "\\tab 3"),
             ("\\pgnhardcoding\\totalpage", "39"),

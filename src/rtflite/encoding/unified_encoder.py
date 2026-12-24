@@ -199,7 +199,9 @@ class UnifiedRTFEncoder(EncodingStrategy):
 
             if position.lines > count_available():
                 position.start_page()
-            space.check(count_available(), n_rows=0)
+            # Pages that are defined by the user can have more lines
+            if not body.rows_per_page:
+                space.check(count_available(), n_rows=0)
             return [
                 PageContext(
                     page_number=position.page,

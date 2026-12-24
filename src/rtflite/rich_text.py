@@ -49,10 +49,11 @@ _FORMAT_CONTROLS = "|".join(
 # A control word without an effect, for groups with an empty style
 _NO_FORMAT = r"\uc1"
 
-# Opening of a formatted group, such as `{\b ` or `{\cf<red>\super `
+# Opening of a formatted group, such as `{\b ` or `{\cf<red>\super `. There can be no
+# space before a symbol, as in `{\super\dagger}`.
 _SPAN_START = (
-    rf"\{{(?:{_FORMAT_CONTROLS}|\\fs?\d+|\\chshdng0|{re.escape(_NO_FORMAT)}"
-    r"|\\(?:cf|chcbpat|cb)<[a-z]+\d*>)+ "
+    rf"\{{(?:(?:{_FORMAT_CONTROLS}|\\fs?\d+|{re.escape(_NO_FORMAT)}"
+    r"|\\(?:cf|cb|chcbpat|chshdng|highlight)(?:\d+|<[a-z]+\d*>))(?![a-zA-Z0-9]) ?)+"
 )
 _SPAN_TOKEN = re.compile(rf"\\[\\{{}}]|(?P<span>{_SPAN_START})|[{{}}]")
 
