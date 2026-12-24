@@ -1,6 +1,7 @@
 """Page numbers, alignment with the table, borders, colors, and page setup."""
 
 import re
+from typing import Any
 
 import polars as pl
 import pytest
@@ -320,6 +321,42 @@ class TestBorders:
         header = output[: output.index("Footnote")]
         index = re.findall(r"\\clbrdrb\\brdr\w+\\brdrw15\\brdrcf(\d+)", header)
         assert index == [str(color_service.get_color_index(c)) for c in expected]
+
+    @pytest.mark.parametrize("border_last", ["double", "dash", ""])
+    @pytest.mark.parametrize("page_color", [None, "", "gold"])
+    @pytest.mark.parametrize(
+        "body_color",
+        [{}, {"border_color_last": "red"}, {"border_color_last": ["", "blue"]}],
+    )
+    @pytest.mark.parametrize("footnote", [None, rtf.RTFFootnote(text="Footnote")])
+    def test_last_border_without_rows(
+        self, border_last, page_color, body_color, footnote
+    ):
+        """The last border is the same as in a table with one row."""
+        borders: dict[str, Any] = {
+            "border_bottom": "dot",
+            "border_color_bottom": ["green", ""],
+        }
+        body = rtf.RTFBody(**borders, **body_color)
+
+        def get_last_border(n_rows):
+            output = encode(
+                pl.DataFrame({"a": ["1"] * n_rows, "b": ["x"] * n_rows}),
+                rtf_page=rtf.RTFPage(
+                    use_color=True,
+                    border_last=border_last,
+                    border_color_last=page_color,
+                ),
+                rtf_column_header=rtf.RTFColumnHeader(text=["A", "B"], **borders),
+                rtf_body=body,
+                rtf_footnote=footnote,
+            )
+            rows = output.split("\\trowd")
+            last_row = rows[-1 if footnote is None else -2]
+            return re.findall(r"\\clbrdrb.*?(?=\\clvertal)", last_row)
+
+        assert len(get_last_border(0)) == 2
+        assert get_last_border(0) == get_last_border(1)
 
     def test_column_headers_and_none(self):
         """The headers of several tables are lists."""

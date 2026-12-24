@@ -176,8 +176,9 @@ These changes match the output of r2rtf for the same arguments.
 - Fix `RTFPage(border_first="")`, which did not remove the border, tables without
   rows, which had no border at the end, and the page setup after the first page,
   which had a different size and no landscape orientation (#247).
-- A table without rows uses all values of `border_last` and `border_color_last` of the
-  body for the border below the column header (#328).
+- The border below a table without rows has the same type and colors as in a table with
+  rows. Before, it did not use all values of `border_last` and `border_color_last` of the
+  body (#328).
 - Fix unbalanced braces and backslashes in text, such as `"BMI }25"` or
   `"C:\data"`, which removed text or made the document unreadable (#231).
 - Fix characters such as the degree sign, micro sign, and accented letters, which

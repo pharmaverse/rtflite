@@ -64,12 +64,13 @@ class PageFeatureProcessor:
 
         if n_rows == 0:
             # The borders below the body go on the last column header
-            if page_borders_last and last_component is None:
-                page.component_borders["column_header"] = page_borders_last
-            elif attrs.border_last and document.rtf_column_header:
-                page.component_borders["column_header"] = self._get_header_borders(
+            if document.rtf_column_header:
+                header_borders: dict[str, Any] = self._get_header_borders(
                     attrs, n_cols, document.rtf_column_header[-1]
                 )
+                if last_component is None:
+                    header_borders |= page_borders_last
+                page.component_borders["column_header"] = header_borders
             return attrs
 
         # Expand the borders to one value for each cell of the page
@@ -139,7 +140,7 @@ class PageFeatureProcessor:
         return attrs.model_copy(update=borders)
 
     @staticmethod
-    def _get_header_borders(attrs, n_cols: int, header) -> dict[str, list[str]]:
+    def _get_header_borders(attrs, n_cols: int, header) -> dict[str, Any]:
         """Get the last border of the body for the header of a table without rows.
 
         The header keeps its own color if the body has no color for the last border.
