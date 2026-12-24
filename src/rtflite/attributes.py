@@ -209,6 +209,19 @@ class RTFComponent(BaseModel):
             raise
 
 
+# Attributes of a paragraph, which can have several lines
+_PARAGRAPH_ATTRIBUTES = (
+    "justification",
+    "indent_first",
+    "indent_left",
+    "indent_right",
+    "space",
+    "space_before",
+    "space_after",
+    "hyphenation",
+)
+
+
 class TextAttributes(RTFComponent):
     """Base class for text-related attributes in RTF components"""
 
@@ -339,7 +352,9 @@ class TextAttributes(RTFComponent):
             check_choice(justification, "text justification", TEXT_JUSTIFICATION_CODES)
         return v
 
-    def _text_content(self, text: str, row: int, column: int = 0) -> TextContent:
+    def _text_content(
+        self, text: str, row: int, column: int = 0, is_rtf: bool = False
+    ) -> TextContent:
         """Create the content of a cell or a line with its attributes."""
         attributes = {
             "font": self.text_font,
@@ -364,6 +379,7 @@ class TextAttributes(RTFComponent):
         # Text without a value for hyphenation uses the setting of the document
         return TextContent(
             text=text,
+            is_rtf=is_rtf,
             hyphenation=values.pop("hyphenation"),
             **{k: value for k, value in values.items() if value is not None},
         )
@@ -392,12 +408,16 @@ class TextAttributes(RTFComponent):
             return [line._as_rtf(method="paragraph") for line in lines]
 
         if method == "line":
-            formatting = [line._get_paragraph_formatting() for line in lines]
-            if len(set(formatting)) > 1:
+            # The values are compared, because "d" and "j" have the same control word
+            formatting = {
+                tuple(getattr(line, name) for name in _PARAGRAPH_ATTRIBUTES)
+                for line in lines
+            }
+            if len(formatting) > 1:
                 return "".join(line._as_rtf(method="paragraph") for line in lines)
 
             content = "\\line".join(line._as_rtf(method="plain") for line in lines)
-            return f"{{\\pard{formatting[0]}{content}\\par}}"
+            return f"{{\\pard{lines[0]._get_paragraph_formatting()}{content}\\par}}"
 
         raise ValueError(f"Invalid method: {method}")
 
@@ -572,6 +592,7 @@ class CellAttributes(TextAttributes):
         row: int,
         column: int,
         border_right: bool = True,
+        is_rtf: bool = False,
     ) -> Cell:
         """Create a table cell with the attributes at a position."""
 
@@ -585,7 +606,7 @@ class CellAttributes(TextAttributes):
             )
 
         return Cell(
-            text=self._text_content(text, row, column),
+            text=self._text_content(text, row, column, is_rtf),
             width=width,
             border_left=border(self.border_left, self.border_color_left),
             border_right=(
@@ -601,7 +622,11 @@ class CellAttributes(TextAttributes):
         )
 
     def _encode(
-        self, df: pl.DataFrame, col_widths: Sequence[float], row_offset: int = 0
+        self,
+        df: pl.DataFrame,
+        col_widths: Sequence[float],
+        row_offset: int = 0,
+        is_rtf: bool = False,
     ) -> list[str]:
         """Convert rows of data into RTF syntax.
 
@@ -609,6 +634,7 @@ class CellAttributes(TextAttributes):
             df: Data with one column for each table column.
             col_widths: Position of the right edge of each column in inches.
             row_offset: Row of the attributes that belongs to the first data row.
+            is_rtf: Whether the data is RTF code.
         """
         rows: list[str] = []
         for i, values in enumerate(df.iter_rows(), start=row_offset):
@@ -620,6 +646,7 @@ class CellAttributes(TextAttributes):
                     row=i,
                     column=j,
                     border_right=j == df.width - 1,
+                    is_rtf=is_rtf,
                 )
                 for j, value in enumerate(values)
             ]

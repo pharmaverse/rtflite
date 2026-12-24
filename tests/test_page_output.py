@@ -197,6 +197,30 @@ class TestSublineBy:
         assert body.text_justification == [[justification or "c"]]
 
 
+@pytest.mark.parametrize("text", ["", [""], []])
+@pytest.mark.parametrize(
+    "name", ["title", "subline", "page_header", "page_footer", "footnote", "source"]
+)
+def test_attributes_of_an_empty_text(name, text):
+    """A program can have a list of formats for lines that do not exist."""
+    components = {
+        "title": rtf.RTFTitle,
+        "subline": rtf.RTFSubline,
+        "page_header": rtf.RTFPageHeader,
+        "page_footer": rtf.RTFPageFooter,
+        "footnote": rtf.RTFFootnote,
+        "source": rtf.RTFSource,
+    }
+    outputs = [
+        encode(**{f"rtf_{name}": components[name](text=text, text_format=value)})
+        for value in (["b", "i"], "b")
+    ]
+    assert outputs[0] == outputs[1]
+    with pytest.raises(ValueError, match="text_format has length 3, expected 1 or 2"):
+        component = components[name](text=["", ""], text_format=["b", "i", "u"])
+        encode(**{f"rtf_{name}": component})
+
+
 class TestColors:
     def test_borders_use_document_colors(self):
         body = rtf.RTFBody(

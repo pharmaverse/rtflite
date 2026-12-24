@@ -37,6 +37,11 @@ def _with_defaults(defaults: dict[str, Any], data: dict[str, Any]) -> dict[str, 
     }
 
 
+def strip_spaces(text: str) -> str:
+    """Remove the spaces around a header cell, but not no-break spaces, as in r2rtf."""
+    return text.strip(" \t\r\n")
+
+
 def _to_lines(text: Any) -> Any:
     if isinstance(text, str):
         return [text]
@@ -774,7 +779,7 @@ class RTFColumnHeader(CellAttributes):
             # Like in r2rtf, an empty string gives no header, and nothing is added
             # after a separator at the end
             cells = v.removesuffix("|").split("|") if v else []
-            return [cell.strip() for cell in cells]
+            return [strip_spaces(cell) for cell in cells]
 
         # A data frame has one row, or one column with a row for each cell
         if is_data_frame(v):

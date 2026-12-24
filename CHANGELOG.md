@@ -197,6 +197,14 @@ These changes match the output of r2rtf for the same arguments.
 - Text such as `\cf<red>` is displayed. Only groups in the form of `rich_text()`, such as
   `{\cf<red> High}`, have colors by name. A `font_size` of a theme that is not a number,
   such as `"9"`, is an error (#373).
+- Fix footnotes and sources with several lines in a table. A backslash at the end of a
+  line removed the line break, and braces at the start of a line were not displayed
+  (#365).
+- Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
+  columns are displayed without spaces around them, and columns without names have no
+  header, like in r2rtf (#371).
+- Lines of a title with the justifications `"d"` and `"j"` are separate paragraphs, and
+  an empty text can have attributes with several values, like in r2rtf (#372).
 - Fix `subline_by` with `page_by` starting a new page for each `page_by` group, and
   `subline_by` labels with symbols (#243).
 - Fix `assemble_rtf()` changing colors, orientations, and page headers. Each file is a

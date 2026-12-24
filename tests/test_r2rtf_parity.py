@@ -1033,6 +1033,107 @@ def test_black_background_of_rich_text(r_snapshot):
     assert_parity(r_snapshot, document, "black_background_of_rich_text")
 
 
+def test_footnote_lines_with_braces_and_backslash(r_snapshot):
+    # ```{r, footnote_lines_with_braces_and_backslash}
+    # library(r2rtf)
+    # data.frame(a = "v") |>
+    #   rtf_body() |>
+    #   rtf_footnote(c("Program: C:\\study\\prog\\", "{N} = subjects", "x^2")) |>
+    #   rtf_source(c("First line", "{N} = n"), as_table = TRUE, text_convert = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["v"]}),
+        rtf_footnote=rtf.RTFFootnote(
+            text=["Program: C:\\study\\prog\\", "{N} = subjects", "x^2"]
+        ),
+        rtf_source=rtf.RTFSource(
+            text=["First line", "{N} = n"], as_table=True, text_convert=False
+        ),
+    )
+    assert_parity(r_snapshot, document, "footnote_lines_with_braces_and_backslash")
+
+
+def test_spaces_of_header_cells(r_snapshot):
+    # ```{r, spaces_of_header_cells}
+    # library(r2rtf)
+    # data.frame(` n ` = "v", b = "x", check.names = FALSE) |>
+    #   rtf_colheader("Parameter | \u00a0\u00a0n (%)") |>
+    #   rtf_colheader(" A |\tB\u2003") |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({" n ": ["v"], "b": ["x"]}),
+        rtf_column_header=[
+            rtf.RTFColumnHeader(text="Parameter | \u00a0\u00a0n (%)"),
+            rtf.RTFColumnHeader(text=" A |\tB\u2003"),
+        ],
+    )
+    assert_parity(r_snapshot, document, "spaces_of_header_cells")
+
+
+def test_spaces_of_column_names(r_snapshot):
+    # ```{r, spaces_of_column_names}
+    # library(r2rtf)
+    # setNames(data.frame(a = "v", b = "x"), c("\u00a0n ", " ")) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(df=pl.DataFrame({"\u00a0n ": ["v"], " ": ["x"]}))
+    assert_parity(r_snapshot, document, "spaces_of_column_names")
+
+
+def test_columns_without_names(r_snapshot):
+    # ```{r, columns_without_names}
+    # library(r2rtf)
+    # setNames(data.frame(g = c("A", "B"), x = c("v", "w")), c("g", "")) |>
+    #   rtf_body(page_by = "g") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"g": ["A", "B"], "": ["v", "w"]}),
+        rtf_body=rtf.RTFBody(page_by=["g"]),
+    )
+    assert_parity(r_snapshot, document, "columns_without_names")
+
+
+def test_justified_lines(r_snapshot):
+    # ```{r, justified_lines}
+    # library(r2rtf)
+    # data.frame(a = "x") |>
+    #   rtf_title(c("Line 1", "Line 2"), text_justification = c("d", "j")) |>
+    #   rtf_body() |>
+    #   rtf_footnote(c("a", "b"), text_justification = c("j", "d"), as_table = FALSE) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["x"]}),
+        rtf_title=rtf.RTFTitle(
+            text=["Line 1", "Line 2"], text_justification=["d", "j"]
+        ),
+        rtf_footnote=rtf.RTFFootnote(
+            text=["a", "b"], text_justification=["j", "d"], as_table=False
+        ),
+    )
+    assert_parity(r_snapshot, document, "justified_lines")
+
+
 def test_simsun(r_snapshot):
     # ```{r, simsun}
     # library(r2rtf)
