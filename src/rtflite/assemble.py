@@ -65,7 +65,7 @@ _CONTROLLED = re.compile(
 
 # The type of a section that does not start on the next page. Escaped characters are
 # matched too, and are not replaced
-_SECTION_TYPE = re.compile(r"(\\[^a-zA-Z])|\\sbk(?:none|col|even|odd)(?![a-zA-Z]) ?")
+_SECTION_TYPE = re.compile(r"\\[^a-zA-Z]|\\sbk(?:none|col|even|odd)(?![a-zA-Z])")
 
 # The first table row of a section, and what can be before it: escaped characters, page
 # headers and footers, which have their own paragraphs, and groups that are not
@@ -146,7 +146,10 @@ def assemble_rtf(
         first_section, other_sections = text[:end], text[end:]
         if sections:
             # A word processor can write a type for the start of a file
-            first_section = _SECTION_TYPE.sub(r"\1", first_section)
+            first_section = _SECTION_TYPE.sub(
+                lambda match: "\\sbkpage" if match[0][1:4] == "sbk" else match[0],
+                first_section,
+            )
             first_section = _add_paragraphs_before_table(first_section)
 
         # A section without a page header has the header of the section before it. The

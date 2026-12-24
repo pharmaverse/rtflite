@@ -348,7 +348,8 @@ class LibreOfficeConverter:
         for path in input_paths:
             if not path.is_file():
                 raise FileNotFoundError(f"Input file not found: {path}.")
-        self._check_output_files(input_paths, output_dir, extension)
+        if len(input_paths) > 1:
+            self._check_output_files(input_paths, output_dir, extension)
 
         return [
             self._convert_single_file(input_path, output_dir, format, overwrite)

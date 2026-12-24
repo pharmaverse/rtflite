@@ -492,8 +492,9 @@ class RTFDocument(BaseModel):
         all intermediate files to avoid placing artifacts alongside the
         requested output path.
 
-        The HTML file has the page numbers of the RTF file. The page header and page
-        footer are displayed once, with the number of the first page.
+        The page numbers are those of the page breaks in the RTF code, so a page that is
+        too long for the paper is one page. The page header and page footer are
+        displayed once, with the number of the first page.
 
         Args:
             file_path: Destination path for the HTML file.
