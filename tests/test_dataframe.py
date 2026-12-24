@@ -39,6 +39,17 @@ def test_output_is_the_same_as_for_polars(kind):
 
 
 @all_kinds
+@pytest.mark.parametrize("name", [None, "page_by", "subline_by", "group_by"])
+def test_column_without_name(kind, name):
+    data = {"": ["A", "B"], "column_0": ["1", "2"], "x": ["3", "4"]}
+    body = rtf.RTFBody(**({} if name is None else {name: [""]}))
+    expected = rtf.RTFDocument(df=pl.DataFrame(data), rtf_body=body).rtf_encode()
+    document = rtf.RTFDocument(df=make_frame(kind, data), rtf_body=body)
+    assert document.df.columns == ["", "column_0", "x"]
+    assert document.rtf_encode() == expected
+
+
+@all_kinds
 def test_multi_section_document(kind):
     def encode(frames):
         return rtf.RTFDocument(

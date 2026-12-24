@@ -75,7 +75,9 @@ class GroupingService:
         """Replace repeated values of `group_by` columns with null
 
         A value is displayed if it is not the same as in the row above, or if there is a
-        new group of a column with a higher level.
+        new group of a column with a higher level. The rows of each group must be
+        together in the table, see `validate_data_sorting()`. This is not checked here,
+        because groups that are not next to each other can be on the same page.
 
         Args:
             df: Rows of a table on one page
@@ -85,16 +87,11 @@ class GroupingService:
 
         Returns:
             Data frame with values only in the first row of each group
-
-        Raises:
-            ValueError: If columns are missing, or if rows of a group are not together
         """
         if not group_by or df.is_empty():
             return df
 
         parents = parents or []
-        self.validate_data_sorting(df, group_by=group_by, subline_by=parents)
-
         starts = get_group_starts(df, [*parents, *group_by])
         return df.with_columns(
             pl.Series(
@@ -136,7 +133,7 @@ class GroupingService:
                 together, if a label is null, or if a group has only a label
         """
         columns = [*(subline_by or []), *(page_by or []), *(group_by or [])]
-        if df.is_empty() or not columns:
+        if not columns:
             return
 
         self._validate_no_overlapping_grouping_vars(group_by, page_by, subline_by)
@@ -144,6 +141,21 @@ class GroupingService:
         missing_cols = [col for col in columns if col not in df.columns]
         if missing_cols:
             raise ValueError(f"Grouping columns not found in DataFrame: {missing_cols}")
+        if df.is_empty():
+            return
+
+        for name, names in (("page_by", page_by), ("subline_by", subline_by)):
+            for column in names or []:
+                if df[column].null_count():
+                    raise ValueError(
+                        f"`{name}` column '{column}' has missing values, which cannot "
+                        "be the label of a group. Please replace them"
+                        + (
+                            f', for example with "{NO_LABEL}" for rows without a label.'
+                            if name == "page_by"
+                            else "."
+                        )
+                    )
 
         starts = get_group_starts(df, columns)
         for level, column in enumerate(columns):
@@ -163,19 +175,6 @@ class GroupingService:
                         "reorder the data so that the rows of each group are together."
                     )
                 seen.add(value)
-
-        for name, names in (("page_by", page_by), ("subline_by", subline_by)):
-            for column in names or []:
-                if df[column].null_count():
-                    raise ValueError(
-                        f"`{name}` column '{column}' has missing values, which cannot "
-                        "be the label of a group. Please replace them"
-                        + (
-                            f', for example with "{NO_LABEL}" for rows without a label.'
-                            if name == "page_by"
-                            else "."
-                        )
-                    )
 
         if first_row_header and page_by:
             get_label_rows(df, page_by, subline_by or [])
@@ -197,12 +196,21 @@ class GroupingService:
             subline_by: List of subline_by columns (optional)
 
         Raises:
-            ValueError: If there are overlapping variables between grouping types
+            ValueError: If there are overlapping variables between grouping types, or
+                if a variable is more than once in one of them
         """
         # Convert None to empty lists for easier processing
         group_by = group_by or []
         page_by = page_by or []
         subline_by = subline_by or []
+
+        for name, names in (
+            ("subline_by", subline_by),
+            ("page_by", page_by),
+            ("group_by", group_by),
+        ):
+            if repeated := sorted({x for x in names if list(names).count(x) > 1}):
+                raise ValueError(f"`{name}` has columns more than once: {repeated}")
 
         # Check for overlaps between each pair
         overlaps = []

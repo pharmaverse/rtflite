@@ -712,3 +712,62 @@ def test_rows_per_page_with_subline_by(r_snapshot):
         rtf_body=rtf.RTFBody(subline_by="g", rows_per_page=5),
     )
     assert_parity(r_snapshot, document, "rows_per_page_with_subline_by")
+
+
+def test_page_by_without_label_with_group_by(r_snapshot):
+    # ```{r, page_by_without_label_with_group_by}
+    # library(r2rtf)
+    # data.frame(g = rep(c("-----", "G2", "-----"), each = 4),
+    #            k = rep(c("K1", "K2", "K3", "K4", "K5", "K6"), each = 2), x = 1:12) |>
+    #   rtf_page(nrow = 12) |>
+    #   rtf_colheader("ID | X") |>
+    #   rtf_body(page_by = "g", group_by = "k") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "g": ["-----"] * 4 + ["G2"] * 4 + ["-----"] * 4,
+                "k": [f"K{i // 2 + 1}" for i in range(12)],
+                "x": range(1, 13),
+            }
+        ),
+        rtf_page=rtf.RTFPage(nrow=12),
+        rtf_column_header=HEADER,
+        rtf_body=rtf.RTFBody(page_by="g", group_by="k"),
+    )
+    assert_parity(r_snapshot, document, "page_by_without_label_with_group_by")
+
+
+def test_page_by_first_row_with_group_by(r_snapshot):
+    # The repeated label of a page and the first group are together, without the group
+    # between them
+    # ```{r, page_by_first_row_with_group_by}
+    # library(r2rtf)
+    # data.frame(g = "A", h = rep(c("-----", "B", "-----"), each = 2),
+    #            k = c("K1", "K1", "K2", "K2", "K2", "K1"), x = 1:6) |>
+    #   rtf_page(nrow = 7) |>
+    #   rtf_colheader("ID | X") |>
+    #   rtf_body(page_by = c("g", "h"), group_by = "k", pageby_row = "first_row") |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "g": ["A"] * 6,
+                "h": ["-----"] * 2 + ["B"] * 2 + ["-----"] * 2,
+                "k": ["K1", "K1", "K2", "K2", "K2", "K1"],
+                "x": range(1, 7),
+            }
+        ),
+        rtf_page=rtf.RTFPage(nrow=7),
+        rtf_column_header=HEADER,
+        rtf_body=rtf.RTFBody(page_by=["g", "h"], group_by="k", pageby_row="first_row"),
+    )
+    assert_parity(r_snapshot, document, "page_by_first_row_with_group_by")

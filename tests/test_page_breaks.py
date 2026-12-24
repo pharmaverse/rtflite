@@ -672,6 +672,16 @@ class TestGroups:
     def test_missing_value_has_no_label(self, name):
         with pytest.raises(ValueError, match="'g' has missing values"):
             self.groups(["G1", None, "G2"], **{name: "g"})
+        with pytest.raises(ValueError, match="'g' has missing values"):
+            self.groups(["G1", None, "G1", "G2"], **{name: "g"})
+
+    @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
+    def test_column_is_named_twice(self, name):
+        message = rf"`{name}` has columns more than once: \['g'\]"
+        with pytest.raises(ValueError, match=message):
+            self.groups(["G1", "G1", "G2"], **{name: ["g", "g"]})
+        with pytest.raises(ValueError, match=message):
+            self.groups([], **{name: ["g", "g"]})
 
     @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
     def test_rows_of_group_are_not_together(self, name):
@@ -681,6 +691,27 @@ class TestGroups:
     def test_groups_without_label(self):
         labels = self.groups(["-----", "G1", "-----", "G2"], page_by="g")
         assert labels == [["1", "G1", "2", "3", "G2", "4"]]
+
+    @pytest.mark.parametrize("pageby_row", ["column", "first_row"])
+    @pytest.mark.parametrize("page_by", ["g", ["g", "h"]])
+    @pytest.mark.parametrize("n_rows", [2, 10, 20])
+    def test_groups_without_label_and_group_by(self, n_rows, page_by, pageby_row):
+        """The groups can be on the same page, or on different pages."""
+        df = pl.DataFrame(
+            {
+                "g": ["-----"] * n_rows + ["G2"] * n_rows + ["-----"] * n_rows,
+                "h": ["-----"] * 3 * n_rows,
+                "k": [f"K{i // 2}" for i in range(3 * n_rows)],
+                "id": [f"R{i}" for i in range(3 * n_rows)],
+            }
+        )
+        body = rtf.RTFBody(page_by=page_by, pageby_row=pageby_row, group_by="k")
+        rtf_text = rtf.RTFDocument(df=df, rtf_body=body).rtf_encode()
+        # The first row of a group is repeated on the next page if it is a label
+        rows = dict.fromkeys(re.findall(r"\{\\f0 (R\d+)\}", rtf_text))
+        assert list(rows) == [f"R{i}" for i in range(3 * n_rows)]
+        values = dict.fromkeys(re.findall(r"\{\\f0 (K\d+)\}", rtf_text))
+        assert list(values) == [f"K{i}" for i in range(3 * n_rows // 2)]
 
     def test_groups_without_label_in_other_groups(self):
         df = pl.DataFrame(
