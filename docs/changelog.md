@@ -85,8 +85,11 @@ output that was not as requested.
 - `page_by`, `subline_by`, and `group_by` cannot have the same column, or a column more
   than once. The rows of each `page_by` and `subline_by` group must be together, and
   their values cannot be missing. Use `"-----"` for `page_by` groups without a label. At
-  least one column of the table must be in none of `page_by` and `subline_by` (#242). NaN
-  is a missing value (#408).
+  least one column of the table must be in none of `page_by` and `subline_by` (#242).
+- NaN is a missing value for `page_by`, `subline_by`, and `group_by`, and numbers with the
+  same text, such as `0.3` and `0.1 + 0.2`, are the same value. If other values are between
+  them, this is an error for `group_by` too, because the rows of a group must be together
+  (#406, #408).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
 - `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
   pages had more lines than `nrow` (#314). The same applies to a table without rows if the

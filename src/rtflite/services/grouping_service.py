@@ -172,7 +172,9 @@ class GroupingService:
                     continue
                 if value in seen:
                     values = ", ".join(
-                        f"{name}={df[name][row]!r}" for name in columns[: level + 1]
+                        f"{name} is missing" if text is None else f"{name}={text!r}"
+                        for name in columns[: level + 1]
+                        for text in [df[name][row]]
                     )
                     raise ValueError(
                         f"Data is not properly grouped by '{column}'. Row {row + 1} "

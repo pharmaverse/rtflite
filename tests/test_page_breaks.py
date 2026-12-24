@@ -762,7 +762,7 @@ class TestGroups:
         nan = float("nan")
         labels = self.groups([1.5, 1.5, nan, None, nan, 2.0], group_by="g")
         assert labels == [["1.5", "", "", "", "", "2"]]
-        with pytest.raises(ValueError, match=r"Row 3 .* \(g=None\)"):
+        with pytest.raises(ValueError, match=r"Row 3 .* \(g is missing\)"):
             self.groups([nan, 1.0, None], group_by="g")
 
     @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
