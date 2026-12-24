@@ -134,8 +134,6 @@ class PageRenderer:
         """
         paragraphs = []
         for column, value in info.get("group_values", {}).items():
-            if value is None or value == "":
-                continue
             content = document.rtf_body._text_content(
                 str(value), info.get("row", 0), document.df.columns.index(column)
             )

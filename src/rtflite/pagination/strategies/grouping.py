@@ -97,12 +97,6 @@ class SublineStrategy(PageByStrategy):
         page.subline_header = {
             "row": row,
             "group_values": self._get_group_values(
-                context.df,
-                [
-                    column
-                    for column in context.rtf_body.subline_by or []
-                    if context.df[column][row] != NO_LABEL
-                ],
-                row,
+                context.df, context.rtf_body.subline_by or [], row
             ),
         }

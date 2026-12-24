@@ -36,6 +36,7 @@
     "test_pagination_parity/rows_per_page_with_subline_by": "54d7bb496df76d1c",
     "test_pagination_parity/rows_with_line_breaks": "5f8861737bd91775",
     "test_pagination_parity/several_tables": "1e23af280d599caa",
+    "test_pagination_parity/subline_by_labels_with_line_breaks": "c2e5ed11cf0050b2",
     "test_pagination_parity/wrapped_rows": "98fba0f169e96e7e",
     "test_r2rtf_arguments/arguments": "c0b5a0f9a4caa920",
     "test_r2rtf_arguments/example": "907e1d913f4e9058",

@@ -406,6 +406,36 @@ def test_moved_rows(r_snapshot):
     assert_parity(r_snapshot, document, "moved_rows")
 
 
+def test_subline_by_labels_with_line_breaks(r_snapshot):
+    # ```{r, subline_by_labels_with_line_breaks}
+    # library(r2rtf)
+    # data.frame(
+    #   s = rep(c("Site 1\nPart A", "Site 2"), c(9, 3)),
+    #   t = rep(c("-----", "", "T3"), c(9, 2, 1)), id = 1:12
+    # ) |>
+    #   rtf_page(nrow = 10) |>
+    #   rtf_colheader("ID") |>
+    #   rtf_body(subline_by = c("s", "t")) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "s": ["Site 1\nPart A"] * 9 + ["Site 2"] * 3,
+                "t": ["-----"] * 9 + ["", "", "T3"],
+                "id": range(1, 13),
+            }
+        ),
+        rtf_page=rtf.RTFPage(nrow=10),
+        rtf_column_header=rtf.RTFColumnHeader(text=["ID"]),
+        rtf_body=rtf.RTFBody(subline_by=["s", "t"]),
+    )
+    assert_parity(r_snapshot, document, "subline_by_labels_with_line_breaks")
+
+
 def test_page_by_labels_with_several_lines(r_snapshot):
     # ```{r, page_by_labels_with_several_lines}
     # library(r2rtf)
