@@ -1,29 +1,57 @@
-"""Tests for the comparison of RTF output with r2rtf snapshots."""
+"""Tests for the comparison of RTF output with R snapshots."""
+
+import re
 
 import pytest
 
-from .utils_snapshot import normalize_rtf_semantic
+from .known_differences import apply_known_differences
+from .utils_snapshot import assert_parity
 
-ROW = "\\trowd\\trgaph108\\trleft0\\trqc\n"
+SNAPSHOT = r"""{\fonttbl{\f7\ffroman\fcharset1\fprq2 Cambria;}
+
+}
+\trowd\trgaph108\trleft0\trqc
+\clbrdrb\brdrs\brdrw15\cellx4500
+\pard\hyphpar0\sb15 \cell
+"""
+
+
+@pytest.fixture
+def snapshot(r_snapshot, monkeypatch):
+    monkeypatch.setattr(r_snapshot, "read_text", lambda *args, **kwargs: SNAPSHOT)
+    return r_snapshot
+
+
+def test_equal_output(snapshot):
+    output = SNAPSHOT.replace("ffroman", "froman")
+    assert_parity(snapshot, output, "name")
+    assert_parity(snapshot, output.replace("\n\n", "\n  "), "name")
 
 
 @pytest.mark.parametrize(
-    ("first", "second"),
+    ("old", "new"),
     [
-        (r"\clbrdrb\brdrw15\cellx4500", r"\clbrdrb\brdrs\brdrw15\cellx4500"),
-        (r"\clbrdrb\brdrs\brdrw15\cellx4500", r"\clbrdrb\brdrdb\brdrw15\cellx4500"),
-        (r"\pard\hyphpar0\sb15", r"\pard\hyphpar\sb15"),
-        (r"\cellx4496", r"\cellx4504"),
-        (r"\cellx4504", r"\cellx4506"),
+        (r"\brdrs", ""),
+        (r"\brdrs", r"\brdrdb"),
+        (r"\hyphpar0", r"\hyphpar"),
+        ("4500", "4501"),
+        ("Cambria", "Calibri"),
+        ("\\cell\n", ""),
     ],
-    ids=["no border", "border style", "hyphenation", "cell width", "small width"],
 )
-def test_differences_are_not_ignored(first, second):
-    assert normalize_rtf_semantic(ROW + first) != normalize_rtf_semantic(ROW + second)
+def test_differences_are_not_ignored(snapshot, old, new):
+    output = SNAPSHOT.replace("ffroman", "froman").replace(old, new)
+    with pytest.raises(AssertionError, match="R snapshot mismatch"):
+        assert_parity(snapshot, output, "name")
 
 
-def test_whitespace_and_font_table_are_ignored():
-    fonts = "{\\fonttbl{\\f0\\froman\\fcharset1\\fprq2 Times New Roman;}\n}\n"
-    assert normalize_rtf_semantic(fonts + ROW + "\n\n\\cellx1") == (
-        normalize_rtf_semantic(ROW + "  \\cellx1  ")
-    )
+def test_known_difference_in_output_of_rtflite(snapshot):
+    with pytest.raises(AssertionError):
+        assert_parity(snapshot, SNAPSHOT, "name")
+
+
+def test_known_differences_of_other_snapshots_are_not_used():
+    output = "{\\pict 00}\n{\\pard\\qc\\par}"
+    assert apply_known_differences(output, "test_row/rtf_row") == output
+    changed = apply_known_differences(output, "test_figure_parity/figures")
+    assert re.sub(r"\s", "", changed) == r"{\pard\qc{\pict00}\par}"

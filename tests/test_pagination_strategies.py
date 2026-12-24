@@ -5,10 +5,19 @@ subline_by, page context restoration, and boundary conditions.
 """
 
 import polars as pl
+import pytest
 
 from rtflite.encode import RTFDocument
 from rtflite.input import RTFBody, RTFColumnHeader, RTFFootnote, RTFPage, RTFTitle
+from rtflite.pagination import StrategyRegistry
 from rtflite.services.grouping_service import GroupingService
+
+
+def test_strategy_registry():
+    RTFDocument(df=pl.DataFrame({"a": [1]})).rtf_encode()
+    assert {"default", "page_by", "subline"} <= set(StrategyRegistry.list_strategies())
+    with pytest.raises(ValueError, match="'x' not found"):
+        StrategyRegistry.get("x")
 
 
 class TestPaginationWithGroupBy:

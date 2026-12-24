@@ -1,0 +1,76 @@
+name: R snapshots
+
+# Compares the files in tests/__r_snapshots__/ with the output of r2rtf
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - .github/workflows/r-snapshots.yml
+      - tests/__r_snapshots__/**
+      - tests/r_snapshots.py
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - version: released
+            install: install.packages("r2rtf")
+          - version: development
+            install: remotes::install_github("Merck/r2rtf", upgrade = "never")
+      fail-fast: false
+
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Set up R
+        uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Install dependencies
+        env:
+          GITHUB_PAT: ${{ github.token }}
+        run: |
+          pip install -e . pytest pytest-r-snapshot
+          Rscript -e 'install.packages("remotes"); ${{ matrix.install }}'
+      - name: Record the output of r2rtf
+        run: |
+          python -m tests.r_snapshots
+          head -4 tests/__r_snapshots__/manifest.json
+      - name: Compare it with the snapshots
+        run: |
+          git add --intent-to-add tests/__r_snapshots__
+          git diff --exit-code -- tests/__r_snapshots__ \
+            ':!tests/__r_snapshots__/manifest.json'
+
+  report:
+    needs: compare
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open an issue if there is none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TITLE: The output of r2rtf differs from the R snapshots
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          open=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number --jq length)
+          if [ "$open" = 0 ]; then
+            gh issue create --title "$TITLE" --body "The weekly comparison with r2rtf failed: $RUN
+
+          If r2rtf changed its output, record the snapshots with \`python -m tests.r_snapshots\` and change rtflite, or add the difference to \`tests/known_differences.py\`."
+          fi

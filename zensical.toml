@@ -29,6 +29,7 @@ nav = [
         { "Advanced" = [
             "articles/advanced-group-by.md",
             "articles/assemble.md",
+            "articles/r2rtf.md",
         ] },
         { "Developer" = [
             "articles/pagination.md",
@@ -39,7 +40,7 @@ nav = [
         { "Core" = [
             { "RTFDocument" = "reference/rtf-document.md" },
             { "Encoding pipeline" = "reference/encoding.md" },
-            { "Configuration & constants" = "reference/low-level.md" },
+            { "Constants" = "reference/low-level.md" },
         ] },
         { "Components" = [
             { "Page layout" = "reference/page-layout.md" },

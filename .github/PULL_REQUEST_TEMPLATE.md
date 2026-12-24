@@ -5,5 +5,5 @@
 ## Checklist
 
 - [ ] Tests cover the change
-- [ ] RTF output is unchanged, or it matches r2rtf, or the difference is explained above
+- [ ] RTF output is unchanged, or a test compares it with r2rtf, or the difference is in `tests/known_differences.py` or explained above
 - [ ] `CHANGELOG.md` is updated, followed by `sh docs/scripts/sync.sh`

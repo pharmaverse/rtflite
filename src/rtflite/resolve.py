@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import polars as pl
 
@@ -59,21 +59,21 @@ def resolve_document(document: RTFDocument) -> RTFDocument:
         return document
 
     if isinstance(document.df, pl.DataFrame):
-        assert isinstance(document.rtf_body, RTFBody)
+        body = cast(RTFBody, document.rtf_body)
         (headers,) = _group_headers(document.rtf_column_header, 1)
         body, headers = _resolve_section(
-            document.df, document.rtf_body, headers, "rtf_body", "rtf_column_header"
+            document.df, body, headers, "rtf_body", "rtf_column_header"
         )
         return document.model_copy(
             update={"rtf_body": body, "rtf_column_header": headers}
         )
 
-    assert isinstance(document.rtf_body, list)
+    bodies = cast(list[RTFBody], document.rtf_body)
     section_headers = _group_headers(document.rtf_column_header, len(document.df))
     sections = [
         _resolve_section(df, body, headers, f"rtf_body[{i}]", f"rtf_column_header[{i}]")
         for i, (df, body, headers) in enumerate(
-            zip(document.df, document.rtf_body, section_headers, strict=True)
+            zip(document.df, bodies, section_headers, strict=True)
         )
     ]
     return document.model_copy(
@@ -146,11 +146,9 @@ def _resolve_section(
     body = _resolve_group_defaults(body, df.columns)
     body = _resolve_body(body, df.height, is_displayed, body_name)
 
-    assert body.col_rel_width is not None
+    col_rel_width = cast(list[float], body.col_rel_width)
     body_widths = [
-        width
-        for width, show in zip(body.col_rel_width, is_displayed, strict=True)
-        if show
+        width for width, show in zip(col_rel_width, is_displayed, strict=True) if show
     ]
     resolved_headers = [
         _resolve_header(

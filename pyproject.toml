@@ -51,7 +51,35 @@ requires = ["uv_build>=0.12.10,<0.13.0"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["src", "tests"]
+addopts = "--doctest-modules"
+
+[tool.vulture]
+paths = ["src", "tests"]
+# Unused functions and methods have a confidence of 60%
+min_confidence = 60
+exclude = ["src/rtflite/core/config.py", "src/rtflite/core/constants.py"]
+ignore_decorators = ["@field_validator*", "@model_validator*", "@pytest*"]
+ignore_names = [
+    # Used in annotations with quotes, and by Pydantic
+    "DocxDocument",
+    "Section",
+    "model_config",
+    # Arguments, methods, and data that are part of the package but not used by it
+    "cell_nrow",
+    "last_row",
+    "write_docx",
+    "unicode_to_latex",
+    # Names that pytest, mocks, and base classes in tests define
+    "pytest*",
+    "handle_*",
+    "__getattr__",
+    "__enter__",
+    "__exit__",
+    "side_effect",
+    "issue",
+    "text_justifcation",
+]
 
 [tool.uv]
 exclude-newer = "1 week"
@@ -105,7 +133,6 @@ wheel-exclude = [
 [dependency-groups]
 dev = [
     "griffe-pydantic>=1.1.8",
-    "isort>=5.13.2",
     "markdown-exec[ansi]>=1.11.0",
     "matplotlib>=3.10.5",
     "mkdocstrings-python>=1.12.2",
@@ -116,6 +143,7 @@ dev = [
     "pytest-cov>=6.0.0",
     "pytest-r-snapshot>=0.1.0",
     "ruff>=0.7.4",
+    "vulture>=2.14",
     "zensical>=0.0.15",
 ]
 
@@ -135,10 +163,12 @@ select = [
     "I",
     # flake8-print
     "T20",
+    # flake8-bandit: no assert, because `python -O` removes it
+    "S101",
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"{docs,scripts,tests}/**" = ["T20"]
+"{docs,scripts,tests}/**" = ["S101", "T20"]
 
 [tool.mypy]
 check_untyped_defs = true
@@ -148,5 +178,13 @@ module = "tests.*"
 check_untyped_defs = false
 
 [[tool.mypy.overrides]]
-module = ["docx", "docx.*", "pandas", "pyarrow", "pypdf", "pypdf.*"]
+module = [
+    "docx",
+    "docx.*",
+    "pandas",
+    "pyarrow",
+    "pypdf",
+    "pypdf.*",
+    "pytest_r_snapshot.*",
+]
 ignore_missing_imports = true

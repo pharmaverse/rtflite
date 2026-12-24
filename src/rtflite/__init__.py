@@ -1,11 +1,12 @@
 """rtflite: A Python library for creating RTF documents."""
 
+import warnings
 from importlib.metadata import PackageNotFoundError, version
+from typing import Any
 
 from .assemble import assemble_docx, assemble_rtf, concatenate_docx
 from .attributes import TableAttributes
 from .convert import LibreOfficeConverter
-from .core.config import RTFConfiguration
 from .core.constants import RTFConstants
 from .encode import RTFDocument
 from .encoding import RTFEncodingEngine
@@ -34,7 +35,6 @@ except PackageNotFoundError:  # Running from a source tree that is not installed
 __all__ = [
     "RTFDocument",
     "RTFEncodingEngine",
-    "RTFConfiguration",
     "RTFConstants",
     "RTFBody",
     "RTFPage",
@@ -57,3 +57,18 @@ __all__ = [
     "assemble_docx",
     "concatenate_docx",
 ]
+
+
+def __getattr__(name: str) -> Any:
+    if name == "RTFConfiguration":
+        from .core.config import RTFConfiguration
+
+        warnings.warn(
+            "RTFConfiguration is deprecated and will be removed, because it has no "
+            "effect on documents. Use the arguments of the components of an "
+            "RTFDocument, such as RTFPage and RTFBody.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+        return RTFConfiguration
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

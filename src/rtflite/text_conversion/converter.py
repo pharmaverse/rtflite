@@ -47,7 +47,7 @@ class TextConverter:
             yield match.start(), position, character
 
     def convert_latex_to_unicode(self, text: str) -> str:
-        """
+        r"""
         Convert all LaTeX commands in text to Unicode characters.
 
         This method processes the input text and replaces any LaTeX commands
@@ -62,14 +62,14 @@ class TextConverter:
 
         Examples:
             >>> converter = TextConverter()
-            >>> converter.convert_latex_to_unicode("\\alpha + \\beta = \\gamma")
-            "alpha + beta = gamma"
+            >>> print(ascii(converter.convert_latex_to_unicode(r"\alpha + \beta")))
+            '\u03b1 + \u03b2'
 
-            >>> converter.convert_latex_to_unicode("Mean \\pm SD")
-            "Mean +/- SD"
+            >>> print(ascii(converter.convert_latex_to_unicode(r"Mean \pm SD")))
+            'Mean \xb1 SD'
 
-            >>> converter.convert_latex_to_unicode("Set \\mathbb{R}")
-            "Set R"
+            >>> print(ascii(converter.convert_latex_to_unicode(r"Set \mathbb{R}")))
+            'Set \u211d'
         """
         if not text:
             return text

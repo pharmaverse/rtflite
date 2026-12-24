@@ -39,23 +39,23 @@ class LaTeXSymbolMapper:
         self.latex_to_char = latex_to_char  # Optimized single-lookup mapping
 
     def get_unicode_char(self, latex_command: str) -> str:
-        """
+        r"""
         Convert a single LaTeX command to its Unicode character.
 
         Args:
-            latex_command: LaTeX command (e.g., "\\alpha", "\\pm", "\\mathbb{R}")
+            latex_command: LaTeX command (e.g., "\alpha", "\pm", "\mathbb{R}")
 
         Returns:
             Unicode character if the command is found, otherwise the original command
 
         Examples:
             >>> mapper = LaTeXSymbolMapper()
-            >>> mapper.get_unicode_char("\\alpha")
-            "alpha"
-            >>> mapper.get_unicode_char("\\pm")
-            "+/-"
-            >>> mapper.get_unicode_char("\\unknown")
-            "\\unknown"
+            >>> print(ascii(mapper.get_unicode_char(r"\alpha")))
+            '\u03b1'
+            >>> print(ascii(mapper.get_unicode_char(r"\pm")))
+            '\xb1'
+            >>> print(mapper.get_unicode_char(r"\unknown"))
+            \unknown
         """
         # Optimized: single dictionary lookup instead of double lookup
         return self.latex_to_char.get(latex_command, latex_command)

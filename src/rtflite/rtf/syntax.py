@@ -9,16 +9,6 @@ class RTFSyntaxGenerator:
     """Central RTF syntax generator for common RTF operations."""
 
     @staticmethod
-    def generate_document_start() -> str:
-        """Generate RTF document start code."""
-        return "{\\rtf1\\ansi\\deff0"
-
-    @staticmethod
-    def generate_document_end() -> str:
-        """Generate RTF document end code."""
-        return "}"
-
-    @staticmethod
     def generate_font_table() -> str:
         """Generate RTF font table using system fonts.
 
@@ -98,13 +88,3 @@ class RTFSyntaxGenerator:
     def generate_page_break() -> str:
         """Generate RTF page break."""
         return "\\page"
-
-    @staticmethod
-    def generate_paragraph_break() -> str:
-        """Generate RTF paragraph break."""
-        return "\\par"
-
-    @staticmethod
-    def generate_line_break() -> str:
-        """Generate RTF line break."""
-        return "\\line"

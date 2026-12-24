@@ -2,9 +2,7 @@
 
 Low-level components for configuring defaults and working with assets.
 
-## Configuration & constants
-
-::: rtflite.core.RTFConfiguration
+## Constants
 
 ::: rtflite.core.RTFDefaults
 

@@ -13,11 +13,14 @@ class PageRenderer:
         self.encoding_service = RTFEncodingService()
         self.document_service = RTFDocumentService()
 
-    def render(self, document: Any, page: PageContext) -> list[str]:
+    def render(
+        self, document: Any, page: PageContext, figure: str | None = None
+    ) -> list[str]:
         """Render a page, or one of its tables, to RTF.
 
         The components above a table are part of the first table of a page, and the
-        components below a table are part of the last one.
+        components below a table are part of the last one. If there is a figure, it is
+        displayed instead of a table.
         """
 
         page_elements = []
@@ -55,21 +58,13 @@ class PageRenderer:
             if subline_content:
                 page_elements.append(subline_content)
 
-        # 4. Subline Header (from Strategy)
-        if page.subline_header:
-            page_elements.extend(
-                self._generate_subline_header(document, page.subline_header)
-            )
+        # 4. Figure or table
+        if figure is None:
+            page_elements.extend(self._render_table(document, page))
+        else:
+            page_elements.append(figure)
 
-        # 5. Column Headers
-        if document.rtf_column_header:
-            header_elements = self._render_column_headers(document, page)
-            page_elements.extend(header_elements)
-
-        # 6. Body with the labels of page_by groups
-        page_elements.extend(self._render_body(document, page))
-
-        # 7. Footnotes
+        # 5. Footnotes
         if (
             document.rtf_footnote
             and document.rtf_footnote.text
@@ -89,7 +84,7 @@ class PageRenderer:
             if footnote_content:
                 page_elements.extend(footnote_content)
 
-        # 8. Sources
+        # 6. Sources
         if (
             document.rtf_source
             and document.rtf_source.text
@@ -110,6 +105,18 @@ class PageRenderer:
                 page_elements.extend(source_content)
 
         return page_elements
+
+    def _render_table(self, document: Any, page: PageContext) -> list[str]:
+        """Render the rows of a page with the headers above them."""
+        elements = []
+        if page.subline_header:
+            elements.extend(
+                self._generate_subline_header(document, page.subline_header)
+            )
+        if document.rtf_column_header:
+            elements.extend(self._render_column_headers(document, page))
+        elements.extend(self._render_body(document, page))
+        return elements
 
     def _should_show(self, location: str, page: PageContext) -> bool:
         if location == "all":

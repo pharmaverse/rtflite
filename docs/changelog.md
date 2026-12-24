@@ -60,6 +60,11 @@ output that was not as requested.
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
 - Remove the argument `fig_pos` of `RTFFigure`, which had no effect (#249).
 
+### Deprecations
+
+- `RTFConfiguration` is deprecated, because it has no effect on documents. Use the
+  arguments of `RTFPage`, `RTFBody`, and the other components (#253).
+
 ### Changes in output
 
 These changes match the output of r2rtf for the same arguments.
@@ -91,6 +96,11 @@ These changes match the output of r2rtf for the same arguments.
   an empty cell. Convert numbers to text for a fixed number of digits (#248).
 - `write_rtf()` writes a line break at the end of the file, and the functions that
   write files do not print the path (#249).
+- Figures have the subline on each page, and the same space and line breaks as in
+  r2rtf. Footnotes and sources below a figure start at the page margin (#255).
+- Text with several formats, such as `"^_"`, has them in the order of the argument.
+  Before, the order was alphabetical. Text with a background color and without a
+  text color is black (#255).
 
 ### Bug fixes
 
@@ -147,8 +157,20 @@ These changes match the output of r2rtf for the same arguments.
 - Fix LaTeX symbols being dropped when directly followed by a superscript or
   subscript group, such as `\chi{^2}` (#41).
 
+### Documentation
+
+- Add the article "Coming from r2rtf" with the functions, arguments, and output that
+  differ from r2rtf (#255).
+
 ### Maintenance
 
+- Compare the complete output with r2rtf in the tests, except for the differences in
+  `tests/known_differences.py`. Record the version of r2rtf and check it every
+  week (#255).
+- Rewrite `AGENTS.md`, and test that its paths and commands exist. Use only ruff to sort
+  imports (#252).
+- Remove unused code, and check it with vulture. Run the examples in docstrings as
+  tests (#253).
 - Compare border styles, hyphenation, and cell widths in the tests with r2rtf
   output, which were ignored before (#250).
 - Run the code of all documentation articles as tests, run the tests that need

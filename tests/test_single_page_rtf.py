@@ -4,7 +4,7 @@ import polars as pl
 
 import rtflite as rtf
 
-from .utils_snapshot import normalize_rtf_semantic
+from .utils_snapshot import assert_parity
 
 
 class TestSinglePageColumnHeaders:
@@ -66,12 +66,7 @@ class TestSinglePageColumnHeaders:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="multi_level_header_borders",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "multi_level_header_borders")
 
     def test_header_text_justification(self, r_snapshot):
         """Test column headers with different text justifications."""
@@ -122,12 +117,7 @@ class TestSinglePageColumnHeaders:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="header_text_justification",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "header_text_justification")
 
     def test_header_font_formatting(self, r_snapshot):
         """Test column headers with font formatting."""
@@ -171,12 +161,7 @@ class TestSinglePageColumnHeaders:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="header_font_formatting",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "header_font_formatting")
 
 
 class TestSinglePageBody:
@@ -231,12 +216,7 @@ class TestSinglePageBody:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="body_border_combinations",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "body_border_combinations")
 
     def test_body_cell_height_variations(self, r_snapshot):
         """Test body with different cell heights."""
@@ -283,12 +263,7 @@ class TestSinglePageBody:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="body_cell_height_variations",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "body_cell_height_variations")
 
     def test_body_font_size_per_column(self, r_snapshot):
         """Test body with different font sizes per column."""
@@ -335,12 +310,7 @@ class TestSinglePageBody:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="body_font_size_per_column",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "body_font_size_per_column")
 
 
 class TestSinglePageComplete:
@@ -368,12 +338,7 @@ class TestSinglePageComplete:
         doc = rtf.RTFDocument(df=df)
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="minimal_document",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "minimal_document")
 
     def test_title_header_body(self, r_snapshot):
         """Test document with title, column header, and body."""
@@ -424,12 +389,7 @@ class TestSinglePageComplete:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="title_header_body",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "title_header_body")
 
     def test_all_components_basic(self, r_snapshot):
         """Test document with all components: title, header, body, footnote, source."""
@@ -478,12 +438,7 @@ class TestSinglePageComplete:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="all_components_basic",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "all_components_basic")
 
     def test_single_row_table(self, r_snapshot):
         """Test handling of single row table."""
@@ -519,12 +474,7 @@ class TestSinglePageComplete:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="single_row_table",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "single_row_table")
 
 
 class TestSinglePageTextConversion:
@@ -574,12 +524,7 @@ class TestSinglePageTextConversion:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="latex_in_body_cells",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "latex_in_body_cells")
 
     def test_special_chars_in_headers(self, r_snapshot):
         """Test special characters in column headers."""
@@ -619,12 +564,7 @@ class TestSinglePageTextConversion:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="special_chars_in_headers",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "special_chars_in_headers")
 
     def test_conversion_toggle(self, r_snapshot):
         """Test toggling text conversion on/off for different components."""
@@ -678,12 +618,7 @@ class TestSinglePageTextConversion:
             assert f"\\\\{command}" in rtf_output
             rtf_output = rtf_output.replace(f"\\\\{command}", f"\\{command}")
 
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="conversion_toggle",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "conversion_toggle")
 
 
 class TestSinglePageEdgeCases:
@@ -722,12 +657,7 @@ class TestSinglePageEdgeCases:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="single_column_table",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "single_column_table")
 
     def test_long_cell_content(self, r_snapshot):
         """Test handling of very long cell content."""
@@ -786,9 +716,4 @@ class TestSinglePageEdgeCases:
         )
 
         rtf_output = doc.rtf_encode()
-        r_snapshot.assert_match_text(
-            rtf_output,
-            name="long_cell_content",
-            ext=".rtf",
-            normalize=normalize_rtf_semantic,
-        )
+        assert_parity(r_snapshot, rtf_output, "long_cell_content")

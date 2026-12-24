@@ -4,6 +4,7 @@ This module tests the critical figure handling features that were previously unt
 including image encoding, multi-page figures, and error handling.
 """
 
+import re
 import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -18,103 +19,33 @@ from rtflite.services.figure_service import RTFFigureService
 class TestRTFFigureService:
     """Test the RTFFigureService class for image encoding."""
 
-    def test_encode_figure_none_input(self):
-        """Test that None figure input returns empty string."""
-        result = RTFFigureService.encode_figure(None)
-        assert result == ""
+    @staticmethod
+    def encode(path, n_figures=1, extension="png", **kwargs) -> list[str]:
+        paths = [path / f"{i}.{extension}" for i in range(n_figures)]
+        for figure in paths:
+            figure.write_bytes(b"\x01\xff")
+        return RTFFigureService.encode_figures(RTFFigure(figures=paths, **kwargs))
 
-    @patch("rtflite.services.figure_service.rtf_read_figure")
-    @patch("pathlib.Path.exists")
-    def test_encode_single_png_figure(self, mock_exists, mock_read_figure):
-        """Test encoding a single PNG image to RTF."""
-        # Mock file existence check
-        mock_exists.return_value = True
-        # Mock the figure reading to return test data
-        mock_read_figure.return_value = ([b"fake_png_data"], ["png"])
+    @pytest.mark.parametrize(
+        ("extension", "code"),
+        [("png", "pngblip"), ("jpg", "jpegblip"), ("jpeg", "jpegblip")],
+    )
+    @pytest.mark.parametrize(
+        ("alignment", "alignment_code"),
+        [("left", "ql"), ("center", "qc"), ("right", "qr")],
+    )
+    def test_encode_figure(self, extension, code, alignment, alignment_code, tmp_path):
+        """The picture is in a paragraph with the alignment."""
+        kwargs = {"fig_width": 5, "fig_height": 3.5, "fig_align": alignment}
+        assert self.encode(tmp_path, extension=extension, **kwargs) == [
+            f"{{\\pard\\hyphpar\\sb180\\sa180\\fi0\\li0\\ri0\\{alignment_code}"
+            f"{{\\pict\\{code}\\picwgoal7200\\pichgoal5040 01ff}}\\par}}"
+        ]
 
-        rtf_figure = RTFFigure(
-            figures=["test.png"], fig_width=5.0, fig_height=3.0, fig_align="center"
-        )
-
-        result = RTFFigureService.encode_figure(rtf_figure)
-
-        # Verify the result contains RTF image commands
-        assert isinstance(result, str)
-        assert len(result) > 0
-        assert "\\par " in result  # Paragraph marker
-        mock_read_figure.assert_called_once_with(["test.png"])
-
-    @patch("rtflite.services.figure_service.rtf_read_figure")
-    @patch("pathlib.Path.exists")
-    def test_encode_multiple_figures_with_pagination(
-        self, mock_exists, mock_read_figure
-    ):
-        """Test encoding multiple figures creates page breaks between them."""
-        # Mock file existence check
-        mock_exists.return_value = True
-        # Mock reading multiple figures
-        mock_read_figure.return_value = (
-            [b"png_data_1", b"png_data_2", b"png_data_3"],
-            ["png", "jpeg", "png"],
-        )
-
-        rtf_figure = RTFFigure(
-            figures=["fig1.png", "fig2.jpg", "fig3.png"],
-            fig_width=[4.0, 5.0, 6.0],
-            fig_height=[3.0, 4.0, 5.0],
-            fig_align="left",
-        )
-
-        result = RTFFigureService.encode_figure(rtf_figure)
-
-        # Verify page breaks between figures
-        assert "\\page " in result
-        # Should have 2 page breaks for 3 figures
-        assert result.count("\\page ") == 2
-        assert "\\par " in result
-
-    @patch("rtflite.services.figure_service.rtf_read_figure")
-    @patch("pathlib.Path.exists")
-    def test_encode_figure_dimension_broadcasting(self, mock_exists, mock_read_figure):
-        """Test that single dimension values are broadcast to all figures."""
-        # Mock file existence check
-        mock_exists.return_value = True
-        mock_read_figure.return_value = ([b"data1", b"data2"], ["png", "png"])
-
-        # Single width/height should apply to all figures
-        rtf_figure = RTFFigure(
-            figures=["fig1.png", "fig2.png"],
-            fig_width=5.0,  # Single value
-            fig_height=3.0,  # Single value
-            fig_align="center",
-        )
-
-        result = RTFFigureService.encode_figure(rtf_figure)
-        assert isinstance(result, str)
-        assert len(result) > 0
-
-    @patch("rtflite.services.figure_service.rtf_read_figure")
-    @patch("pathlib.Path.exists")
-    def test_encode_figure_dimension_list_handling(self, mock_exists, mock_read_figure):
-        """Test dimension list handling with fallback to last value."""
-        # Mock file existence check
-        mock_exists.return_value = True
-        mock_read_figure.return_value = (
-            [b"data1", b"data2", b"data3"],
-            ["png", "png", "png"],
-        )
-
-        # Fewer dimensions than figures - should use last value
-        rtf_figure = RTFFigure(
-            figures=["fig1.png", "fig2.png", "fig3.png"],
-            fig_width=[4.0, 5.0],  # Only 2 values for 3 figures
-            fig_height=[3.0],  # Only 1 value for 3 figures
-            fig_align="right",
-        )
-
-        result = RTFFigureService.encode_figure(rtf_figure)
-        assert isinstance(result, str)
-        # Should complete without error, using last values for missing dimensions
+    def test_last_dimension_is_repeated(self, tmp_path):
+        figures = self.encode(tmp_path, 3, fig_width=[4, 5], fig_height=[3])
+        sizes = [re.findall(r"goal(\d+)", figure) for figure in figures]
+        assert sizes == [["5760", "4320"], ["7200", "4320"], ["7200", "4320"]]
 
 
 class TestRTFReadFigure:
