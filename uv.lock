@@ -3469,7 +3469,7 @@ requires-dist = [
     { name = "narwhals", specifier = ">=1.23.0" },
     { name = "pillow", specifier = ">=9.1.0" },
     { name = "polars", specifier = ">=1.0.0" },
-    { name = "pydantic", specifier = ">=2.0.0" },
+    { name = "pydantic", specifier = ">=2.1.0" },
     { name = "pypdf", marker = "extra == 'pdf'", specifier = ">=5.0.0" },
     { name = "python-docx", marker = "extra == 'docx'", specifier = ">=1.0.0" },
     { name = "rtflite", extras = ["docx", "pdf"], marker = "extra == 'all'" },

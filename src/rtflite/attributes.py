@@ -498,35 +498,22 @@ class CellAttributes(TextAttributes):
         "border_right",
         "border_top",
         "border_bottom",
-        "border_first",
-        "border_last",
         "border_color_left",
         "border_color_right",
         "border_color_top",
         "border_color_bottom",
-        "border_color_first",
-        "border_color_last",
         "border_width",
         "cell_height",
         "cell_justification",
         "cell_vertical_justification",
         "cell_nrow",
         mode="before",
-        check_fields=False,  # Some of the fields are only in subclasses
     )
     @classmethod
     def normalize_cell_attribute(cls, v):
         return cls._normalize_shape(v)
 
-    @field_validator(
-        "border_left",
-        "border_right",
-        "border_top",
-        "border_bottom",
-        "border_first",
-        "border_last",
-        check_fields=False,
-    )
+    @field_validator("border_left", "border_right", "border_top", "border_bottom")
     @classmethod
     def validate_border(cls, v):
         return _map_values(
@@ -541,9 +528,6 @@ class CellAttributes(TextAttributes):
         "border_color_right",
         "border_color_top",
         "border_color_bottom",
-        "border_color_first",
-        "border_color_last",
-        check_fields=False,
     )
     @classmethod
     def validate_border_colors(cls, v):
@@ -657,6 +641,27 @@ class TableAttributes(CellAttributes):
     border_color_last: list[list[str]] = Field(
         default=[[""]], description="Bottom border color of the last row on each page"
     )
+
+    @field_validator(
+        "border_first",
+        "border_last",
+        "border_color_first",
+        "border_color_last",
+        mode="before",
+    )
+    @classmethod
+    def normalize_table_attribute(cls, v):
+        return cls._normalize_shape(v)
+
+    @field_validator("border_first", "border_last")
+    @classmethod
+    def validate_table_border(cls, v):
+        return cls.validate_border(v)
+
+    @field_validator("border_color_first", "border_color_last")
+    @classmethod
+    def validate_table_border_colors(cls, v):
+        return cls.validate_border_colors(v)
 
 
 class BroadcastValue(BaseModel):

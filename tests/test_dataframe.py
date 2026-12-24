@@ -96,7 +96,11 @@ def test_empty_list_is_rejected(value):
 class TestTypes:
     """Values are never displayed as Python code, or as the numbers that are stored."""
 
-    MESSAGE = r"Column 'x' has the type .*Convert the column to text first"
+    # The second message is from old versions of polars
+    MESSAGE = (
+        r"(Column 'x' has the type|Cannot convert the values of column 'x').*"
+        "Convert the column to text first"
+    )
 
     @pytest.mark.parametrize(
         ("values", "dtype"),
