@@ -1044,6 +1044,8 @@ class RTFFigure(RTFComponent):
             path = expand_user(file)
             if not path.is_file():
                 raise FileNotFoundError(f"Figure file not found: {path}")
+            if path.stat().st_size == 0:
+                raise ValueError(f"The image file is empty: {path}")
             get_image_format(path)
 
         for name in ("fig_height", "fig_width"):

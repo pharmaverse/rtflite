@@ -58,7 +58,7 @@ def test_write_to_directory(name, document, tmp_path):
 
 
 @pytest.mark.parametrize("name", ["rtf", "docx", "html", "pdf"])
-@pytest.mark.parametrize("path", ["", "new/", f"new{os.sep}"])
+@pytest.mark.parametrize("path", ["", "new/", f"new{os.sep}", "new/.", "new/.."])
 def test_write_to_name_of_directory(name, path, document, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     kwargs = {} if name == "rtf" else {"converter": Converter()}

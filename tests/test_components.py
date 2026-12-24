@@ -457,9 +457,8 @@ def test_empty_figure(tmp_path):
     path.touch()
     with pytest.raises(ValueError, match=r"image file is empty: .*empty\.png"):
         rtf.rtf_read_figure(path)
-    document = rtf.RTFDocument(rtf_figure=rtf.RTFFigure(figures=path))
     with pytest.raises(ValueError, match=r"image file is empty: .*empty\.png"):
-        document.rtf_encode()
+        rtf.RTFFigure(figures=path)
 
 
 @pytest.mark.parametrize("df", [pl.DataFrame(), pl.DataFrame({"a": [1]}).drop("a")])

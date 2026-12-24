@@ -7,7 +7,7 @@ including image encoding, multi-page figures, and error handling.
 import re
 import tempfile
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import numpy as np
 import polars as pl
@@ -189,32 +189,18 @@ class TestRTFReadFigure:
 class TestRTFFigureIntegration:
     """Integration tests for figure handling in complete documents."""
 
-    @patch("builtins.open")
-    @patch("pathlib.Path.is_file")
-    def test_figure_in_rtf_document(self, mock_exists, mock_open):
+    def test_figure_in_rtf_document(self, tmp_path):
         """Test that figures can be integrated into RTF documents."""
-        from io import BytesIO
-
         from rtflite.encode import RTFDocument
 
-        # Mock file operations
-        mock_exists.return_value = True
-        # Mock the file reading with context manager
-        mock_file = BytesIO(b"\x89PNG\r\n\x1a\n" + b"\x00" * 100)
-        mock_open.return_value.__enter__ = Mock(return_value=mock_file)
-        mock_open.return_value.__exit__ = Mock(return_value=None)
+        data = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
+        path = tmp_path / "test_image.png"
+        path.write_bytes(data)
 
         # Create document with figure only (no df, as they can't be combined)
-        rtf_figure = RTFFigure(
-            figures=["test_image.png"], fig_width=4.0, fig_height=3.0
-        )
-
-        doc = RTFDocument(rtf_figure=rtf_figure)
-
-        # Should not raise an error
-        rtf_output = doc.rtf_encode()
-        assert isinstance(rtf_output, str)
-        assert len(rtf_output) > 0
+        rtf_figure = RTFFigure(figures=[path], fig_width=4.0, fig_height=3.0)
+        rtf_output = RTFDocument(rtf_figure=rtf_figure).rtf_encode()
+        assert data.hex() in re.sub(r"\s", "", rtf_output)
 
     @patch("pathlib.Path.is_file")
     def test_figure_error_handling_in_document(self, mock_exists):

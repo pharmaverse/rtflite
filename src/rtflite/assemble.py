@@ -2,6 +2,8 @@
 
 import os
 import re
+import zipfile
+import zlib
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from itertools import count
 from pathlib import Path
@@ -105,7 +107,7 @@ def assemble_rtf(
         ValueError: If there are no input files, if a file is not an RTF file, or if
             the output file has another extension.
         FileNotFoundError: If an input file is missing.
-        IsADirectoryError: If the output file is a directory.
+        IsADirectoryError: If an input file or the output file is a directory.
     """
     files = [_read_rtf(path) for path in _check_input_files(input_files)]
 
@@ -177,9 +179,14 @@ def _check_input_files(input_files: PathInput | Sequence[PathInput]) -> list[Pat
     if not paths:
         raise ValueError("Input files list cannot be empty")
 
-    missing_files = [str(path) for path in paths if not path.exists() or path.is_dir()]
+    missing_files = [str(path) for path in paths if not path.exists()]
     if missing_files:
         raise FileNotFoundError(f"Missing files: {', '.join(missing_files)}")
+    directories = [f"'{path}'" for path in paths if path.is_dir()]
+    if directories:
+        raise IsADirectoryError(
+            f"The input files have directories: {', '.join(directories)}"
+        )
     return paths
 
 
@@ -402,7 +409,7 @@ def assemble_docx(
             extension, or if `landscape` does not have one value for each file.
         TypeError: If a value of `landscape` is not True or False.
         FileNotFoundError: If an input file is missing.
-        IsADirectoryError: If the output file is a directory.
+        IsADirectoryError: If an input file or the output file is a directory.
     """
     try:
         import docx  # type: ignore
@@ -532,11 +539,11 @@ def concatenate_docx(
         ImportError: If ``python-docx`` is not installed.
         ValueError: If ``input_files`` is empty, if ``output_file`` has another
             extension, if the ``landscape`` list length does not match
-            ``input_files``, if a file is not a DOCX file, or if a file has content
-            that cannot be copied, such as footnotes of Word.
+            ``input_files``, if a file cannot be read as a DOCX file, or if a file
+            has content that cannot be copied, such as footnotes of Word.
         TypeError: If a value of ``landscape`` is not True or False.
         FileNotFoundError: If any input file is missing.
-        IsADirectoryError: If ``output_file`` is a directory.
+        IsADirectoryError: If an input file or ``output_file`` is a directory.
     """
     try:
         from docx import Document  # type: ignore
@@ -548,10 +555,27 @@ def concatenate_docx(
         ) from exc
 
     def read(path: Path) -> "DocxDocument":
+        # python-docx has the same error for a file without read permission as for a
+        # file with another format
+        with open(path, "rb"):
+            pass
         try:
-            return Document(str(path))
-        except (PackageNotFoundError, KeyError, ValueError) as error:
-            raise ValueError(f"'{path}' is not a valid DOCX file") from error
+            document = Document(str(path))
+            if document.element.body is None:
+                raise ValueError("the document has no body")
+        except (
+            PackageNotFoundError,
+            KeyError,
+            ValueError,
+            RuntimeError,  # Encrypted ZIP file
+            SyntaxError,  # XML that is not valid
+            zipfile.BadZipFile,
+            zlib.error,
+        ) as error:
+            raise ValueError(
+                f"'{path}' cannot be read as a DOCX file: {error}"
+            ) from error
+        return document
 
     paths = _check_input_files(input_files)
     orientation_flags = _coerce_landscape_flags(landscape, len(paths))
