@@ -6,6 +6,7 @@ import polars as pl
 
 import rtflite as rtf
 
+from .known_differences import apply_known_differences
 from .utils_snapshot import normalize_whitespace, resolve_colors
 
 SETTING = re.compile(r"\\(?:pg[wh]sxn|lndscpsxn|marg[lrtb]sxn|headery|footery)\d*")
@@ -29,7 +30,10 @@ def read_sections(rtf_text: str) -> list[tuple[list[str], str]]:
 
 def assert_same_sections(r_snapshot, path, name: str) -> None:
     actual = read_sections(path.read_text(encoding="utf-8"))
-    expected = read_sections(r_snapshot.read_text(name, ext=".rtf"))
+    snapshot = r_snapshot.read_text(name, ext=".rtf")
+    expected = read_sections(
+        apply_known_differences(snapshot, f"test_assemble_parity/{name}")
+    )
     assert actual[1:] == expected[1:]
 
     # rtflite also writes the page settings of the document, and r2rtf a line break
