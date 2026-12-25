@@ -50,7 +50,7 @@ class _Table(NamedTuple):
 class UnifiedRTFEncoder(EncodingStrategy):
     """Unified RTF Encoder using the strategy pattern for pagination and rendering."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.encoding_service = RTFEncodingService()
         self.document_service = RTFDocumentService()
         self.figure_service = RTFFigureService()

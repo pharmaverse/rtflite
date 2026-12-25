@@ -10,7 +10,7 @@ from ..services.document_service import RTFDocumentService
 class PageRenderer:
     """Renders the rows of a table on a page into RTF string chunks."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.encoding_service = RTFEncodingService()
         self.document_service = RTFDocumentService()
 

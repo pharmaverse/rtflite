@@ -21,8 +21,10 @@ from pydantic_core import CoreSchema
 
 from rtflite.core.constants import RTFConstants
 from rtflite.dataframe import is_data_frame, to_polars
+
+# The documentation uses `rtf.attributes.BORDER_CODES`
+from rtflite.row import BORDER_CODES as BORDER_CODES
 from rtflite.row import (
-    BORDER_CODES,
     BORDER_STYLE_ALIASES,
     FORMAT_CODES,
     ROW_JUSTIFICATION_CODES,
@@ -219,7 +221,10 @@ class RTFComponent(BaseModel):
     assignment has the result of the same value in the constructor.
 
     Each component defines `__init__()` again. Type checkers would use the types of the
-    fields otherwise, which are the types after the conversion of a single value.
+    fields otherwise, which are the types after the conversion of a single value. For an
+    assignment, they still use these types, so `body.text_format = "b"` is an error of
+    the type checker. Pydantic and the API reference need the types of the fields. A
+    subclass in the program of a user needs its own `__init__()` for this as well.
     """
 
     model_config = ConfigDict(
@@ -365,6 +370,9 @@ class TextAttributes(RTFComponent):
     text_convert: BooleanValues | None = Field(
         default=[True], description="Convert LaTeX commands to Unicode characters"
     )
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
     @classmethod
     def _normalize_shape(cls, v: Any) -> Any:
@@ -608,6 +616,9 @@ class CellAttributes(TextAttributes):
         ),
     )
 
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
+
     @classmethod
     def _normalize_shape(cls, v: Any) -> Any:
         return _to_nested_list(v)
@@ -777,6 +788,9 @@ class TableAttributes(CellAttributes):
     border_color_last: list[list[str]] = Field(
         default=[[""]], description="Bottom border color of the last row on each page"
     )
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
     @field_validator(
         "border_first",

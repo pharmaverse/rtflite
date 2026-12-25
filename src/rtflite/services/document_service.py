@@ -8,7 +8,7 @@ from ..core.constants import RTFConstants
 class RTFDocumentService:
     """Service for handling RTF document operations including pagination and layout."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         from .encoding_service import RTFEncodingService
 
         self.encoding_service = RTFEncodingService()

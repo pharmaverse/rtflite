@@ -22,7 +22,7 @@ class TextConversionService:
     error handling and logging capabilities.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the text conversion service."""
         self.converter = TextConverter()
         self.symbol_mapper = LaTeXSymbolMapper()

@@ -10,6 +10,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from math import isfinite
 from pathlib import Path
+from typing import overload
 
 from .dictionary.libreoffice import DEFAULT_PATHS, MIN_VERSION
 from .paths import expand_user
@@ -251,6 +252,22 @@ class LibreOfficeConverter:
                 f"version {MIN_VERSION}."
             )
 
+    @overload
+    def convert(  # type: ignore[overload-overlap]
+        self,
+        input_files: str | Path,
+        output_dir: str | Path,
+        format: str = "pdf",
+        overwrite: bool = False,
+    ) -> Path: ...
+    @overload
+    def convert(
+        self,
+        input_files: Sequence[str | Path],
+        output_dir: str | Path,
+        format: str = "pdf",
+        overwrite: bool = False,
+    ) -> Sequence[Path]: ...
     def convert(
         self,
         input_files: str | Path | Sequence[str | Path],

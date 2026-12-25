@@ -3,12 +3,11 @@ import pytest
 from PIL import ImageFont
 
 import rtflite as rtf
+from rtflite.fonts_mapping import FontName, FontNumber
 from rtflite.pagination.core import count_text_lines
 from rtflite.strwidth import (
     RTF_FONT_NAMES,
     RTF_FONT_NUMBERS,
-    FontName,
-    FontNumber,
     get_line_count,
     get_string_width,
 )

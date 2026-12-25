@@ -57,6 +57,15 @@ Before you update existing programs:
   `border_color_last` of `RTFPage`, like in r2rtf (#320).
 - `write_html()` writes one HTML file with the figures inside. Before, each figure was
   a separate file next to the HTML file (#301).
+- Type checkers, such as mypy, use the type annotations of rtflite. The arguments of the
+  components accept all forms of values. If you assign a value to a component, type
+  checkers only accept the type in the API reference, for example
+  `body.text_format = ["b"]`, and report the short form `"b"`. Both work when the program
+  runs. mypy needs decimal numbers in a list of sizes or spaces, such as
+  `body.text_font_size = [9.0]`. The constructor of your own subclass of a component also
+  has the types in the API reference, unless it defines `__init__(self, **data: Any)`.
+  The result of `LibreOfficeConverter.convert()` is a `Path` for one file, and a
+  sequence of them for a list of files.
 
 ### Breaking changes
 
@@ -437,6 +446,7 @@ These changes match the output of r2rtf for the same arguments.
   requests (#353).
 - All tests that need an optional package fail in CI if it is not installed (#381).
 - The comparison with r2rtf includes the spaces at the start and end of lines (#380).
+- Check with mypy that the type annotations accept the documented forms of values.
 
 ## rtflite 2.6.0
 
