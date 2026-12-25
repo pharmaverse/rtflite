@@ -118,6 +118,30 @@ class TestRowsPerPage:
         df = pl.DataFrame({"x": ["1\n2\n3"] * 26})
         assert count_rows(df=df) == [14, 14]
 
+    @pytest.mark.parametrize("convert", [True, False])
+    def test_carriage_returns_are_line_breaks(self, convert):
+        def encode(line_end: str) -> str:
+            text = f"first{line_end}second"
+            attributes: dict[str, Any] = {"text": text, "text_convert": convert}
+            return rtf.RTFDocument(
+                df=pl.DataFrame({"g": text, "s": text, "a": [text] * 40}),
+                rtf_page=rtf.RTFPage(nrow=24, page_footnote="all", page_source="all"),
+                rtf_page_header=rtf.RTFPageHeader(**attributes),
+                rtf_page_footer=rtf.RTFPageFooter(**attributes),
+                rtf_title=rtf.RTFTitle(**attributes),
+                rtf_subline=rtf.RTFSubline(**attributes),
+                rtf_column_header=rtf.RTFColumnHeader(**attributes),
+                rtf_body=rtf.RTFBody(page_by="g", subline_by="s", text_convert=convert),
+                rtf_footnote=rtf.RTFFootnote(**attributes),
+                rtf_source=rtf.RTFSource(**attributes),
+            ).rtf_encode()
+
+        output = encode("\r")
+        assert "\r" not in output
+        assert output == encode("\n")
+        n_pages = 1 + len(re.findall(r"\\page(?![a-z])", output))
+        assert n_pages == (9 if convert else 3)
+
     def test_cell_nrow_replaces_the_estimate(self):
         df = pl.DataFrame({"x": ["1\n2\n3"] * 26})
         assert count_rows(df=df, rtf_body=rtf.RTFBody(cell_nrow=1)) == [27]

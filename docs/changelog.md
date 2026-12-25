@@ -263,7 +263,10 @@ These changes match the output of r2rtf for the same arguments.
   only `.53`, because they read `-0` as a part of the control word. `\super0` and `\sub0`
   do not change, because some programs switch the format off (#398).
 - A line break between two words is displayed as a space with `text_convert=False`. Before,
-  the words were joined (#397).
+  the words were joined. A carriage return (`"\r"`) without a line feed joined two words as
+  well, as in `"Headache\rNausea"`, and is a line break now. Other carriage returns do not
+  change, for example at the end of a text, next to a space, or directly after a control
+  word (#397).
 - LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
   is one character or command. Before, the accent was missing (#400).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of

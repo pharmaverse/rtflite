@@ -151,6 +151,88 @@ class TestEscaping:
     def test_line_break_without_conversion(self, text, expected):
         assert encode_text(text, convert=False) == (expected or text)
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "Headache\rNausea",
+            "a\r\rb",
+            "\u00e9\r\u00e9",
+            "1\r-1",
+            "{1}\r{2}",
+            "\\{\ra\r\\}",
+            # Commands, paths, page numbers, and characters are text
+            "\\alpha\r\\beta",
+            "C:\\data\r\\\\line\rb",
+            "\\totalpage\r\\pagenumber\rb",
+            "\\line10\rmg",
+            "\\uc1\\u8805*\r\\uc1\\u8805*",
+            "a\r\\bullet b",
+            "a\r\\ldblquote b",
+            # Groups with a format
+            "{^a}\rb\r{_c}",
+            rtf.rich_text("{.strong a}\r{.emph b}\rc"),
+            rtf.rich_text("a\r{.red b}", theme={".red": {"color": "red"}}),
+            "{\\field{\\*\\fldinst PAGE}}\rb",
+            "{\\b a }\rb",
+            # Formats without a group
+            "a\r\\i b\\i0",
+            "10\r\\super 9\\nosupersub /L",
+            "a\r\\b0\\fs18 b",
+            # Braces that are displayed
+            "{ a }\rb",
+            "a\r{ b }",
+            "\\{ a \\}\r\\{ b \\}",
+        ],
+    )
+    def test_carriage_return_between_two_words(self, text):
+        """The words would be joined without a line break."""
+        # Several carriage returns are one line end, for example "\r\r\n"
+        expected = re.sub("\r+", "\n", text)
+        for convert, line_break in ((True, "\\line "), (False, " ")):
+            encoded = encode_text(text, convert)
+            assert encoded == encode_text(expected, convert)
+            assert "\r" not in encoded
+            assert line_break in encoded
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "\r",
+            "a\r",
+            "\ra",
+            "a\r b",
+            "a \rb",
+            "a\t\r\rb",
+            # Directly after a control word, which they end, and before one
+            "x\\line\ry",
+            "x\r\\line y",
+            "\\b\ra",
+            "\\fs18\ra\\u945\rb",
+            # Before a format without text
+            "\\b a\r\\b0",
+            "{\\b a\r\\b0}",
+            "a\r\\b  b",
+            # At the start and end of a group
+            "10{\r\\super 9\r}",
+            "a\r{\\b  b}",
+            # RTF code of paragraphs, fields, and pictures
+            "\\pard\\ql\r{\\b a}\\par\r{\\pard\\qc b\\par}\r{\\pard c\r\\par\r}\r",
+            "{\\field\r{\\*\\fldinst\r{\\b PAGE\r1}\r}\r{\\fldrslt\r1}\r}\r",
+            '{\\field{\\fldinst HYPERLINK\r"a"}\r{\\fldrslt b}}',
+            "a\r{\\pict\\pngblip\\picw9\r89\r50}\rb",
+            "{\\*\\shppict\r{\\pict\\pngblip 89\r50}}\r",
+        ],
+    )
+    def test_other_carriage_returns(self, text):
+        """No word is before or after them, or they end a control word."""
+        assert encode_text(text) == text
+        assert encode_text(text, convert=False) == text
+
+    @pytest.mark.parametrize("text", ["a\r\nb", "a\r\r\nb", "a\n\rb"])
+    def test_carriage_return_next_to_a_line_feed(self, text):
+        assert encode_text(text) == text.replace("\n", "\\line ")
+        assert encode_text(text, convert=False) == "a b"
+
     def test_literal_text_in_table(self):
         """The values of issue #231 are displayed in every component."""
         for text in ("BMI }25", "set {1,2", "path C:\\data\\adam"):

@@ -298,6 +298,15 @@ def test_line_breaks(line_break):
     assert get_line_count(f"a{line_break}2{line_break}3", width=5) == 3
 
 
+def test_carriage_returns():
+    """A carriage return between two words is a line break, and others have no width."""
+    assert get_string_width("longest\r1") == get_string_width("longest")
+    assert get_string_width("a\r b\r") == get_string_width("a b")
+    title = rtf.RTFTitle()
+    assert title.calculate_lines("a\rb", available_width=5) == 2
+    assert title.calculate_lines("a\r", available_width=5) == 1
+
+
 def test_line_break_at_the_end_of_a_group():
     assert get_line_count(r"{\b a\line}b", width=5) == 2
     assert get_line_count(r"{\b a\\line}b", width=5) == 1

@@ -16,7 +16,7 @@ from ..attributes import TableAttributes, lookup_value
 from ..core.constants import RTFConstants
 from ..services.grouping_service import NO_LABEL, get_group_starts, get_label_rows
 from ..strwidth import FREE_WIDTH, get_line_count, measure_lines
-from ..text_conversion import convert_text
+from ..text_conversion import convert_text, replace_carriage_returns
 
 # Width that is not available for text in inches, on both sides together
 _PADDING = 0.2
@@ -576,7 +576,7 @@ def _count_row_lines(
 
 def _get_text(value: Any, convert: bool) -> str:
     """Get the text of a value with the line breaks and symbols that are displayed."""
-    text = "" if value is None else str(value)
+    text = "" if value is None else replace_carriage_returns(str(value))
     if not convert:
         return text.replace("\n", " ")
     return (convert_text(text) or "") if "\\" in text else text

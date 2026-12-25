@@ -38,6 +38,7 @@ from rtflite.row import (
     Utils,
 )
 from rtflite.strwidth import measure_lines
+from rtflite.text_conversion import replace_carriage_returns
 
 
 def _to_nested_list(v):
@@ -550,6 +551,7 @@ class TextAttributes(RTFComponent):
         # Simple approximation: divide the width of each line by the available
         # width and round up
         text_format = lookup_value(self.text_format, row_idx, col_idx) or ""
+        text = replace_carriage_returns(text)
         lines = measure_lines(text, font, font_size, text_format)
         return sum(max(1, math.ceil(width / available_width)) for _, width in lines)
 
