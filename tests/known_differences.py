@@ -21,13 +21,6 @@ class KnownDifference(NamedTuple):
 
 KNOWN_DIFFERENCES = [
     KnownDifference(
-        "r2rtf writes the family of Cambria as in earlier versions, which is not valid",
-        snapshots="*/*",
-        r2rtf=r"(?<=\\f7)\\ffroman(?=\\fcharset1\\fprq2 Cambria;)",
-        rtflite=r"\\froman",
-        issue=279,
-    ),
-    KnownDifference(
         "r2rtf repeats the page setup for each table of a page",
         snapshots="test_pagination_parity/several_tables*",
         r2rtf=r"(?<=\\row\\pard\n)\\paperw.*\n\\margl.*\n",
