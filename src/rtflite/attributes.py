@@ -580,7 +580,13 @@ class CellAttributes(TextAttributes):
         default=[[15]], description="Border width in twips"
     )
     cell_height: list[list[PositiveFloat]] = Field(
-        default=[[0.15]], description="Cell height in inches"
+        default=[[0.15]],
+        description=(
+            "Space between the text of neighboring cells in inches, with one half on "
+            "each side of a cell. It is not the height of the row, which is defined by "
+            "its text. Use `text_space_before` and `text_space_after` for higher rows, "
+            "and `cell_nrow`, because page breaks do not count this space"
+        ),
     )
     cell_justification: list[list[str]] = Field(
         default=[["c"]],

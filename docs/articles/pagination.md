@@ -14,7 +14,7 @@ rtflite divides long tables into pages. Each page has its own title, column head
 
 If the last page has no space for the footnote or source, up to three rows are moved to a new page. An `nrow` without space for one row is an error.
 
-All text can have several lines, because it has line breaks or because it is long. rtflite estimates the number of lines from the width of the text with the font, font size, format, and indentation, also of parts formatted with `rich_text()`. A line ends at a space, and a word that is wider than its cell, such as an identifier, is divided. Use `cell_nrow` of `RTFBody`, `RTFColumnHeader`, `RTFFootnote`, or `RTFSource` to define the number of lines if the estimate is wrong.
+All text can have several lines, because it has line breaks or because it is long. rtflite estimates the number of lines from the width of the text with the font, font size, format, and indentation, also of parts formatted with `rich_text()`, and from the width of the cell without `cell_height`, the space between the text of neighboring cells. A line ends at a space, and a word that is wider than its cell, such as an identifier, is divided. Use `cell_nrow` of `RTFBody`, `RTFColumnHeader`, `RTFFootnote`, or `RTFSource` to define the number of lines if the estimate is wrong. The space of `text_space_before` and `text_space_after` is not counted, so also use `cell_nrow` if it is much larger than the default.
 
 The width is measured with fonts that are included in rtflite and have the same metrics as the fonts of the document. Bold and italic text in Calibri, Georgia, and Cambria is measured like regular text. The fonts do not have all characters. Wide characters, such as Chinese, Japanese, and Korean ones, full-width forms, and emoji, are as wide as the font size, and half-width forms have half of this width. Other characters that the font does not have, such as some mathematical symbols, have the width of the letter n. A line of text can break before and after East Asian characters. The real width depends on the font that a program uses for these characters.
 
@@ -50,7 +50,7 @@ doc = rtf.RTFDocument(
 doc.write_rtf("rows-per-page.rtf")  # 3 pages: 30 rows, 35 rows, and 35 rows
 ```
 
-Labels of groups are not counted. A page also ends at the end of a `subline_by` group, and of a `page_by` group with `new_page=True`. There is a warning if a page has more lines than `nrow`. The argument is not available for a list of data frames.
+Labels of groups are not counted. A page also ends at the end of a `subline_by` group, and of a `page_by` group with `new_page=True`. There is a warning if a page has more lines than `nrow`. In a list of data frames, the argument can only be used if one table is displayed. Tables without rows and column header are not displayed.
 
 ## Groups
 

@@ -45,7 +45,8 @@ Before you update existing programs:
 - Footnotes and sources do not need `as_table=False` in documents with figures (#249).
 - Export `rtf_read_figure()` (#249).
 - Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
-  example `rows_per_page=[5, 6]` (#316).
+  example `rows_per_page=[5, 6]` (#316). In a list of tables, only one table can be
+  displayed. Tables without rows and column header do not count (#406).
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect (#297).
 - `get_string_width()` has the argument `text_format` for the width of bold and italic
@@ -85,6 +86,10 @@ output that was not as requested.
   than once. The rows of each `page_by` and `subline_by` group must be together, and
   their values cannot be missing. Use `"-----"` for `page_by` groups without a label. At
   least one column of the table must be in none of `page_by` and `subline_by` (#242).
+- NaN is a missing value for `page_by`, `subline_by`, and `group_by`, and numbers with the
+  same text, such as `0.3` and `0.1 + 0.2`, are the same value. If other values are between
+  them, this is an error for `group_by` too, because the rows of a group must be together
+  (#406, #408).
 - `assemble_rtf()` without input files is an error. Before, it did nothing (#238).
 - `RTFPage(nrow=...)` without space for one row of the table is an error. Before,
   pages had more lines than `nrow` (#314). The same applies to a table without rows if the
@@ -159,6 +164,9 @@ These changes match the output of r2rtf for the same arguments.
 - Line breaks and long text are counted in all text, such as column headers, titles,
   footnotes, and labels. Line breaks that are not displayed because of
   `text_convert=False` are not counted (#315).
+- `cell_height` is the space between the text of neighboring cells, and not the height of a
+  row. Values larger than 0.15, the default, leave less space for the text, so page breaks
+  can change. Before, a table could have more pages than planned (#409).
 - The values `"-----"` and `""` of a `subline_by` column are displayed. `"-----"` only
   has a special meaning for `page_by` (#317).
 - A `page_by` group with the label `"-----"` uses no line of the page (#295).
@@ -263,6 +271,8 @@ These changes match the output of r2rtf for the same arguments.
   `page_by` group, and can be repeated in different groups. Fix missing values, which
   were part of the group above, and nested `page_by` labels that were not displayed
   after a `"-----"` value (#242).
+- Values of `page_by`, `subline_by`, and `group_by` that are displayed as the same text,
+  such as `0.3` and `0.1 + 0.2`, are in the same group, like in r2rtf (#406).
 - Fix `RTFPage(border_first="")`, which did not remove the border, tables without
   rows, which had no border at the end, and the page setup after the first page,
   which had a different size and no landscape orientation (#247).
@@ -295,8 +305,9 @@ These changes match the output of r2rtf for the same arguments.
   font family of Cambria in the font table (#246).
 - Fix pandas DataFrames, pyarrow Tables, and polars LazyFrames being rejected as
   input. Other data frames supported by narwhals work as well (#227).
-- Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first body row now
-  has the top border of the table when there is no column header (#228).
+- Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first row of the table,
+  which can be a `page_by` label, now has the top border of the table when there is no
+  column header (#228, #410).
 - `write_docx()`, `write_html()`, and `write_pdf()` raise `IsADirectoryError` if the
   path is an existing directory, like `write_rtf()`. Before, they wrote a file into the
   directory (#323). A path such as `"new/"` is an error as well (#363).

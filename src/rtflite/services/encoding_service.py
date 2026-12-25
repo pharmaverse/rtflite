@@ -32,6 +32,7 @@ class RTFEncodingService:
         rtf_body_attrs=None,
         col_idx: int = 0,
         row_idx: int = 0,
+        borders: Mapping[str, str] | None = None,
     ) -> Sequence[str]:
         """Generate a spanning table row (single cell spanning full width).
 
@@ -44,12 +45,15 @@ class RTFEncodingService:
             rtf_body_attrs: RTFBody attributes for styling (optional)
             col_idx: Column index to inherit attributes from (default: 0)
             row_idx: Row index to inherit attributes from (default: 0)
+            borders: Border attributes of the page, instead of those of the body
 
         Returns:
             List of RTF strings for the spanning row
         """
 
         def get_attr(attr_name, default_val):
+            if borders and attr_name in borders:
+                return borders[attr_name]
             if rtf_body_attrs is None:
                 return default_val
             val = getattr(rtf_body_attrs, attr_name, None)

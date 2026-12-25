@@ -37,7 +37,7 @@ from .input import (
     RTFTitle,
 )
 from .paths import get_output_path
-from .resolve import resolve_document
+from .resolve import find_displayed_tables, resolve_document
 from .text_conversion import replace_page_fields
 
 # Components that every document has, so that None is the default component
@@ -297,9 +297,13 @@ class RTFDocument(BaseModel):
                     f"length ({len(self.df)})"
                 )
 
-            if len(self.df) > 1 and any(body.rows_per_page for body in self.rtf_body):
+            displayed = find_displayed_tables(self)
+            if len(displayed) > 1 and any(
+                self.rtf_body[i].rows_per_page for i in displayed
+            ):
                 raise ValueError(
-                    "`rows_per_page` of RTFBody is not supported in a list of tables"
+                    "`rows_per_page` of RTFBody is not supported in a list with more "
+                    "than one table that is displayed"
                 )
 
             # Per-section column validation

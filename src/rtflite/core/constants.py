@@ -26,7 +26,7 @@ class RTFConstants:
     """Default border width in twips."""
 
     DEFAULT_CELL_HEIGHT: Final[float] = 0.15
-    """Default cell height in inches."""
+    """Default space between the text of neighboring cells in inches."""
 
     DEFAULT_SPACE_BEFORE: Final[int] = 15
     """Default space before a paragraph in twips."""

@@ -3,6 +3,8 @@
 Direct unit tests for the GroupingService to ensure proper coverage tracking.
 """
 
+import math
+
 import polars as pl
 import pytest
 
@@ -112,6 +114,20 @@ class TestGroupingService:
 
         with pytest.raises(ValueError, match="not properly grouped"):
             self.service.validate_data_sorting(df, group_by=["Group"])
+
+    @pytest.mark.parametrize(
+        ("values", "text"),
+        [
+            ([54.0, math.nan, 81.0, math.nan], "g is missing"),
+            ([54.0, None, 81.0, None], "g is missing"),
+            ([0.3, 0.4, 0.1 + 0.2], "g='0.3'"),
+        ],
+    )
+    def test_validate_data_sorting_same_text(self, values, text):
+        """The text of the values defines the groups (#406, #408)."""
+        df = pl.DataFrame({"g": values})
+        with pytest.raises(ValueError, match=rf"earlier group \({text}\)"):
+            self.service.validate_data_sorting(df, group_by=["g"])
 
     def test_validate_data_sorting_missing_column(self):
         """Test validation fails for missing columns."""

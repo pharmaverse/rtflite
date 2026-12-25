@@ -13,11 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..attributes import TableAttributes, lookup_value
 from ..core.constants import RTFConstants
 from ..services.grouping_service import NO_LABEL, get_group_starts, get_label_rows
-from ..strwidth import get_line_count, measure_lines
+from ..strwidth import FREE_WIDTH, get_line_count, measure_lines
 from ..text_conversion import convert_text
 
-# Space between the borders and the text of a cell in inches, on both sides together
-_CELL_PADDING = 0.2
+# Width that is not available for text in inches, on both sides together
+_PADDING = 0.2
 
 # Name of the lines that are reserved for labels at the top of a page
 PAGE_BY_LABELS = "page_by labels"
@@ -477,6 +477,19 @@ def _get_attribute(
     return default if value is None else value
 
 
+def _get_text_width(width: float, indent: float, cell_height: float | None) -> float:
+    """Get the width of a cell that is available for its text in inches.
+
+    `cell_height` is the space between the text of neighboring cells. If the cell is not
+    wider than this space, the width is calculated without it.
+    """
+    padding = (cell_height or 0) + FREE_WIDTH
+    text_width = width - padding - indent
+    if padding > _PADDING and text_width + FREE_WIDTH > 1e-6:
+        return max(text_width, 0.01)
+    return width - _PADDING - indent
+
+
 def _count_cell_lines(
     value: Any,
     width: float,
@@ -525,7 +538,11 @@ def _count_row_lines(
         indent = get("text_indent_left", column=column) + get(
             "text_indent_right", column=column
         )
-        space = width - _CELL_PADDING - indent / RTFConstants.TWIPS_PER_INCH
+        space = _get_text_width(
+            width,
+            indent / RTFConstants.TWIPS_PER_INCH,
+            get("cell_height", column=column),
+        )
         n_lines = max(
             n_lines,
             _count_cell_lines(value, space, attributes, row, column, font_size),
@@ -574,14 +591,17 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
             / RTFConstants.TWIPS_PER_INCH
             for name in ("first", "left", "right")
         )
-        space = width - _CELL_PADDING
+        if getattr(component, "as_table", False):
+            space = _get_text_width(
+                width, left + right, lookup_value(component.cell_height, i)
+            )
+            n_lines += get_line_count(
+                text, space, font, font_size, first, text_format or ""
+            )
+            continue
+        space = width - _PADDING
         if hasattr(component, "as_table"):
             space -= left + right
-            if component.as_table:
-                n_lines += get_line_count(
-                    text, space, font, font_size, first, text_format or ""
-                )
-                continue
             if lookup_value(component.text_justification, i) in ("l", "r"):
                 space -= indent
         n_lines += sum(
@@ -626,7 +646,7 @@ def count_subline_by_lines(
             sum(
                 _count_cell_lines(
                     df[row, name],
-                    width - _CELL_PADDING,
+                    width - _PADDING,
                     attributes,
                     row,
                     df.columns.index(name),

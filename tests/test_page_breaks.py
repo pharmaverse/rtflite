@@ -9,6 +9,12 @@ import polars as pl
 import pytest
 
 import rtflite as rtf
+from rtflite.pagination.core import (
+    PageBreakCalculator,
+    RTFPagination,
+    count_header_lines,
+    count_text_lines,
+)
 from rtflite.strwidth import get_string_width
 
 HEADER = rtf.RTFColumnHeader(text=["ID", "X"])
@@ -150,6 +156,44 @@ class TestRowsPerPage:
         )
         # The header is a row on each page
         assert [n - 1 for n in rows] == expected
+
+    @pytest.mark.parametrize(
+        ("cell_height", "expected"),
+        [
+            (0.05, [1] * 6),
+            # Values up to the default of 0.15 have the same number of lines
+            ((0.05, 0.15, 0.2, 0.3, 0.35, 0.8), [1, 1, 1, 1, 2, 3]),
+            (0.35, [2] * 6),
+            # A cell not wider than cell_height has the lines of the default value
+            ((1.3, 1.35, 1.4, 1.5, 5, 0.15), [12, 12, 1, 1, 1, 1]),
+        ],
+    )
+    def test_cell_height_is_space_without_text(self, cell_height, expected):
+        """In 9 point Courier New, the text has 1.05 inches. The cell has 1.4 inches."""
+        df = pl.DataFrame({"x": ["aaaa bbbb cccc"] * 6})
+        body = rtf.RTFBody(text_font=9, cell_height=cell_height)
+        lines = PageBreakCalculator(
+            pagination=RTFPagination(
+                page_width=8.5, page_height=11, margin=[1] * 6, nrow=40, orientation=""
+            )
+        ).calculate_content_rows(df, [1.4], body)
+        assert lines == expected
+
+    @pytest.mark.parametrize(("cell_height", "lines"), [(0.15, 1), (0.35, 2)])
+    def test_cell_height_of_components(self, cell_height, lines):
+        text = "aaaa bbbb cccc"
+        attributes: dict[str, Any] = {"text_font": 9, "cell_height": cell_height}
+        header = rtf.RTFColumnHeader(text=[text], **attributes)
+        assert count_header_lines(header, 1.4) == lines
+        for component in (rtf.RTFFootnote, rtf.RTFSource):
+            in_table = component(text=text, as_table=True, **attributes)
+            assert count_text_lines(in_table, 1.4) == lines
+            in_table = component(
+                text=[text] * 2, as_table=True, text_font=9, cell_height=[0.15, 0.35]
+            )
+            assert count_text_lines(in_table, 1.4) == 3
+            paragraph = component(text=text, as_table=False, **attributes)
+            assert count_text_lines(paragraph, 1.4) == 1
 
     def test_cell_nrow_is_not_used_for_labels(self):
         document = rtf.RTFDocument(
@@ -392,6 +436,34 @@ class TestFixedRowsPerPage:
                 df=[numbers(3), numbers(3)],
                 rtf_body=[rtf.RTFBody(), rtf.RTFBody(rows_per_page=2)],
             )
+
+    def test_list_with_one_table_that_is_displayed(self):
+        """Like in r2rtf, a table without rows and column header is not displayed."""
+
+        def encode(tables, bodies, **kwargs):
+            document = rtf.RTFDocument(
+                df=tables, rtf_body=[rtf.RTFBody(**body) for body in bodies], **kwargs
+            )
+            return document.rtf_encode()
+
+        empty, table = numbers(0), numbers(3)
+        fixed = {"rows_per_page": [2, 1]}
+        expected = encode([table], [fixed])
+        assert expected.count("\\page{") == 1
+        for body in ({"as_colheader": False}, {"as_colheader": False, **fixed}):
+            assert encode([empty, table], [body, fixed]) == expected
+            assert encode([table, empty], [fixed, body]) == expected
+        headers = [[None], [rtf.RTFColumnHeader()]]
+        output = encode([empty, table], [{}, fixed], rtf_column_header=headers)
+        assert output == expected
+
+        # The number of rows of a table that is not displayed has no effect
+        bodies = [{"as_colheader": False, **fixed}, {}, {}]
+        assert encode([empty, table, table], bodies) == encode([table] * 2, [{}, {}])
+
+        # A table without rows is displayed if it has a column header
+        with pytest.raises(ValueError, match="`rows_per_page` of RTFBody is not supp"):
+            encode([empty, table], [{}, fixed])
 
 
 class TestSeveralTables:
@@ -675,10 +747,43 @@ class TestGroups:
 
     @pytest.mark.parametrize("name", ["page_by", "subline_by"])
     def test_missing_value_has_no_label(self, name):
-        with pytest.raises(ValueError, match="'g' has missing values"):
-            self.groups(["G1", None, "G2"], **{name: "g"})
-        with pytest.raises(ValueError, match="'g' has missing values"):
-            self.groups(["G1", None, "G1", "G2"], **{name: "g"})
+        nan = float("nan")
+        for values in (
+            ["G1", None, "G2"],
+            ["G1", None, "G1", "G2"],
+            [1.0, 1.0, nan, nan],
+            [nan, 1.0, nan],
+        ):
+            message = f"`{name}` column 'g' has missing values"
+            with pytest.raises(ValueError, match=message):
+                self.groups(values, **{name: "g"})
+
+    def test_nan_is_a_missing_value_of_group_by(self):
+        nan = float("nan")
+        labels = self.groups([1.5, 1.5, nan, None, nan, 2.0], group_by="g")
+        assert labels == [["1.5", "", "", "", "", "2"]]
+        with pytest.raises(ValueError, match=r"Row 3 .* \(g is missing\)"):
+            self.groups([nan, 1.0, None], group_by="g")
+
+    @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
+    def test_values_with_the_same_text_are_a_group(self, name):
+        """Like in r2rtf, a group has the values that are displayed in the same way."""
+        groups = {
+            "page_by": [["0.3", "1", "2", "3", "0.4", "4"]],
+            "subline_by": [["1", "2", "3"], ["4"]],
+            "group_by": [["0.3", "", "", "0.4"]],
+        }
+        assert self.groups([0.3, 0.1 + 0.2, 0.3, 0.4], **{name: "g"}) == groups[name]
+        # These values have a different text
+        labels = self.groups(["0.3", "0.30", "0.3 ", "0.4"], group_by="g")
+        assert labels == [["0.3", "0.30", "0.3 ", "0.4"]]
+        with pytest.raises(ValueError, match=r"Row 3 .* \(g='0.3'\)"):
+            self.groups([0.3, 0.30000000001, 0.1 + 0.2], **{name: "g"})
+
+    def test_first_row_with_values_with_the_same_text(self):
+        values = [0.3, 0.1 + 0.2, 0.4, 0.4]
+        labels = self.groups(values, page_by="g", pageby_row="first_row")
+        assert labels == [["1", "2", "3", "4"]]
 
     @pytest.mark.parametrize("name", ["page_by", "subline_by", "group_by"])
     def test_column_is_named_twice(self, name):
@@ -692,6 +797,38 @@ class TestGroups:
     def test_rows_of_group_are_not_together(self, name):
         with pytest.raises(ValueError, match="not properly grouped by 'g'. Row 3"):
             self.groups(["G1", "G2", "G1", "G2"], **{name: "g"})
+
+    @pytest.mark.parametrize("n_tables", [1, 2])
+    def test_page_border_without_column_header(self, n_tables):
+        """The first row of the document has the border of the page, not its copies."""
+
+        def get_borders(first: str, **kwargs) -> list[tuple[str, str]]:
+            df = pl.DataFrame({"g": [first] * 4 + ["G2"] * 2, "id": range(1, 7)})
+            output = rtf.RTFDocument(
+                df=[df] * n_tables,
+                rtf_page=rtf.RTFPage(nrow=5 if n_tables == 1 else 40),
+                rtf_body=[
+                    rtf.RTFBody(page_by="g", as_colheader=False, **kwargs)
+                    for _ in range(n_tables)
+                ],
+            ).rtf_encode()
+            return [
+                (
+                    re.findall(r"\{\\f0 ([^}]*)\}", row)[0],
+                    re.findall(r"\\clbrdrt(?:\\(brdr(?!w)[a-z]+))?\\brdrw", row)[0],
+                )
+                for row in output.split("\\trowd")[1:]
+            ]
+
+        borders = get_borders("G1")
+        assert borders[:3] == [("G1", "brdrdb"), ("1", "brdrs"), ("2", "")]
+        # The label on the next page, or in the next table
+        i = borders.index(("G1", "brdrs"))
+        assert borders[i + 1][1] == "brdrs"
+
+        assert get_borders("-----")[:3] == [("1", "brdrdb"), ("2", ""), ("3", "")]
+        borders = get_borders("G1", pageby_row="first_row")
+        assert borders[:3] == [("1", "brdrdb"), ("2", ""), ("3", "")]
 
     def test_groups_without_label(self):
         labels = self.groups(["-----", "G1", "-----", "G2"], page_by="g")

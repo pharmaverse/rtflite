@@ -277,7 +277,7 @@ class Row(BaseModel):
 
     row_cells: Sequence[Cell] = Field(..., description="List of cells in the row")
     justification: str = Field(default="c", description="Row justification (l, c, r)")
-    height: float = Field(default=0.15, description="Row height")
+    height: float = Field(default=0.15, description="Space between cells")
 
     def _as_rtf(self) -> MutableSequence[str]:
         """Format a row of cells in RTF.
