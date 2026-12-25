@@ -465,12 +465,37 @@ class TestAssembleRtf:
         assert assemble_rtf(str(file), str(output)) == output
         assert "Title 1" in output.read_text()
 
-    @pytest.mark.parametrize("content", ["", "text", "{\\rtf1 text", "{\\rtf1 a}}"])
+    @pytest.mark.parametrize(
+        "content",
+        [
+            "",
+            "text",
+            "{\\rtf1 text",
+            "{\\rtf1 a\\}",
+            "{\\rtf1 {a}",
+            "{\\rtf1 a}}",
+            "{\\rtf1 a}{b}",
+            "{\\rtf1 a} \\}",
+            "{\\rtf1 a} \\{",
+        ],
+    )
     def test_file_without_rtf(self, content, tmp_path):
         path = tmp_path / "1.rtf"
         path.write_text(content)
         with pytest.raises(ValueError, match=r"1\.rtf' is not a valid RTF file"):
             assemble_rtf(path, tmp_path / "output.rtf")
+
+    @pytest.mark.parametrize(
+        "text",
+        ["a", "a\\\\", "\\{a", "a\\} b", "{" * 30 + "a" + "}" * 30, "{a} \\{{b}"],
+    )
+    def test_end_of_document(self, text, tmp_path):
+        path = tmp_path / "1.rtf"
+        path.write_text(
+            "{\\rtf1{\\fonttbl{\\f0 Arial;}}\n\\pard " + text + "}\nother text"
+        )
+        output = assemble_rtf(path, tmp_path / "output.rtf").read_text()
+        assert output.endswith(f"\n\\pard {text}\n}}\n")
 
     def assemble_text(self, content: bytes, tmp_path: Path) -> str:
         """Get the output for a file with one cell, which has some RTF code."""

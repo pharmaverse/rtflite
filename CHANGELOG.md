@@ -71,6 +71,10 @@ Before you update existing programs:
   has the types in the API reference, unless it defines `__init__(self, **data: Any)`.
   The result of `LibreOfficeConverter.convert()` is a `Path` for one file, and a
   sequence of them for a list of files.
+- Tables are written faster than with rtflite 2.6.0. In a test, a table with 1,000 rows
+  took 0.3 seconds instead of 0.9, and 0.2 seconds instead of 14 with `page_by` or
+  `subline_by`. `assemble_rtf()` needs more time than before, because it reads the
+  complete files: 0.8 seconds instead of 0.2 for 38 MB.
 
 ### Breaking changes
 

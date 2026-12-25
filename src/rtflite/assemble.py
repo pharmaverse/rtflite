@@ -56,12 +56,8 @@ _COLOR_WORDS = (
     "ulc",
 )
 _CONTROL_WORD = re.compile(r"\\[^a-zA-Z]|\\([a-zA-Z]+)(-?\d+)? ?")
-# Escaped characters are matched too, because `\\\\f1` is a backslash and the text "f1"
-_CONTROLLED = re.compile(
-    r"\\[^a-zA-Z]|\\("
-    + "|".join(["f", "sectd", *_COLOR_WORDS, *_PAGE_SETTINGS])
-    + r")(-?\d+)?(?![a-zA-Z0-9])( ?)"
-)
+# All characters of a file without the braces
+_NO_BRACES = bytes(set(range(256)) - set(b"{}"))
 
 # The type of a section that does not start on the next page. Escaped characters are
 # matched too, and are not replaced
@@ -146,10 +142,11 @@ def assemble_rtf(
         first_section, other_sections = text[:end], text[end:]
         if sections:
             # A word processor can write a type for the start of a file
-            first_section = _SECTION_TYPE.sub(
-                lambda match: "\\sbkpage" if match[0][1:4] == "sbk" else match[0],
-                first_section,
-            )
+            if "\\sbk" in first_section:
+                first_section = _SECTION_TYPE.sub(
+                    lambda match: "\\sbkpage" if match[0][1:4] == "sbk" else match[0],
+                    first_section,
+                )
             first_section = _add_paragraphs_before_table(first_section)
 
         # A section without a page header has the header of the section before it. The
@@ -218,11 +215,42 @@ def _find_group_end(text: str, start: int) -> int:
     raise ValueError("a group has no end")
 
 
+def _find_document_end(text: str) -> int:
+    """Find the position after the group of a document, which has no braces after it."""
+    # Compare all braces at once, which is much faster for a long file than a loop
+    end = text.rfind("}") + 1
+    if text[end - 2] != "\\" and "{" not in text[end:] and _is_group(text):
+        return end
+
+    end = _find_group_end(text, 0)
+    if re.search("[{}]", text[end:]):
+        raise ValueError("there is a brace after the end of the document")
+    return end
+
+
+def _is_group(text: str) -> bool:
+    """Check if the first and the last brace of RTF code are a pair.
+
+    The result is also `False` for code with more than 20 levels of groups.
+    """
+    # Escaped braces are text. The backslashes are first, because `\\\\{` is a displayed
+    # backslash and the start of a group
+    for character in ("\\\\", "\\{", "\\}"):
+        text = text.replace(character, "")
+    braces = text.encode().translate(None, _NO_BRACES)
+    inner = braces[1:-1]
+    for _ in range(20):
+        inner = inner.replace(b"{}", b"")
+    return not inner and braces[:1] + braces[-1:] == b"{}"
+
+
 def _find_control_word(text: str, name: str) -> int:
     """Find a control word, or the end of the text."""
-    for match in _CONTROL_WORD.finditer(text):
-        if match[1] == name:
-            return match.start()
+    # Most files do not have the word, and this is much faster than the pattern
+    if f"\\{name}" in text:
+        for match in re.finditer(rf"\\[^a-zA-Z]|\\{name}(?![a-zA-Z])", text):
+            if match[0] == f"\\{name}":
+                return match.start()
     return len(text)
 
 
@@ -275,12 +303,9 @@ def _read_rtf(path: Path) -> _Rtf:
     try:
         if not text.startswith("{\\rtf"):
             raise ValueError("the file does not start with {\\rtf")
-        if has_control_word(text, r"bin\d"):
+        if "\\bin" in text and has_control_word(text, r"bin\d"):
             raise ValueError("binary data (\\bin) is not supported")
-        end = _find_group_end(text, 0)
-        if re.search("[{}]", text[end:]):
-            raise ValueError("there is a brace after the end of the document")
-        text = text[1 : end - 1]
+        text = text[1 : _find_document_end(text) - 1]
     except ValueError as error:
         raise ValueError(f"'{path}' is not a valid RTF file: {error}") from error
 
@@ -403,7 +428,13 @@ def _update_section(
             number = 0  # The default color, and not a color of another file
         return f"\\{name}{number}{space}"
 
-    return _CONTROLLED.sub(replace, file.text).strip()
+    # Most files of a study have the same fonts, and each cell has the number of a font
+    words = ["sectd", *_COLOR_WORDS, *_PAGE_SETTINGS]
+    if any(number != new_number for number, new_number in font_numbers.items()):
+        words.append("f")
+    # Escaped characters are matched too, because `\\\\cf1` is a backslash and "cf1"
+    pattern = rf"\\[^a-zA-Z]|\\({'|'.join(words)})(-?\d+)?(?![a-zA-Z0-9])( ?)"
+    return re.sub(pattern, replace, file.text).strip()
 
 
 def assemble_docx(
