@@ -71,4 +71,5 @@ the rtflite [Contributor Code of Conduct](https://github.com/pharmaverse/rtflite
 
 ## License
 
-This project is licensed under the terms of the MIT license.
+This project is licensed under the terms of the MIT license. The fonts in
+`src/rtflite/fonts/`, which are a part of the package, have the SIL Open Font License 1.1.
