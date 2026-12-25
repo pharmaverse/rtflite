@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import math
+import sys
 import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from functools import cache, partial
+from types import FrameType
 from typing import Any
 
 import polars as pl
@@ -21,6 +23,9 @@ _PADDING = 0.2
 
 # Name of the lines that are reserved for labels at the top of a page
 PAGE_BY_LABELS = "page_by labels"
+
+# Packages with code that is not the location of a warning
+_INTERNAL_PACKAGES = ("rtflite", "pydantic")
 
 
 class RTFPagination(BaseModel):
@@ -255,12 +260,28 @@ def assign_fixed_pages(
 
 
 def warn_long_pages(pages: Sequence[str], nrow: int) -> None:
-    """Warn that pages defined by the user have too many lines."""
-    warnings.warn(
+    """Warn that pages defined by the user have too many lines.
+
+    The location of the warning is the line of the user's program that encodes the
+    document. The default filter of Python displays the same warning for the same line
+    only once. Without a registry, it is displayed for each document, also in a loop.
+    """
+    frame = sys._getframe(1)
+    while frame.f_back and _get_module(frame).split(".")[0] in _INTERNAL_PACKAGES:
+        frame = frame.f_back
+    warnings.warn_explicit(
         f"Page {', '.join(pages)} defined by `rows_per_page` has more lines than "
         f"`nrow` of `RTFPage` ({nrow})",
-        stacklevel=2,
+        category=UserWarning,
+        filename=frame.f_code.co_filename,
+        lineno=frame.f_lineno,
+        module=_get_module(frame),
     )
+
+
+def _get_module(frame: FrameType) -> str:
+    """Get the name of the module of a frame, like `warnings.warn()`."""
+    return frame.f_globals.get("__name__") or "<string>"
 
 
 def count_page_lines(rows: Sequence[RowLines], pages: Sequence[int]) -> dict[int, int]:

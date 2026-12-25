@@ -46,7 +46,9 @@ Before you update existing programs:
 - Export `rtf_read_figure()` (#249).
 - Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
   example `rows_per_page=[5, 6]` (#316). In a list of tables, only one table can be
-  displayed. Tables without rows and column header do not count (#406).
+  displayed. Tables without rows and column header do not count (#406). Each document
+  with a page that has more lines than `nrow` has a warning, also in a loop. It names the
+  line of your program that writes the document.
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect (#297).
 - `get_string_width()` has the argument `text_format` for the width of bold and italic

@@ -3,10 +3,11 @@
 import re
 import warnings
 from random import Random
-from typing import Any
+from typing import Annotated, Any
 
 import polars as pl
 import pytest
+from pydantic import AfterValidator, TypeAdapter
 
 import rtflite as rtf
 from rtflite.pagination.core import (
@@ -422,6 +423,65 @@ class TestFixedRowsPerPage:
         with pytest.warns(UserWarning, match=message):
             pages = self.pages(rows_per_page=[6, 5, 9], nrow=5)
         assert [len(page) for page in pages] == [6, 5, 9]
+
+    @staticmethod
+    def long_pages(nrow: int = 5) -> rtf.RTFDocument:
+        return rtf.RTFDocument(
+            df=numbers(8),
+            rtf_page=rtf.RTFPage(nrow=nrow),
+            rtf_body=rtf.RTFBody(rows_per_page=8),
+        )
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            "document.rtf_encode()",
+            "document.write_rtf(path)",
+            "document.write_docx(path, converter=converter)",
+            "document.write_html(path, converter=converter)",
+            "document.write_pdf(path, converter=converter)",
+            "rtf.RTFEncodingEngine().encode_document(document)",
+            "adapter.validate_python(document)",  # Pydantic calls rtf_encode()
+        ],
+    )
+    def test_warning_for_each_document(self, call, tmp_path):
+        """The default filter displays the same warning of a line only once."""
+
+        class Converter:
+            def convert(self, input_files, output_dir, **kwargs):
+                return input_files.rename(output_dir / "converted")
+
+        variables = {
+            "rtf": rtf,
+            "documents": [self.long_pages(), self.long_pages()],
+            "path": tmp_path / "file",
+            "converter": Converter(),
+            "adapter": TypeAdapter(
+                Annotated[rtf.RTFDocument, AfterValidator(rtf.RTFDocument.rtf_encode)]
+            ),
+        }
+        program = f"for document in documents:\n    {call}"
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("default")
+            exec(compile(program, "program.py", "exec"), variables)
+        locations = [(warning.filename, warning.lineno) for warning in caught]
+        assert locations == [("program.py", 2)] * 2
+
+    def test_filters_of_the_warning(self):
+        def count(action, **kwargs):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.filterwarnings(action, **kwargs)
+                for _ in range(2):
+                    self.long_pages(nrow=6).rtf_encode()
+            return len(caught)
+
+        assert count("always") == 2
+        assert count("once") == 1
+        assert count("ignore") == 0
+        assert count("ignore", message="Page 1 defined by") == 0
+        assert count("ignore", module=__name__) == 0
+        with pytest.raises(UserWarning, match="Page 1 defined by"):
+            count("error")
 
     @pytest.mark.parametrize(
         "value", [[], 0, [5, 0], [-1], 2.5, float("inf"), "5", True]
