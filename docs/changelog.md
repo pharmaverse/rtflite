@@ -165,7 +165,7 @@ These changes match the output of r2rtf for the same arguments.
   footnotes, and labels. Line breaks that are not displayed because of
   `text_convert=False` are not counted (#315).
 - `text_space` is counted. A line of a title, row, or label with `text_space=2` has the
-  height of two lines (#421).
+  height of two lines. It is an error if `nrow` is too small for these lines (#421).
 - `cell_height` is the space between the text of neighboring cells, and not the height of a
   row. Values larger than 0.15, the default, leave less space for the text, so page breaks
   can change. Before, a table could have more pages than planned (#409).
