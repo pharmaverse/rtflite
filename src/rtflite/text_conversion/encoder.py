@@ -205,7 +205,11 @@ def encode_text(text: str, convert: bool = True) -> str:
         follows_brace = bool(braces) and braces[-1][0] == len(output) - 1
         if convert and (match := _match_shortcut(text, position)):
             encoded, end = match
-            is_markup = character in "\\^_" and text[position:end] not in ("\\_", "\\^")
+            # The braces of `{<=}` and `{>=}` are a group, but those of `{<=5}` are
+            # displayed
+            is_markup = (
+                character in "\\^_" and text[position:end] not in ("\\_", "\\^")
+            ) or text.startswith(("<=}", ">=}"), position)
             starts_group = follows_brace
             if _is_accent(text, position):
                 accent, encoded = encoded, ""

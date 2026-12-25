@@ -131,6 +131,13 @@ output that was not as requested.
 - `LibreOfficeConverter()` does not search `/tmp/soffice` and `/tmp/libreoffice`
   anymore, because all users of a computer can write programs to this directory. Use
   `LibreOfficeConverter(executable_path="/tmp/soffice")` for this path (#374).
+- Remove `PageBreakCalculator.find_page_breaks()` and
+  `RTFPagination.calculate_available_space()`, and the arguments `spanning_columns` and
+  `additional_rows_per_page` of the methods of `PageBreakCalculator`. The result of
+  `calculate_row_metadata()` has the page of each row, and its argument `space` the lines
+  that are not available for rows.
+- A data frame as `text` of `RTFColumnHeader` must have one row, or one column. Before, only
+  the first row was displayed.
 
 ### Deprecations
 
@@ -187,6 +194,7 @@ These changes match the output of r2rtf for the same arguments.
   `1234567890123456`, have all digits. Before, they were displayed as
   `1.23456789012346e+15`. In pandas, a column of integers with a missing value has this
   type. Seconds have no zeros at the end, for example `09:30:15.5` (#352).
+- Decimal numbers do not have an exponent, for example `0.00000000` instead of `0E-8`.
 - Dates with a time and a time zone do not have the offset, such as `-05:00`, like in
   r2rtf (#351).
 - `write_rtf()` writes a line break at the end of the file, and the functions that
@@ -306,7 +314,9 @@ These changes match the output of r2rtf for the same arguments.
 - Fix the `"striped"` border style, which was the same as `"engraved"`, and the
   font family of Cambria in the font table (#246).
 - Fix pandas DataFrames, pyarrow Tables, and polars LazyFrames being rejected as
-  input. Other data frames supported by narwhals work as well (#227).
+  input. Other data frames supported by narwhals work as well (#227). Text and ordinary
+  numbers of pandas do not need pyarrow. Some other types do, such as `Float64` and times
+  with a time zone, and are an error without it.
 - Fix `RTFBody(as_colheader=False)` raising a `TypeError`. The first row of the table,
   which can be a `page_by` label, now has the top border of the table when there is no
   column header (#228, #410).
@@ -408,6 +418,7 @@ These changes match the output of r2rtf for the same arguments.
 - Run the code of all documentation articles as tests, run the tests that need
   LibreOffice on pull requests, and check the code format (#251).
 - Add the `all` extra, which installs all optional dependencies (#251).
+- Add the license of the fonts to the files on PyPI.
 - Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
 - Compare the output with r2rtf 1.4.0. The manifest

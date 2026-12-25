@@ -115,7 +115,7 @@ These values are accepted by one of the packages only:
 Numbers have the same meaning, with these differences:
 
 - **Whole numbers.** Spaces, indentations, `border_width`, and `nrow` are whole numbers. r2rtf accepts other numbers, and rtflite has an error.
-- **Values for each column.** With `page_by` or `subline_by`, a list can have a value for each column of the data, or for each column that is displayed. In r2rtf, only `col_rel_width` can have a value for each displayed column.
+- **Values for each column.** With `page_by` or `subline_by`, a list can have a value for each column of the data, or for each column that is displayed. In `rtf_body()`, only `col_rel_width` can have a value for each displayed column, and a column header with text has one value for each of its cells.
 - **Values that are not set.** `None` is the default value of every argument. In r2rtf, `NULL` is an error for some arguments, such as `as_table`, and the first and last row of the table keep their own border if `border_first` and `border_last` of `rtf_page()` are `NULL`. For some arguments, such as the justification of a title or the type of a border, `NULL` removes the RTF code: `rtf_title("Title", text_justification = NULL)` is left-aligned, and `RTFTitle(text="Title", text_justification=None)` is centered. Use `""` for no border in both packages.
 - **Arguments without a value.** `RTFPageFooter()` and `RTFSubline()` display nothing. The argument `text` of `rtf_page_footer()` and `rtf_subline()` has no default value.
 - **Text below figures.** `as_table=True` is an error for the footnote and source of a figure. In r2rtf, it has no effect for the footnote, and the source is a row of a table.

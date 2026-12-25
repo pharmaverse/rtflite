@@ -2,7 +2,8 @@
 
 import math
 import struct
-from datetime import datetime, time
+from datetime import date, datetime, time
+from decimal import Decimal
 from typing import Any
 
 import narwhals as nw
@@ -16,6 +17,44 @@ def is_data_frame(value: Any) -> bool:
         or hasattr(value, "__dataframe__")
         or hasattr(value, "columns")
     )
+
+
+def column_to_polars(column: nw.Series) -> pl.Series:
+    """Convert a column to polars.
+
+    polars needs pyarrow for most columns of pandas, such as text, but pandas does not
+    install it. Without pyarrow, only types that have the same values in Python are
+    converted. For example, a time zone can be lost for a date with a time.
+
+    Args:
+        column: Column to convert.
+
+    Returns:
+        The column as a polars Series.
+
+    Raises:
+        ImportError: If pyarrow is not installed and is needed for the values.
+        ValueError: If a column that needs pyarrow has text and other values.
+    """
+    try:
+        return column.to_polars()
+    except ImportError:
+        missing = column.is_null().to_list()
+
+    values: list[Any] = []
+    for value, is_missing in zip(column.to_list(), missing, strict=True):
+        if isinstance(value, str):
+            value = str.__str__(value)  # For example, text of numpy
+        values.append(None if is_missing else value)
+    types = {type(value) for value in values if value is not None}
+    names = ", ".join(sorted(x.__name__ for x in types))
+    if len(types) > 1 and str in types:
+        raise ValueError(f"the values have different types ({names})")
+    if len(types) > 1 or not types <= {str, int, bool, date}:
+        raise ImportError(
+            f"pyarrow is not installed, and polars needs it for these values ({names})"
+        )
+    return pl.Series(values, dtype=None if types else pl.String)
 
 
 def to_polars(data: Any) -> pl.DataFrame:
@@ -55,11 +94,13 @@ def to_polars(data: Any) -> pl.DataFrame:
     for name in frame.columns:
         source = frame.get_column(name)
         try:
-            column = source.to_polars().alias(str(source.name))
-        except Exception as e:
+            column = column_to_polars(source).alias(str(source.name))
+        # The error of polars for numbers with more than 38 digits is not an `Exception`
+        except (Exception, pl.exceptions.PanicException) as e:
+            install = ", or install pyarrow" if isinstance(e, ImportError) else ""
             raise ValueError(
                 f"Cannot convert the values of column '{source.name}': {e}. "
-                f"{_CONVERT_TO_TEXT}"
+                f"{_CONVERT_TO_TEXT}{install}"
             ) from e
         _check_type(column.name, column.dtype)
         # polars can load the internal numbers of a type that it does not have, such as
@@ -144,6 +185,7 @@ def format_value(value: Any) -> str | None:
     - Dates with a time have no time if it is midnight. They are in their time zone,
       without its name or offset.
     - Seconds have no zeros at the end, for example `09:30:15.5`.
+    - Decimal numbers have all digits and no exponent, for example `0.00000000`.
     - Missing values, including NaN, have no text.
     - Other values are converted with `str()`.
     """
@@ -155,6 +197,8 @@ def format_value(value: Any) -> str | None:
         if abs(value) < 1e18 and (value.is_integer() or abs(value) >= 1e15):
             return str(round(value))
         return f"{value:.15g}"
+    if isinstance(value, Decimal):
+        return f"{value:f}"
     if isinstance(value, datetime):
         if value.time() == time():
             return str(value.date())

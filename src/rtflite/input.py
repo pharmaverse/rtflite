@@ -817,6 +817,12 @@ class RTFColumnHeader(CellAttributes):
             df = to_polars(v)
             if df.height > 1 and df.width == 1:
                 return df.to_series().to_list()
+            if df.height != 1:
+                raise ValueError(
+                    "A data frame with the text of a header must have one row, or one "
+                    f"column, got {df.height} rows and {df.width} columns. Use one "
+                    "RTFColumnHeader for each row"
+                )
             return list(df.row(0))
 
         return _to_lines(v)

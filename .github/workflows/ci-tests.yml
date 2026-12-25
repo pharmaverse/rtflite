@@ -58,6 +58,23 @@ jobs:
           pip install pytest pytest-r-snapshot matplotlib pandas pyarrow
           pytest
 
+  # pandas does not install pyarrow, which polars needs for some of its columns
+  test-pandas-without-pyarrow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Install dependencies
+        run: |
+          pip install -e '.[all]'
+      - name: Test with pytest
+        run: |
+          pip install pytest pytest-r-snapshot matplotlib pandas
+          pytest
+
   test-windows:
     runs-on: windows-latest
     steps:

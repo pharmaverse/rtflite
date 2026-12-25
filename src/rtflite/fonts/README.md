@@ -1,9 +1,11 @@
 # Included fonts and their licenses
 
-These fonts are are automatically downloaded using `scripts/download_fonts.sh`.
+These fonts are automatically downloaded using `scripts/download_fonts.sh`.
 
 They are included for calculating string widths because they are
 metric-compatible with the proprietary fonts commonly used in RTF documents.
+
+`OFL.txt` has the copyright notices and the license of all fonts.
 
 ## Liberation fonts
 

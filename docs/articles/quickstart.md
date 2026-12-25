@@ -63,7 +63,9 @@ we want to render in an RTF table.
 !!! note
     Other dataframe packages can also be used for the same purpose. The index of
     a pandas data frame is not displayed. Use `reset_index()` to display its values
-    in columns, for example after `groupby()` or `pivot_table()`.
+    in columns, for example after `groupby()` or `pivot_table()`. Some column types
+    of pandas need the package pyarrow, such as `Float64`, decimal numbers, and times
+    with a time zone. Text and ordinary numbers do not need it.
 
 In this AE example, we provide the number of subjects with each type of AE by treatment group.
 
@@ -365,7 +367,9 @@ converter.convert(
       An accent such as `\\bar{x}` is displayed on its letter.
     - **Literal characters**: Write `\\_`, `\\^`, `\\{`, `\\}`, and `\\\\` for characters
       that would otherwise be converted. Braces and backslashes that are not part of
-      a command, as in `{1, 2}` or `C:\\data`, are displayed as they are.
+      a command, as in `{1, 2}` or `C:\\data`, are displayed as they are. With
+      `text_convert=False`, write an underscore without a backslash, because `\\_` is
+      the RTF code of a hyphen without line break.
     - **Control per component**: Each RTF component can have independent
       conversion settings.
     - **Performance**: Disabling conversion can improve performance for large
