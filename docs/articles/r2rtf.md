@@ -151,6 +151,6 @@ These differences are intended:
 - **Conversion with LibreOffice.** A conversion stops after 120 seconds. Use `LibreOfficeConverter(timeout=None)` for no limit, as in r2rtf. If a computer has several versions, rtflite uses `soffice` or `libreoffice` before names with a version such as `libreoffice24.8`, and r2rtf after them. rtflite also checks the version of LibreOffice if you give its path.
 - **Content of figures.** `RTFFigure` needs the paths of the files, and `rtf_figure()` the content of the files, which is the result of `rtf_read_figure()`.
 - **Names of columns.** A data frame with two columns of the same name is an error, but r2rtf displays it. Use different names, and `RTFColumnHeader` for the displayed names.
-- **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors.
+- **Errors.** Arguments that do not exist, missing columns, and values that are not valid are errors. A document without a data frame or figure is an error too, and `rtf_encode(NULL)` writes an empty document with a warning.
 
 The tests of rtflite compare the output with r2rtf. The file [`known_differences.py`](https://github.com/pharmaverse/rtflite/blob/main/tests/known_differences.py) has the exact differences for these tests.
