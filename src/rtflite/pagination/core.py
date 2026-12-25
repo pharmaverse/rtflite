@@ -497,10 +497,13 @@ def _count_cell_lines(
     row: int,
     column: int,
     font_size: float = 9,
-) -> int:
-    """Estimate the lines of a value with the attributes of a cell."""
+) -> float:
+    """Estimate the lines of a value with the attributes of a cell.
+
+    The line space `text_space` is a multiple of the height of a line.
+    """
     get = partial(_get_attribute, attributes, row=row, column=column)
-    return get_line_count(
+    return max(1, get("text_space", default=1)) * get_line_count(
         _get_text(value, get("text_convert", default=True)),
         width,
         font=get("text_font", default=1),
@@ -530,10 +533,10 @@ def _count_row_lines(
     """
     get = partial(_get_attribute, attributes, row=row, default=0)
     columns = range(first_column, first_column + len(values))
-    if n_lines := max((get("cell_nrow", column=i) for i in columns), default=0):
-        return n_lines
+    if cell_nrow := max((get("cell_nrow", column=i) for i in columns), default=0):
+        return cell_nrow
 
-    n_lines = 1
+    n_lines: float = 1
     for column, value, width in zip(columns, values, widths, strict=False):
         indent = get("text_indent_left", column=column) + get(
             "text_indent_right", column=column
@@ -547,10 +550,7 @@ def _count_row_lines(
             n_lines,
             _count_cell_lines(value, space, attributes, row, column, font_size),
         )
-
-    # The line spacing is a multiple of the height of a line
-    spacing = getattr(attributes, "text_space", None) or [[1]]
-    return math.ceil(n_lines * max(1, *(value for row in spacing for value in row)))
+    return math.ceil(n_lines)
 
 
 def _get_text(value: Any, convert: bool) -> str:
@@ -579,8 +579,9 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
     if cell_nrow := getattr(component, "cell_nrow", None):
         return sum(value for row in cell_nrow for value in row)
 
-    n_lines = 0
+    n_lines: float = 0
     for i, value in enumerate(component.text):
+        line_space = max(1, lookup_value(component.text_space, i) or 1)
         text = _get_text(value, lookup_value(component.text_convert, i))
         font, font_size, text_format = (
             lookup_value(getattr(component, name), i)
@@ -595,7 +596,7 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
             space = _get_text_width(
                 width, left + right, lookup_value(component.cell_height, i)
             )
-            n_lines += get_line_count(
+            n_lines += line_space * get_line_count(
                 text, space, font, font_size, first, text_format or ""
             )
             continue
@@ -604,13 +605,13 @@ def count_text_lines(component: Any, width: float, indent: float = 0) -> int:
             space -= left + right
             if lookup_value(component.text_justification, i) in ("l", "r"):
                 space -= indent
-        n_lines += sum(
+        n_lines += line_space * sum(
             max(1, math.ceil(line_width / space)) if space > 0 else 1
             for _, line_width in measure_lines(
                 text, font, font_size, text_format or "", first
             )
         )
-    return n_lines
+    return math.ceil(n_lines)
 
 
 def count_header_lines(header: Any, width: float) -> int:
@@ -643,15 +644,17 @@ def count_subline_by_lines(
     """
     return max(
         (
-            sum(
-                _count_cell_lines(
-                    df[row, name],
-                    width - _PADDING,
-                    attributes,
-                    row,
-                    df.columns.index(name),
+            math.ceil(
+                sum(
+                    _count_cell_lines(
+                        df[row, name],
+                        width - _PADDING,
+                        attributes,
+                        row,
+                        df.columns.index(name),
+                    )
+                    for name in columns
                 )
-                for name in columns
             )
             for row, start in enumerate(get_group_starts(df, columns))
             if start < len(columns)
