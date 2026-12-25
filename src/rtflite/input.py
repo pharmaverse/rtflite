@@ -795,7 +795,7 @@ class RTFColumnHeader(CellAttributes):
             "of the data are used."
         ),
     )
-    col_rel_width: PositiveFloats | None = Field(
+    col_rel_width: NonNegativeFloats | None = Field(
         default=None, description="Relative widths of the header cells"
     )
 
@@ -906,7 +906,8 @@ class RTFBody(TableAttributes):
         description=(
             "Relative widths of table columns. The widths of `page_by` and "
             "`subline_by` columns can be left out. If the width of a `page_by` column "
-            "is 0, the rows with its values are not displayed."
+            "is 0, the row above each group with its value is not displayed (with "
+            '`pageby_row="column"`), and the groups do not change.'
         ),
     )
     group_by: Sequence[str] | None = Field(
@@ -991,7 +992,10 @@ class RTFBody(TableAttributes):
         if self.page_by is None and self.new_page:
             raise ValueError("`new_page` must be `False` if `page_by` is not specified")
         if 0 in (self.col_rel_width or []) and not (self.page_by or self.subline_by):
-            raise ValueError("`col_rel_width` must be greater than 0")
+            raise ValueError(
+                "`col_rel_width` must be greater than 0 if `page_by` and `subline_by` "
+                "are not specified"
+            )
         return self
 
     @classmethod

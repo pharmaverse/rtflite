@@ -49,9 +49,11 @@ Before you update existing programs:
   displayed. Tables without rows and column header do not count (#406). Each document
   with a page that has more lines than `nrow` has a warning, also in a loop. It names the
   line of your program that writes the document.
-- The width of a `page_by` column can be 0 in `col_rel_width` of `RTFBody`. The rows with
-  its values are not displayed, for example if the column only defines the pages with
-  `new_page=True`. The width of a `subline_by` column can be 0 too, which has no effect.
+- The width of a `page_by` column can be 0 in `col_rel_width` of `RTFBody`. The row above
+  each group with its value is not displayed, for example if the column only defines the
+  pages with `new_page=True`. The width of a `subline_by` column can be 0 too, which has no
+  effect. The widths can leave out the `subline_by` columns only. An
+  `RTFColumnHeader` without text can have the width 0 for these columns too.
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect (#297).
 - `get_string_width()` has the argument `text_format` for the width of bold and italic
@@ -89,9 +91,10 @@ output that was not as requested.
   lists instead of tuples (#244).
 - `text_justification="d"` is the same as `"j"`, like in r2rtf (#246).
 - Backslashes and braces in text are displayed unless they are part of a LaTeX
-  command, a shortcut such as `{^a}`, or a known RTF control word. This includes
-  LaTeX commands with `text_convert=False`. Before, they were hidden or damaged the
-  document. Use `\\` for a backslash before a name that is a command (#231).
+  command, a shortcut such as `{^a}`, or a known RTF control word, such as `\fs18`, or
+  `\cell` of a table row. LaTeX commands with `text_convert=False` are displayed too.
+  Before, they were hidden or damaged the document. Use `\\` for a backslash before a name
+  that is a command (#231).
 - `pageby_row="first_row"` uses the first row of each group as its label, like in
   r2rtf. The value of the `page_by` column is not displayed. Before, the argument had
   no effect, or displayed the value with `new_page=True`. Remove the argument to

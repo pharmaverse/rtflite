@@ -359,8 +359,10 @@ def test_table_row_in_text(r_snapshot):
     #   "\\pard\\ql{\\f8 Protocol \\line Population \\cell}\\cellx5000 ",
     #   "\\pard\\qr{\\f8 Page \\chpgn \\cell}\\cellx9000 {\\row}"
     # )
+    # row <- "{\\trowd\\clbrdrb\\brdrth\\cellx4500\n\\pard\\intbl{a \\cell}\n{\\row}}"
     # data.frame(a = c("C:\\cells", "\\cellx", "\\trowd")) |>
     #   rtf_page_header(text, text_convert = FALSE) |>
+    #   rtf_page_footer(row, text_convert = FALSE) |>
     #   rtf_body() |>
     #   rtf_encode() |>
     #   write_rtf(tempfile()) |>
@@ -371,9 +373,11 @@ def test_table_row_in_text(r_snapshot):
         "\\pard\\ql{\\f8 Protocol \\line Population \\cell}\\cellx5000 "
         "\\pard\\qr{\\f8 Page \\chpgn \\cell}\\cellx9000 {\\row}"
     )
+    row = "{\\trowd\\clbrdrb\\brdrth\\cellx4500\n\\pard\\intbl{a \\cell}\n{\\row}}"
     document = rtf.RTFDocument(
         df=pl.DataFrame({"a": ["C:\\cells", "\\cellx", "\\trowd"]}),
         rtf_page_header=rtf.RTFPageHeader(text=text, text_convert=False),
+        rtf_page_footer=rtf.RTFPageFooter(text=row, text_convert=False),
     )
     assert_parity(r_snapshot, document, "table_row_in_text")
 

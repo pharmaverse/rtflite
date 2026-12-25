@@ -301,8 +301,15 @@ def _read_rtf(path: Path) -> _Rtf:
             groups.append(group)
 
     page_settings: dict[str, str] = {}
-    for match in _CONTROL_WORD.finditer(start + text):
-        if match[1] in _PAGE_SETTINGS:
+    code = start + text
+    position = 0
+    for match in _CONTROL_WORD.finditer(code):
+        if match.start() < position:
+            continue
+        if re.fullmatch("(?:header|footer)[lrf]?", match[1] or ""):
+            # A page header can have table rows and page breaks
+            position = _find_group_end(code, code.rindex("{", 0, match.start()))
+        elif match[1] in _PAGE_SETTINGS:
             page_settings.setdefault(match[1], match[2] or "")
         elif match[1] in ("trowd", "sect", "page"):
             break

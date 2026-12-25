@@ -23,7 +23,9 @@ _CONTROL_WORDS = (
     "par pard intbl ql qr qc qj qd keep keepn hyphpar tqr tqc tqdec "
     # Table rows, for example in a page header with text on the left and right side
     "trowd row cell trql trqr trqc clvertalt clvertalc clvertalb clbrdrt clbrdrl "
-    "clbrdrb clbrdrr brdrs brdrdb "
+    "clbrdrb clbrdrr clvmgf clvmrg brdrs brdrdb brdrth brdrtriple brdrdot brdrdash "
+    "brdrdashsm brdrdashd brdrdashdd brdrdashdotstr brdrwavy brdrwavydb brdremboss "
+    "brdrengrave brdrframe "
     # Breaks and special characters
     "line tab page column emdash endash emspace enspace qmspace bullet lquote rquote "
     "ldblquote rdblquote zwj zwnj ltrmark rtlmark "
@@ -83,10 +85,10 @@ _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
 
 # Line ends between two words, which would be joined, because programs ignore line ends
 # in RTF code. There is no word before them at the start of a group, and none after them
-# at its end. The code of a picture is matched as well, because its line ends are not
-# text
+# at its end. The code of a picture and the end of a cell or row are matched as well,
+# because their line ends are not text
 _LINE_END = re.compile(
-    r"(\{\\pict(?![a-z])[^{}]*)"
+    r"(\{\\pict(?![a-z])[^{}]*|(?<!\\)\\(?:cell|row)(?![a-z]) ?\}+[\r\n]+)"
     r"|(?<=[^ \t\r\n])(?<!(?<!\\)\{)[\r\n]*\n[\r\n]*(?=[^ \t\r\n}])"
 )
 
