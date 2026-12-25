@@ -20,7 +20,7 @@ class RTFEncodingService:
     of concerns and enable better testing and maintainability.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         from ..rtf import RTFSyntaxGenerator
 
         self.syntax = RTFSyntaxGenerator()

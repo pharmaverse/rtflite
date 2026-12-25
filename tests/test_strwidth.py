@@ -3,12 +3,11 @@ import pytest
 from PIL import ImageFont
 
 import rtflite as rtf
+from rtflite.fonts_mapping import FontName, FontNumber
 from rtflite.pagination.core import count_text_lines
 from rtflite.strwidth import (
     RTF_FONT_NAMES,
     RTF_FONT_NUMBERS,
-    FontName,
-    FontNumber,
     get_line_count,
     get_string_width,
 )
@@ -297,6 +296,15 @@ def test_physical_width_does_not_depend_on_dpi():
 def test_line_breaks(line_break):
     assert get_string_width(f"longest{line_break}1") == get_string_width("longest")
     assert get_line_count(f"a{line_break}2{line_break}3", width=5) == 3
+
+
+def test_carriage_returns():
+    """A carriage return between two words is a line break, and others have no width."""
+    assert get_string_width("longest\r1") == get_string_width("longest")
+    assert get_string_width("a\r b\r") == get_string_width("a b")
+    title = rtf.RTFTitle()
+    assert title.calculate_lines("a\rb", available_width=5) == 2
+    assert title.calculate_lines("a\r", available_width=5) == 1
 
 
 def test_line_break_at_the_end_of_a_group():

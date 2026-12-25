@@ -351,6 +351,100 @@ def test_line_breaks_without_conversion(r_snapshot):
     assert_parity(r_snapshot, document, "line_breaks_without_conversion")
 
 
+def test_table_row_in_text(r_snapshot):
+    """The RTF code of a table row in a page header has text on both sides."""
+    # ```{r, table_row_in_text}
+    # library(r2rtf)
+    # text <- paste0(
+    #   "\\pard\\ql{\\f8 Protocol \\line Population \\cell}\\cellx5000 ",
+    #   "\\pard\\qr{\\f8 Page \\chpgn \\cell}\\cellx9000 {\\row}"
+    # )
+    # row <- "{\\trowd\\clbrdrb\\brdrth\\cellx4500\n\\pard\\intbl{a \\cell}\n{\\row}}"
+    # data.frame(a = c("C:\\cells", "\\cellx", "\\trowd")) |>
+    #   rtf_page_header(text, text_convert = FALSE) |>
+    #   rtf_page_footer(row, text_convert = FALSE) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = (
+        "\\pard\\ql{\\f8 Protocol \\line Population \\cell}\\cellx5000 "
+        "\\pard\\qr{\\f8 Page \\chpgn \\cell}\\cellx9000 {\\row}"
+    )
+    row = "{\\trowd\\clbrdrb\\brdrth\\cellx4500\n\\pard\\intbl{a \\cell}\n{\\row}}"
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["C:\\cells", "\\cellx", "\\trowd"]}),
+        rtf_page_header=rtf.RTFPageHeader(text=text, text_convert=False),
+        rtf_page_footer=rtf.RTFPageFooter(text=row, text_convert=False),
+    )
+    assert_parity(r_snapshot, document, "table_row_in_text")
+
+
+def test_carriage_returns(r_snapshot):
+    """Only a carriage return between two words is a line break."""
+    # ```{r, carriage_returns}
+    # library(r2rtf)
+    # text <- "first\rsecond"
+    # a <- c(
+    #   text, "a\r\rb\r", "a\r b", "a \rb", "a\r\nb", "\\alpha\r\\beta", "C:\\data\rb",
+    #   "a\\line\rb\r\\line c", "\\b\ra\r\\b0 b", "{\\b a}\r{^b}\rc",
+    #   "10{\r\\super 9\r}", "{\\field{\\*\\fldinst PAGE}\r{\\fldrslt 1}}\rb",
+    #   "Page \\totalpage\rb"
+    # )
+    # data.frame(s = text, g = text, a = rep(a, 3), b = rep(a, 3)) |>
+    #   rtf_page(nrow = 28) |>
+    #   rtf_page_header(text) |>
+    #   rtf_page_footer(text) |>
+    #   rtf_title(text, "Subtitle\r") |>
+    #   rtf_colheader("first\rsecond\r | B") |>
+    #   rtf_body(
+    #     page_by = "g", subline_by = "s", text_convert = c(TRUE, FALSE, TRUE, FALSE)
+    #   ) |>
+    #   rtf_footnote(c(text, "{.strong a}\r{.emph b}") |> rtf_rich_text()) |>
+    #   rtf_source(text) |>
+    #   rtf_encode(page_footnote = "all", page_source = "all") |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = "first\rsecond"
+    values = [
+        text,
+        "a\r\rb\r",
+        "a\r b",
+        "a \rb",
+        "a\r\nb",
+        "\\alpha\r\\beta",
+        "C:\\data\rb",
+        "a\\line\rb\r\\line c",
+        "\\b\ra\r\\b0 b",
+        "{\\b a}\r{^b}\rc",
+        "10{\r\\super 9\r}",
+        "{\\field{\\*\\fldinst PAGE}\r{\\fldrslt 1}}\rb",
+        "Page \\totalpage\rb",
+    ] * 3
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"s": text, "g": text, "a": values, "b": values}),
+        rtf_page=rtf.RTFPage(nrow=28, page_footnote="all", page_source="all"),
+        rtf_page_header=rtf.RTFPageHeader(text=text),
+        rtf_page_footer=rtf.RTFPageFooter(text=text),
+        rtf_title=rtf.RTFTitle(text=[text, "Subtitle\r"]),
+        rtf_column_header=rtf.RTFColumnHeader(text="first\rsecond\r | B"),
+        rtf_body=rtf.RTFBody(
+            page_by="g", subline_by="s", text_convert=[True, False, True, False]
+        ),
+        rtf_footnote=rtf.RTFFootnote(
+            text=rtf.rich_text([text, "{.strong a}\r{.emph b}"])
+        ),
+        rtf_source=rtf.RTFSource(text=text),
+    )
+    # `readLines()` in the R code reads a carriage return as a line end
+    output = document.rtf_encode().replace("\r", "\n")
+    assert_parity(r_snapshot, output, "carriage_returns")
+
+
 def test_characters(r_snapshot):
     # ```{r, characters}
     # library(r2rtf)

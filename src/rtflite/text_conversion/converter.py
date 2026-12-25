@@ -25,7 +25,7 @@ class TextConverter:
     maintenance rather than maximum performance.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the converter with symbol mapping."""
         self.symbol_mapper = LaTeXSymbolMapper()
         self._latex_pattern = _LATEX_PATTERN

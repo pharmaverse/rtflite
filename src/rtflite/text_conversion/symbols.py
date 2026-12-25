@@ -32,7 +32,7 @@ class LaTeXSymbolMapper:
     lookup logic and provides helpful methods for symbol management.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the symbol mapper with the standard LaTeX mappings."""
         self.latex_to_unicode = latex_to_unicode
         self.unicode_to_int = unicode_to_int

@@ -401,6 +401,22 @@ class TestAssembleRtf:
         for section in get_sections(output):
             assert section.startswith("\\pgwsxn15840\\pghsxn12240\\lndscpsxn")
 
+    def test_table_row_in_page_header(self, tmp_path):
+        """A table row or page break in the page header is not the start of the body."""
+        row = "\\trowd\\cellx9000\\pard\\intbl Protocol\\cell\\row"
+        for i, text in enumerate([row, "Page \\page 1"]):
+            document = rtf.RTFDocument(
+                df=pl.DataFrame({"a": ["1"]}),
+                rtf_page=rtf.RTFPage(orientation="landscape"),
+                rtf_page_header=rtf.RTFPageHeader(text=text, text_convert=False),
+                rtf_page_footer=rtf.RTFPageFooter(text=text, text_convert=False),
+            )
+            path = tmp_path / f"{i}.rtf"
+            document.write_rtf(path)
+            output = assemble_rtf([path] * 2, tmp_path / "output.rtf")
+            for section in get_sections(output):
+                assert section.startswith("\\pgwsxn15840\\pghsxn12240\\lndscpsxn")
+
     def test_orientation_of_assembled_files(self, tmp_path):
         """The sections of an assembled file keep their orientation."""
         files = [

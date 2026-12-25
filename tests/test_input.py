@@ -4,6 +4,7 @@ from typing import overload
 import polars as pl
 import pytest
 
+from rtflite.attributes import TextAttributes
 from rtflite.encode import RTFDocument
 from rtflite.input import (
     RTFBody,
@@ -11,7 +12,6 @@ from rtflite.input import (
     RTFPage,
     RTFSource,
     RTFTitle,
-    TextAttributes,
 )
 
 from .utils import TestData

@@ -179,6 +179,11 @@ select = [
 [tool.mypy]
 check_untyped_defs = true
 
+# Type checkers of users only accept names that a module defines or exports
+[[tool.mypy.overrides]]
+module = "rtflite.*"
+implicit_reexport = false
+
 [[tool.mypy.overrides]]
 module = "tests.*"
 check_untyped_defs = false

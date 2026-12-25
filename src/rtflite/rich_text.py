@@ -27,7 +27,8 @@ if TYPE_CHECKING:
 
     Texts = Sequence[str | None] | IntoSeries
 
-Theme = Mapping[str, Mapping[str, Any]]
+# The values are mappings. For styles with different keys, mypy infers `object`.
+Theme = Mapping[str, Any]
 
 DEFAULT_THEME: Theme = {
     ".emph": {"format": "i"},

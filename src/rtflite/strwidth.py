@@ -15,6 +15,7 @@ import rtflite.fonts
 from .core.constants import RTFConstants
 from .fonts_mapping import FontMapping, FontName, FontNumber
 from .rich_text import TextStyle, split_rich_text
+from .text_conversion import replace_carriage_returns
 
 Unit = Literal["in", "mm", "px"]
 
@@ -202,9 +203,8 @@ def get_string_width(
     if unit not in ("in", "mm", "px"):
         raise ValueError(f"Unsupported unit: {unit}")
 
-    inches = max(
-        width for _, width in measure_lines(text, font, font_size, text_format)
-    )
+    lines = measure_lines(replace_carriage_returns(text), font, font_size, text_format)
+    inches = max(width for _, width in lines)
 
     if unit == "mm":
         return inches * _MM_PER_INCH

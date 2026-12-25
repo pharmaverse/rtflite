@@ -37,7 +37,7 @@ class ColorValidationError(ValueError):
 class ColorService:
     """Service for color validation, lookup, and RTF generation operations."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize the color service with the comprehensive color table."""
         self._name_to_type = name_to_type
         self._name_to_rgb = name_to_rgb

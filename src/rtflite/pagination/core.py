@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import math
+import sys
 import warnings
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
+from types import FrameType
 from typing import Any
 
 import polars as pl
@@ -14,13 +16,16 @@ from ..attributes import TableAttributes, lookup_value
 from ..core.constants import RTFConstants
 from ..services.grouping_service import NO_LABEL, get_group_starts, get_label_rows
 from ..strwidth import FREE_WIDTH, get_line_count, measure_lines
-from ..text_conversion import convert_text
+from ..text_conversion import convert_text, replace_carriage_returns
 
 # Width that is not available for text in inches, on both sides together
 _PADDING = 0.2
 
 # Name of the lines that are reserved for labels at the top of a page
 PAGE_BY_LABELS = "page_by labels"
+
+# Packages with code that is not the location of a warning
+_INTERNAL_PACKAGES = ("rtflite", "pydantic")
 
 
 class RTFPagination(BaseModel):
@@ -255,12 +260,28 @@ def assign_fixed_pages(
 
 
 def warn_long_pages(pages: Sequence[str], nrow: int) -> None:
-    """Warn that pages defined by the user have too many lines."""
-    warnings.warn(
+    """Warn that pages defined by the user have too many lines.
+
+    The location of the warning is the line of the user's program that encodes the
+    document. The default filter of Python displays the same warning for the same line
+    only once. Without a registry, it is displayed for each document, also in a loop.
+    """
+    frame = sys._getframe(1)
+    while frame.f_back and _get_module(frame).split(".")[0] in _INTERNAL_PACKAGES:
+        frame = frame.f_back
+    warnings.warn_explicit(
         f"Page {', '.join(pages)} defined by `rows_per_page` has more lines than "
         f"`nrow` of `RTFPage` ({nrow})",
-        stacklevel=2,
+        category=UserWarning,
+        filename=frame.f_code.co_filename,
+        lineno=frame.f_lineno,
+        module=_get_module(frame),
     )
+
+
+def _get_module(frame: FrameType) -> str:
+    """Get the name of the module of a frame, like `warnings.warn()`."""
+    return frame.f_globals.get("__name__") or "<string>"
 
 
 def count_page_lines(rows: Sequence[RowLines], pages: Sequence[int]) -> dict[int, int]:
@@ -317,6 +338,7 @@ class PageBreakCalculator(BaseModel):
         first_row_header: bool = False,
         repeat_labels: bool = True,
         label_attrs: TableAttributes | None = None,
+        hidden_labels: Collection[str] = (),
         rows_per_page: Sequence[int] | None = None,
         space: PageSpace | None = None,
         position: PagePosition | None = None,
@@ -335,6 +357,7 @@ class PageBreakCalculator(BaseModel):
             first_row_header: Whether the first row is the label of a `page_by` group
             repeat_labels: Whether labels are repeated if a group continues on a page
             label_attrs: Attributes of all columns of the data, for the labels
+            hidden_labels: `page_by` columns without rows for their values
             rows_per_page: Number of rows on each page, without rows that are labels.
                 By default, `nrow` defines the pages.
             space: Lines of each component on a page. By default, all lines are rows.
@@ -407,7 +430,7 @@ class PageBreakCalculator(BaseModel):
             shown = [
                 (first, count_label_lines(first, i))
                 for i, first in enumerate(groups)
-                if df[row, page_by[i]] != NO_LABEL
+                if df[row, page_by[i]] != NO_LABEL and page_by[i] not in hidden_labels
             ]
             if first_row_header:
                 # A row can be the label of several groups
@@ -555,7 +578,7 @@ def _count_row_lines(
 
 def _get_text(value: Any, convert: bool) -> str:
     """Get the text of a value with the line breaks and symbols that are displayed."""
-    text = "" if value is None else str(value)
+    text = "" if value is None else replace_carriage_returns(str(value))
     if not convert:
         return text.replace("\n", " ")
     return (convert_text(text) or "") if "\\" in text else text

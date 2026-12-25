@@ -15,7 +15,7 @@ class RTFEncodingEngine:
     which implements the strategy pattern for pagination and rendering.
     """
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._encoder = UnifiedRTFEncoder()
 
     def encode_document(self, document: "RTFDocument") -> str:

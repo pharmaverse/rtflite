@@ -6,14 +6,14 @@ and RTF control words. Everything else is written so that it is displayed as is.
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 from ..core.constants import RTFConstants
 from ..rich_text import COLOR_SPAN, match_color_reference
 from .converter import TextConverter
 
 # RTF control words that are useful in a text value. Words that define the structure
-# of a document or table are not included, because rtflite writes those. The lists are
+# of a document are not included, because rtflite writes those. The lists are
 # the same as in r2rtf (R/text_encoding.R).
 _CONTROL_WORDS = (
     # Characters
@@ -21,6 +21,11 @@ _CONTROL_WORDS = (
     "striked super sub nosupersub caps scaps outl shad embo impr noproof "
     # Paragraphs
     "par pard intbl ql qr qc qj qd keep keepn hyphpar tqr tqc tqdec "
+    # Table rows, for example in a page header with text on the left and right side
+    "trowd row cell trql trqr trqc clvertalt clvertalc clvertalb clbrdrt clbrdrl "
+    "clbrdrb clbrdrr clvmgf clvmrg brdrs brdrdb brdrth brdrtriple brdrdot brdrdash "
+    "brdrdashsm brdrdashd brdrdashdd brdrdashdotstr brdrwavy brdrwavydb brdremboss "
+    "brdrengrave brdrframe "
     # Breaks and special characters
     "line tab page column emdash endash emspace enspace qmspace bullet lquote rquote "
     "ldblquote rdblquote zwj zwnj ltrmark rtlmark "
@@ -34,7 +39,7 @@ _CONTROL_WORDS = (
 # RTF control words that need a number
 _CONTROL_WORDS_WITH_NUMBER = (
     "u uc f fs cf cb highlight chshdng chcbpat chcfpat expnd expndtw kerning up dn "
-    "charscalex lang fi li ri sb sa sl slmult tx "
+    "charscalex lang fi li ri sb sa sl slmult tx cellx trgaph trleft trrh brdrw "
     "picw pich picwgoal pichgoal picscalex picscaley"
 )
 
@@ -50,11 +55,18 @@ _OTHER_FORMATS = (
     "expnd expndtw kerning up dn charscalex"
 )
 
+# RTF control words that are displayed, or that start text
+_CONTROL_WORDS_WITH_TEXT = (
+    "emdash endash bullet lquote rquote ldblquote rdblquote "
+    "chpgn chdate chtime chdpl chdpa sectnum field u uc"
+)
+
 _ALLOWED_WORDS = frozenset(_CONTROL_WORDS.split())
 _ALLOWED_WORDS_WITH_NUMBER = frozenset(_CONTROL_WORDS_WITH_NUMBER.split())
 _SWITCHES = frozenset(_CONTROL_WORDS_WITH_SWITCH.split())
 # Page numbers, which are not RTF
 _PLACEHOLDER_WORDS = {"pgnhardcoding", "totalpage"}
+_TEXT_WORDS = frozenset(_CONTROL_WORDS_WITH_TEXT.split())
 _FORMATS = _SWITCHES.union(_OTHER_FORMATS.split()) - {"hyphpar"}
 # Control words that switch a kind of format off. It is the number 0 for the others
 _FORMATS_OFF = {
@@ -73,11 +85,53 @@ _SPECIAL_CHARACTERS = re.compile(r"[\\{}^_<>\n]|[^\x00-\x7F]")
 
 # Line ends between two words, which would be joined, because programs ignore line ends
 # in RTF code. There is no word before them at the start of a group, and none after them
-# at its end. The code of a picture is matched as well, because its line ends are not
-# text
+# at its end. The code of a picture and the end of a cell or row are matched as well,
+# because their line ends are not text
 _LINE_END = re.compile(
-    r"(\{\\pict(?![a-z])[^{}]*)"
+    r"(\{\\pict(?![a-z])[^{}]*|(?<!\\)\\(?:cell|row)(?![a-z]) ?\}+[\r\n]+)"
     r"|(?<=[^ \t\r\n])(?<!(?<!\\)\{)[\r\n]*\n[\r\n]*(?=[^ \t\r\n}])"
+)
+
+
+def _get_word_pattern(words: Iterable[str]) -> str:
+    """Get a pattern for control words, with the number that is a part of them."""
+
+    def get_number(word: str) -> str:
+        if word in _ALLOWED_WORDS_WITH_NUMBER:
+            return "-?[0-9]+"
+        if word in _SWITCHES:
+            return "[0-9]*"
+        return "0?" if word in ("super", "sub") else ""
+
+    names = "|".join(word + get_number(word) for word in sorted(words))
+    return rf"\\(?:{names})(?![A-Za-z])"
+
+
+_WORDS = (_ALLOWED_WORDS | _ALLOWED_WORDS_WITH_NUMBER) - _PLACEHOLDER_WORDS
+# With the colors of `rich_text()`
+_FORMAT = (
+    rf"(?:{_get_word_pattern(_FORMATS)}|\\(?:cf|cb|chcbpat)<[a-z]+[0-9]*>)"
+    # The space that ends the control word
+    r"(?: |(?! ))"
+)
+
+# Carriage returns without a line feed between two words. The first part finds those
+# without a word before them, which are left out. The second part finds the others, if
+# there is a word after them. Groups in a picture or in the code of a field are only
+# recognized without other groups in them
+_CARRIAGE_RETURN = re.compile(
+    # An escaped character does not start a group or a control word
+    r"(\\[\\{}]"
+    # The data of a picture, and the code of a field, which are not text
+    r"|\{\\(?:\*|(?:pict|fldinst)(?![a-z]))[^{}]*(?:\{[^{}]*\}[^{}]*)*(?:\}\r+)?"
+    # A control word, also at the end of a group, or white space
+    rf"|(?:{_get_word_pattern(_WORDS)}\}}*|[ \t\n])\r+)"
+    r"|(?<=[^ \t\r\n])(?<!(?<!\\)\{)\r+(?=[^ \t\r\n}])"
+    # No text after a format, such as `\b0` at the end, or RTF code, such as `\par` or
+    # `{\pard`
+    rf"(?!(?:\{{*{_FORMAT})+(?:[ \t\r\n}}]|$)"
+    rf"|(?:\{{|{_FORMAT})*"
+    rf"(?:{_get_word_pattern(_WORDS - _FORMATS - _TEXT_WORDS)}|\\\*))"
 )
 
 # LaTeX accents are combining characters, which are displayed on the character before
@@ -117,6 +171,22 @@ _RTF_TOKEN = re.compile(r"\\[^a-z]|[{}]|\\([a-z]+)(-?[0-9]+)?")
 _converter = TextConverter()
 
 
+def replace_carriage_returns(text: str) -> str:
+    """Replace carriage returns between two words by line feeds.
+
+    Programs ignore a carriage return in RTF code, so they would join the words. All
+    others stay as they are. They are not displayed, for example at the end of a text
+    that was divided at the line feeds of a Windows file, or at the line ends of RTF
+    code.
+
+    This is called for the text that is encoded, and for the text that is measured, so
+    the lines of a page are those that are displayed.
+    """
+    if "\r" not in text:
+        return text
+    return _CARRIAGE_RETURN.sub(lambda match: match[1] or "\n", text)
+
+
 def _encode_character(match: re.Match[str]) -> str:
     # Characters after U+FFFF have two code units
     code_units = match[0].encode("utf-16-le", "surrogatepass")
@@ -148,8 +218,8 @@ def encode_text(text: str, convert: bool = True) -> str:
 
     These parts of the text are markup:
 
-    - RTF control words for characters, paragraphs, fields, and pictures, such as
-      `\line` and `\fs18`, and the escaped characters `\\`, `\{`, and `\}`.
+    - RTF control words for characters, paragraphs, table rows, fields, and pictures,
+      such as `\line` and `\fs18`, and the escaped characters `\\`, `\{`, and `\}`.
     - With `convert`, LaTeX commands such as `\alpha`, the shortcuts `^`, `_`, `>=`,
       `<=`, and line breaks, and the page numbers `\pagenumber`, `\pagefield`,
       `\pagenumber_hardcoding`, and `\totalpage`. An underscore or caret is written
@@ -167,6 +237,7 @@ def encode_text(text: str, convert: bool = True) -> str:
     Returns:
         Text for an RTF document.
     """
+    text = replace_carriage_returns(text)
     if not _SPECIAL_CHARACTERS.search(text):
         return text
 

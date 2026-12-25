@@ -14,6 +14,7 @@ from .encoder import (
     encode_characters,
     encode_text,
     insert_page_numbers,
+    replace_carriage_returns,
     replace_page_fields,
 )
 from .symbols import LaTeXSymbolMapper
@@ -54,6 +55,7 @@ __all__ = [
     "encode_characters",
     "encode_text",
     "insert_page_numbers",
+    "replace_carriage_returns",
     "replace_page_fields",
     "TextConverter",
     "LaTeXSymbolMapper",

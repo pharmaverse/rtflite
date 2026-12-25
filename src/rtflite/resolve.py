@@ -182,7 +182,8 @@ def _resolve_section(
     displayed = body._displayed_columns(df.columns)
     is_displayed = [column in displayed for column in df.columns]
     body = _resolve_group_defaults(body, df.columns)
-    body = _resolve_body(body, df.height, is_displayed, body_name)
+    is_subline = [column in (body.subline_by or []) for column in df.columns]
+    body = _resolve_body(body, df.height, is_displayed, is_subline, body_name)
 
     col_rel_width = cast(list[float], body.col_rel_width)
     body_widths = [
@@ -224,21 +225,28 @@ def _resolve_group_defaults(body: RTFBody, columns: Sequence[str]) -> RTFBody:
 
 
 def _resolve_body(
-    body: RTFBody, n_rows: int, is_displayed: Sequence[bool], name: str
+    body: RTFBody,
+    n_rows: int,
+    is_displayed: Sequence[bool],
+    is_subline: Sequence[bool],
+    name: str,
 ) -> RTFBody:
     """Check the attributes of the body.
 
     Attributes can have a value for each column of the data, or for each column of the
-    table. In the result, the values belong to the columns of the data.
+    table. In the result, the values belong to the columns of the data. Like in r2rtf,
+    the widths can also leave out the `subline_by` columns only.
     """
     n_columns, n_displayed = len(is_displayed), sum(is_displayed)
     lengths = (1, n_columns, n_displayed)
 
-    def add_hidden(values: list[Any], default: Any) -> list[Any]:
-        if len(values) == n_columns or len(values) != n_displayed:
+    def add_hidden(
+        values: list[Any], default: Any, has_value: Sequence[bool] = is_displayed
+    ) -> list[Any]:
+        if len(values) == n_columns or len(values) != sum(has_value):
             return values
         remaining = iter(values)
-        return [next(remaining) if show else default for show in is_displayed]
+        return [next(remaining) if value else default for value in has_value]
 
     update: dict[str, Any] = {}
     for attribute in _get_cell_attributes(body):
@@ -256,11 +264,29 @@ def _resolve_body(
             update[attribute] = [add_hidden(row, row[0]) for row in value]
 
     widths = [1.0] if body.col_rel_width is None else body.col_rel_width
-    check_length(f"{name}.col_rel_width", len(widths), lengths, "column")
+    without_subline = [not subline for subline in is_subline]
+    check_length(
+        f"{name}.col_rel_width",
+        len(widths),
+        (*lengths, sum(without_subline)),
+        "column",
+    )
     if len(widths) == 1:
         widths = widths * n_columns
-    update["col_rel_width"] = add_hidden(widths, 1.0)
-    return body.model_copy(update=update)
+    widths = add_hidden(add_hidden(widths, 1.0, without_subline), 1.0)
+    _check_widths(
+        [width for width, show in zip(widths, is_displayed, strict=True) if show], name
+    )
+    return body.model_copy(update={**update, "col_rel_width": widths})
+
+
+def _check_widths(widths: Sequence[float], name: str) -> None:
+    """Check that the displayed columns have a width."""
+    if 0 in widths:
+        raise ValueError(
+            f"{name}.col_rel_width must be greater than 0 for the columns of the "
+            "table. Only `page_by` and `subline_by` columns can have the width 0"
+        )
 
 
 def _resolve_header(
@@ -303,6 +329,7 @@ def _resolve_header(
         widths = header.col_rel_width * n_cells
     else:
         widths = header.col_rel_width
+    _check_widths(widths, name)
     return header.model_copy(update={"text": text, "col_rel_width": widths})
 
 

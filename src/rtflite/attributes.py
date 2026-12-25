@@ -21,8 +21,10 @@ from pydantic_core import CoreSchema
 
 from rtflite.core.constants import RTFConstants
 from rtflite.dataframe import is_data_frame, to_polars
+
+# The documentation uses `rtf.attributes.BORDER_CODES`
+from rtflite.row import BORDER_CODES as BORDER_CODES
 from rtflite.row import (
-    BORDER_CODES,
     BORDER_STYLE_ALIASES,
     FORMAT_CODES,
     ROW_JUSTIFICATION_CODES,
@@ -36,6 +38,7 @@ from rtflite.row import (
     Utils,
 )
 from rtflite.strwidth import measure_lines
+from rtflite.text_conversion import replace_carriage_returns
 
 
 def _to_nested_list(v):
@@ -148,6 +151,10 @@ PositiveFloat = Annotated[
     float, Field(gt=0, allow_inf_nan=False), BeforeValidator(check_number)
 ]
 PositiveFloats = Annotated[list[PositiveFloat], BeforeValidator(to_line_values)]
+NonNegativeFloat = Annotated[
+    float, Field(ge=0, allow_inf_nan=False), BeforeValidator(check_number)
+]
+NonNegativeFloats = Annotated[list[NonNegativeFloat], BeforeValidator(to_line_values)]
 
 # Attributes with one value for each line of text or for each cell
 _check_numbers = BeforeValidator(lambda values: _map_values(values, check_number))
@@ -219,7 +226,10 @@ class RTFComponent(BaseModel):
     assignment has the result of the same value in the constructor.
 
     Each component defines `__init__()` again. Type checkers would use the types of the
-    fields otherwise, which are the types after the conversion of a single value.
+    fields otherwise, which are the types after the conversion of a single value. For an
+    assignment, they still use these types, so `body.text_format = "b"` is an error of
+    the type checker. Pydantic and the API reference need the types of the fields. A
+    subclass in the program of a user needs its own `__init__()` for this as well.
     """
 
     model_config = ConfigDict(
@@ -365,6 +375,9 @@ class TextAttributes(RTFComponent):
     text_convert: BooleanValues | None = Field(
         default=[True], description="Convert LaTeX commands to Unicode characters"
     )
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
     @classmethod
     def _normalize_shape(cls, v: Any) -> Any:
@@ -542,6 +555,7 @@ class TextAttributes(RTFComponent):
         # Simple approximation: divide the width of each line by the available
         # width and round up
         text_format = lookup_value(self.text_format, row_idx, col_idx) or ""
+        text = replace_carriage_returns(text)
         lines = measure_lines(text, font, font_size, text_format)
         return sum(max(1, math.ceil(width / available_width)) for _, width in lines)
 
@@ -607,6 +621,9 @@ class CellAttributes(TextAttributes):
             "the text"
         ),
     )
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
     @classmethod
     def _normalize_shape(cls, v: Any) -> Any:
@@ -777,6 +794,9 @@ class TableAttributes(CellAttributes):
     border_color_last: list[list[str]] = Field(
         default=[[""]], description="Bottom border color of the last row on each page"
     )
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**data)
 
     @field_validator(
         "border_first",

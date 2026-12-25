@@ -60,6 +60,7 @@ class DefaultPaginationStrategy(PaginationStrategy):
             first_row_header=body.pageby_row == "first_row",
             repeat_labels=body.pageby_header,
             label_attrs=body,
+            hidden_labels=body._hidden_labels(context.df.columns),
             rows_per_page=body.rows_per_page,
             space=context.space,
             position=context.position,

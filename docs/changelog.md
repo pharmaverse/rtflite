@@ -46,7 +46,14 @@ Before you update existing programs:
 - Export `rtf_read_figure()` (#249).
 - Add `rows_per_page` to `RTFBody`, which defines the number of rows on each page, for
   example `rows_per_page=[5, 6]` (#316). In a list of tables, only one table can be
-  displayed. Tables without rows and column header do not count (#406).
+  displayed. Tables without rows and column header do not count (#406). Each document
+  with a page that has more lines than `nrow` has a warning, also in a loop. It names the
+  line of your program that writes the document.
+- The width of a `page_by` column can be 0 in `col_rel_width` of `RTFBody`. The row above
+  each group with its value is not displayed, for example if the column only defines the
+  pages with `new_page=True`. The width of a `subline_by` column can be 0 too, which has no
+  effect. The widths can leave out the `subline_by` columns only. An
+  `RTFColumnHeader` without text can have the width 0 for these columns too.
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect (#297).
 - `get_string_width()` has the argument `text_format` for the width of bold and italic
@@ -55,6 +62,15 @@ Before you update existing programs:
   `border_color_last` of `RTFPage`, like in r2rtf (#320).
 - `write_html()` writes one HTML file with the figures inside. Before, each figure was
   a separate file next to the HTML file (#301).
+- Type checkers, such as mypy, use the type annotations of rtflite. The arguments of the
+  components accept all forms of values. If you assign a value to a component, type
+  checkers only accept the type in the API reference, for example
+  `body.text_format = ["b"]`, and report the short form `"b"`. Both work when the program
+  runs. mypy needs decimal numbers in a list of sizes or spaces, such as
+  `body.text_font_size = [9.0]`. The constructor of your own subclass of a component also
+  has the types in the API reference, unless it defines `__init__(self, **data: Any)`.
+  The result of `LibreOfficeConverter.convert()` is a `Path` for one file, and a
+  sequence of them for a list of files.
 
 ### Breaking changes
 
@@ -75,9 +91,10 @@ output that was not as requested.
   lists instead of tuples (#244).
 - `text_justification="d"` is the same as `"j"`, like in r2rtf (#246).
 - Backslashes and braces in text are displayed unless they are part of a LaTeX
-  command, a shortcut such as `{^a}`, or a known RTF control word. This includes
-  LaTeX commands with `text_convert=False`. Before, they were hidden or damaged the
-  document. Use `\\` for a backslash before a name that is a command (#231).
+  command, a shortcut such as `{^a}`, or a known RTF control word, such as `\fs18`, or
+  `\cell` of a table row. LaTeX commands with `text_convert=False` are displayed too.
+  Before, they were hidden or damaged the document. Use `\\` for a backslash before a name
+  that is a command (#231).
 - `pageby_row="first_row"` uses the first row of each group as its label, like in
   r2rtf. The value of the `page_by` column is not displayed. Before, the argument had
   no effect, or displayed the value with `new_page=True`. Remove the argument to
@@ -252,7 +269,10 @@ These changes match the output of r2rtf for the same arguments.
   only `.53`, because they read `-0` as a part of the control word. `\super0` and `\sub0`
   do not change, because some programs switch the format off (#398).
 - A line break between two words is displayed as a space with `text_convert=False`. Before,
-  the words were joined (#397).
+  the words were joined. A carriage return (`"\r"`) without a line feed joined two words as
+  well, as in `"Headache\rNausea"`, and is a line break now. Other carriage returns do not
+  change, for example at the end of a text, next to a space, or directly after a control
+  word (#397).
 - LaTeX accents, such as `\bar{x}` and `\hat{\beta}`, are displayed on their argument, if it
   is one character or command. Before, the accent was missing (#400).
 - Header cells such as `"A | \u00a0\u00a0n (%)"` keep their no-break spaces, the names of
@@ -435,6 +455,7 @@ These changes match the output of r2rtf for the same arguments.
   requests (#353).
 - All tests that need an optional package fail in CI if it is not installed (#381).
 - The comparison with r2rtf includes the spaces at the start and end of lines (#380).
+- Check with mypy that the type annotations accept the documented forms of values.
 
 ## rtflite 2.6.0
 

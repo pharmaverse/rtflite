@@ -3,7 +3,7 @@ import math
 import polars as pl
 import pytest
 
-from rtflite.input import RTFBody
+from rtflite import RTFBody, RTFColumnHeader, RTFDocument
 from rtflite.pagination.core import PageBreakCalculator, RTFPagination
 from rtflite.row import Utils
 from rtflite.services.encoding_service import RTFEncodingService
@@ -224,3 +224,43 @@ def test_data_row_width_redistribution():
     assert col_widths[1] == 9.0
 
     # This confirms that the remaining columns expand to fill the FULL page width.
+
+
+@pytest.mark.parametrize("by", ["page_by", "subline_by"])
+def test_only_grouping_columns_have_no_width(by):
+    df = pl.DataFrame({"g": ["G1", "G2"], "x": [1, 2], "y": [3, 4]})
+    RTFDocument(df=df, rtf_body=RTFBody(**{by: "g"}, col_rel_width=[0, 2, 1]))
+    for widths in ([1, 0, 1], [0, 1], [0]):
+        body = RTFBody(**{by: "g"}, col_rel_width=widths)
+        with pytest.raises(ValueError, match="must be greater than 0 for the columns"):
+            RTFDocument(df=df, rtf_body=body)
+
+
+def test_width_without_grouping_columns():
+    with pytest.raises(ValueError, match="`col_rel_width` must be greater than 0"):
+        RTFBody(col_rel_width=[0, 1])
+    with pytest.raises(ValueError, match="greater than or equal to 0"):
+        RTFBody(col_rel_width=[-1, 1], page_by="g")
+    header = RTFColumnHeader(text=["a", "b"], col_rel_width=[0, 1])
+    with pytest.raises(ValueError, match="must be greater than 0 for the columns"):
+        RTFDocument(df=pl.DataFrame({"a": [1], "b": [2]}), rtf_column_header=header)
+
+
+def test_widths_of_labels():
+    """The header and the body can have the same widths, with or without labels."""
+    df = pl.DataFrame({"s": "S", "g": ["G1", "G2"], "x": [1, 2], "y": [3, 4]})
+
+    def encode(widths, header_widths=None):
+        return RTFDocument(
+            df=df,
+            rtf_body=RTFBody(subline_by="s", page_by="g", col_rel_width=widths),
+            rtf_column_header=RTFColumnHeader(col_rel_width=header_widths),
+        ).rtf_encode()
+
+    without_label = encode([0, 0, 2, 1])
+    assert "G1" not in without_label
+    assert encode([0, 2, 1]) == without_label
+    assert encode([0, 0, 2, 1], [0, 0, 2, 1]) == without_label
+    with_label = encode([2, 1])
+    assert "G1" in with_label
+    assert encode([1, 2, 1]) == encode([1, 1, 2, 1]) == with_label

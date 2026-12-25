@@ -893,3 +893,90 @@ def test_line_space_of_text(r_snapshot):
         rtf_source=rtf.RTFSource(text="Source", text_space=2),
     )
     assert_parity(r_snapshot, document, "line_space_of_text")
+
+
+def test_page_by_without_width(r_snapshot):
+    """The rows of the labels are not displayed, and not counted for page breaks."""
+    # ```{r, page_by_without_width}
+    # library(r2rtf)
+    # data.frame(g = rep(c("P1", "P2"), c(7, 5)), h = rep(c("A", "B", "C"), each = 4),
+    #            id = 1:12, x = 1:12) |>
+    #   rtf_page(nrow = 7) |>
+    #   rtf_colheader("ID | X") |>
+    #   rtf_body(page_by = c("g", "h"), col_rel_width = c(0, 1, 2, 1)) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "g": ["P1"] * 7 + ["P2"] * 5,
+                "h": ["A"] * 4 + ["B"] * 4 + ["C"] * 4,
+                "id": range(1, 13),
+                "x": range(1, 13),
+            }
+        ),
+        rtf_page=rtf.RTFPage(nrow=7),
+        rtf_column_header=HEADER,
+        rtf_body=rtf.RTFBody(page_by=["g", "h"], col_rel_width=[0, 1, 2, 1]),
+    )
+    assert_parity(r_snapshot, document, "page_by_without_width")
+
+
+def test_page_by_new_page_without_width(r_snapshot):
+    """The column only defines the pages."""
+    # ```{r, page_by_new_page_without_width}
+    # library(r2rtf)
+    # data.frame(s = rep(c("S1", "S2"), c(4, 5)),
+    #            g = rep(c("P1", "P2", "P3"), each = 3), id = 1:9, x = 1:9) |>
+    #   rtf_page(nrow = 5) |>
+    #   rtf_colheader("ID | X") |>
+    #   rtf_body(subline_by = "s", page_by = "g", new_page = TRUE,
+    #            col_rel_width = c(0, 0, 2, 1)) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {
+                "s": ["S1"] * 4 + ["S2"] * 5,
+                "g": ["P1"] * 3 + ["P2"] * 3 + ["P3"] * 3,
+                "id": range(1, 10),
+                "x": range(1, 10),
+            }
+        ),
+        rtf_page=rtf.RTFPage(nrow=5),
+        rtf_column_header=HEADER,
+        rtf_body=rtf.RTFBody(
+            subline_by="s", page_by="g", new_page=True, col_rel_width=[0, 0, 2, 1]
+        ),
+    )
+    assert_parity(r_snapshot, document, "page_by_new_page_without_width")
+
+
+def test_page_by_first_row_without_width(r_snapshot):
+    """The label has the other columns, so the width has no effect."""
+    # ```{r, page_by_first_row_without_width}
+    # library(r2rtf)
+    # data.frame(g = c("G1", "G1", "G2", "G2"), id = 1:4, x = c("a", "b", "c", "d")) |>
+    #   rtf_colheader("ID | X") |>
+    #   rtf_body(page_by = "g", pageby_row = "first_row", col_rel_width = c(0, 2, 1)) |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame(
+            {"g": ["G1", "G1", "G2", "G2"], "id": range(1, 5), "x": list("abcd")}
+        ),
+        rtf_column_header=HEADER,
+        rtf_body=rtf.RTFBody(
+            page_by="g", pageby_row="first_row", col_rel_width=[0, 2, 1]
+        ),
+    )
+    assert_parity(r_snapshot, document, "page_by_first_row_without_width")
