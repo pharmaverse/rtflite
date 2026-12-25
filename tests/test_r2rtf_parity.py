@@ -351,6 +351,33 @@ def test_line_breaks_without_conversion(r_snapshot):
     assert_parity(r_snapshot, document, "line_breaks_without_conversion")
 
 
+def test_table_row_in_text(r_snapshot):
+    """The RTF code of a table row in a page header has text on both sides."""
+    # ```{r, table_row_in_text}
+    # library(r2rtf)
+    # text <- paste0(
+    #   "\\pard\\ql{\\f8 Protocol \\line Population \\cell}\\cellx5000 ",
+    #   "\\pard\\qr{\\f8 Page \\chpgn \\cell}\\cellx9000 {\\row}"
+    # )
+    # data.frame(a = c("C:\\cells", "\\cellx", "\\trowd")) |>
+    #   rtf_page_header(text, text_convert = FALSE) |>
+    #   rtf_body() |>
+    #   rtf_encode() |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    text = (
+        "\\pard\\ql{\\f8 Protocol \\line Population \\cell}\\cellx5000 "
+        "\\pard\\qr{\\f8 Page \\chpgn \\cell}\\cellx9000 {\\row}"
+    )
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"a": ["C:\\cells", "\\cellx", "\\trowd"]}),
+        rtf_page_header=rtf.RTFPageHeader(text=text, text_convert=False),
+    )
+    assert_parity(r_snapshot, document, "table_row_in_text")
+
+
 def test_carriage_returns(r_snapshot):
     """Only a carriage return between two words is a line break."""
     # ```{r, carriage_returns}

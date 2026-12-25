@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import sys
 import warnings
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from functools import cache, partial
 from types import FrameType
@@ -338,6 +338,7 @@ class PageBreakCalculator(BaseModel):
         first_row_header: bool = False,
         repeat_labels: bool = True,
         label_attrs: TableAttributes | None = None,
+        hidden_labels: Collection[str] = (),
         rows_per_page: Sequence[int] | None = None,
         space: PageSpace | None = None,
         position: PagePosition | None = None,
@@ -356,6 +357,7 @@ class PageBreakCalculator(BaseModel):
             first_row_header: Whether the first row is the label of a `page_by` group
             repeat_labels: Whether labels are repeated if a group continues on a page
             label_attrs: Attributes of all columns of the data, for the labels
+            hidden_labels: `page_by` columns without rows for their values
             rows_per_page: Number of rows on each page, without rows that are labels.
                 By default, `nrow` defines the pages.
             space: Lines of each component on a page. By default, all lines are rows.
@@ -428,7 +430,7 @@ class PageBreakCalculator(BaseModel):
             shown = [
                 (first, count_label_lines(first, i))
                 for i, first in enumerate(groups)
-                if df[row, page_by[i]] != NO_LABEL
+                if df[row, page_by[i]] != NO_LABEL and page_by[i] not in hidden_labels
             ]
             if first_row_header:
                 # A row can be the label of several groups

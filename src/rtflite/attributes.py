@@ -151,6 +151,10 @@ PositiveFloat = Annotated[
     float, Field(gt=0, allow_inf_nan=False), BeforeValidator(check_number)
 ]
 PositiveFloats = Annotated[list[PositiveFloat], BeforeValidator(to_line_values)]
+NonNegativeFloat = Annotated[
+    float, Field(ge=0, allow_inf_nan=False), BeforeValidator(check_number)
+]
+NonNegativeFloats = Annotated[list[NonNegativeFloat], BeforeValidator(to_line_values)]
 
 # Attributes with one value for each line of text or for each cell
 _check_numbers = BeforeValidator(lambda values: _map_values(values, check_number))

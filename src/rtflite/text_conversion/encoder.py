@@ -13,7 +13,7 @@ from ..rich_text import COLOR_SPAN, match_color_reference
 from .converter import TextConverter
 
 # RTF control words that are useful in a text value. Words that define the structure
-# of a document or table are not included, because rtflite writes those. The lists are
+# of a document are not included, because rtflite writes those. The lists are
 # the same as in r2rtf (R/text_encoding.R).
 _CONTROL_WORDS = (
     # Characters
@@ -21,6 +21,9 @@ _CONTROL_WORDS = (
     "striked super sub nosupersub caps scaps outl shad embo impr noproof "
     # Paragraphs
     "par pard intbl ql qr qc qj qd keep keepn hyphpar tqr tqc tqdec "
+    # Table rows, for example in a page header with text on the left and right side
+    "trowd row cell trql trqr trqc clvertalt clvertalc clvertalb clbrdrt clbrdrl "
+    "clbrdrb clbrdrr brdrs brdrdb "
     # Breaks and special characters
     "line tab page column emdash endash emspace enspace qmspace bullet lquote rquote "
     "ldblquote rdblquote zwj zwnj ltrmark rtlmark "
@@ -34,7 +37,7 @@ _CONTROL_WORDS = (
 # RTF control words that need a number
 _CONTROL_WORDS_WITH_NUMBER = (
     "u uc f fs cf cb highlight chshdng chcbpat chcfpat expnd expndtw kerning up dn "
-    "charscalex lang fi li ri sb sa sl slmult tx "
+    "charscalex lang fi li ri sb sa sl slmult tx cellx trgaph trleft trrh brdrw "
     "picw pich picwgoal pichgoal picscalex picscaley"
 )
 
@@ -213,8 +216,8 @@ def encode_text(text: str, convert: bool = True) -> str:
 
     These parts of the text are markup:
 
-    - RTF control words for characters, paragraphs, fields, and pictures, such as
-      `\line` and `\fs18`, and the escaped characters `\\`, `\{`, and `\}`.
+    - RTF control words for characters, paragraphs, table rows, fields, and pictures,
+      such as `\line` and `\fs18`, and the escaped characters `\\`, `\{`, and `\}`.
     - With `convert`, LaTeX commands such as `\alpha`, the shortcuts `^`, `_`, `>=`,
       `<=`, and line breaks, and the page numbers `\pagenumber`, `\pagefield`,
       `\pagenumber_hardcoding`, and `\totalpage`. An underscore or caret is written

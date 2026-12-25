@@ -259,7 +259,14 @@ def _resolve_body(
     check_length(f"{name}.col_rel_width", len(widths), lengths, "column")
     if len(widths) == 1:
         widths = widths * n_columns
-    update["col_rel_width"] = add_hidden(widths, 1.0)
+    widths = update["col_rel_width"] = add_hidden(widths, 1.0)
+    if any(
+        width == 0 and show for width, show in zip(widths, is_displayed, strict=True)
+    ):
+        raise ValueError(
+            f"{name}.col_rel_width must be greater than 0 for the columns of the "
+            "table. Only `page_by` and `subline_by` columns can have the width 0"
+        )
     return body.model_copy(update=update)
 
 

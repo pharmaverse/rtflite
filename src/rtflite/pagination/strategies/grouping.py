@@ -31,6 +31,7 @@ class PageByStrategy(DefaultPaginationStrategy):
             return
 
         first = page.rows[0]
+        hidden = body._hidden_labels(context.df.columns)
 
         def get_labels(row: int, level: int) -> dict[str, Any]:
             """Get the labels of a row for the columns starting at a level."""
@@ -41,7 +42,7 @@ class PageByStrategy(DefaultPaginationStrategy):
                     metadata["group_rows"][row][level:],
                     strict=True,
                 )
-                if context.df[column][row] != NO_LABEL
+                if context.df[column][row] != NO_LABEL and column not in hidden
             }
             return {
                 # A label has the attributes of the first row of its group

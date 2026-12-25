@@ -49,6 +49,9 @@ Before you update existing programs:
   displayed. Tables without rows and column header do not count (#406). Each document
   with a page that has more lines than `nrow` has a warning, also in a loop. It names the
   line of your program that writes the document.
+- The width of a `page_by` column can be 0 in `col_rel_width` of `RTFBody`. The rows with
+  its values are not displayed, for example if the column only defines the pages with
+  `new_page=True`. The width of a `subline_by` column can be 0 too, which has no effect.
 - `cell_nrow` of `RTFColumnHeader`, `RTFFootnote`, and `RTFSource` defines the lines
   that are counted for page breaks. Before, it had no effect (#297).
 - `get_string_width()` has the argument `text_format` for the width of bold and italic

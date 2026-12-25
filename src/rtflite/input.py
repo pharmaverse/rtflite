@@ -10,6 +10,7 @@ from rtflite.attributes import (
     Boolean,
     CellAttributes,
     Float,
+    NonNegativeFloats,
     PositiveFloat,
     PositiveFloats,
     PositiveInt,
@@ -900,6 +901,14 @@ class RTFBody(TableAttributes):
     as_colheader: Boolean = Field(
         default=True, description="Whether to display column headers"
     )
+    col_rel_width: NonNegativeFloats | None = Field(
+        default=None,
+        description=(
+            "Relative widths of table columns. The widths of `page_by` and "
+            "`subline_by` columns can be left out. If the width of a `page_by` column "
+            "is 0, the rows with its values are not displayed."
+        ),
+    )
     group_by: Sequence[str] | None = Field(
         default=None,
         description=(
@@ -981,6 +990,8 @@ class RTFBody(TableAttributes):
         """Validate that page_by and new_page settings are consistent."""
         if self.page_by is None and self.new_page:
             raise ValueError("`new_page` must be `False` if `page_by` is not specified")
+        if 0 in (self.col_rel_width or []) and not (self.page_by or self.subline_by):
+            raise ValueError("`col_rel_width` must be greater than 0")
         return self
 
     @classmethod
@@ -1013,6 +1024,17 @@ class RTFBody(TableAttributes):
         """Get the columns of the data that are columns of the table."""
         hidden = {*(self.subline_by or []), *(self.page_by or [])}
         return [column for column in columns if column not in hidden]
+
+    def _hidden_labels(self, columns: Sequence[str]) -> set[str]:
+        """Get the `page_by` columns without rows for their values."""
+        widths = self.col_rel_width or []
+        if self.pageby_row == "first_row" or len(widths) != len(columns):
+            return set()
+        return {
+            column
+            for column, width in zip(columns, widths, strict=True)
+            if width == 0 and column in (self.page_by or [])
+        }
 
     def __init__(self, **data: Any) -> None:
         super().__init__(**data)

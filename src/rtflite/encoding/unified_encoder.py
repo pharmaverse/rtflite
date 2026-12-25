@@ -155,7 +155,8 @@ class UnifiedRTFEncoder(EncodingStrategy):
                 count_header_lines(header, page.col_width) for header in table.headers
             ),
             # Like in r2rtf, there is space for repeated labels on every page
-            PAGE_BY_LABELS: len(body.page_by or []),
+            PAGE_BY_LABELS: len(body.page_by or [])
+            - len(body._hidden_labels(table.df.columns)),
             **count("footnote", "source"),
         }
         return PageSpace(nrow=page.nrow, components=lines, locations=locations)

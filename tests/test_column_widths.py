@@ -3,7 +3,7 @@ import math
 import polars as pl
 import pytest
 
-from rtflite.input import RTFBody
+from rtflite import RTFBody, RTFColumnHeader, RTFDocument
 from rtflite.pagination.core import PageBreakCalculator, RTFPagination
 from rtflite.row import Utils
 from rtflite.services.encoding_service import RTFEncodingService
@@ -224,3 +224,22 @@ def test_data_row_width_redistribution():
     assert col_widths[1] == 9.0
 
     # This confirms that the remaining columns expand to fill the FULL page width.
+
+
+@pytest.mark.parametrize("by", ["page_by", "subline_by"])
+def test_only_grouping_columns_have_no_width(by):
+    df = pl.DataFrame({"g": ["G1", "G2"], "x": [1, 2], "y": [3, 4]})
+    RTFDocument(df=df, rtf_body=RTFBody(**{by: "g"}, col_rel_width=[0, 2, 1]))
+    for widths in ([1, 0, 1], [0, 1], [0]):
+        body = RTFBody(**{by: "g"}, col_rel_width=widths)
+        with pytest.raises(ValueError, match="must be greater than 0 for the columns"):
+            RTFDocument(df=df, rtf_body=body)
+
+
+def test_width_without_grouping_columns():
+    with pytest.raises(ValueError, match="`col_rel_width` must be greater than 0"):
+        RTFBody(col_rel_width=[0, 1])
+    with pytest.raises(ValueError, match="greater than or equal to 0"):
+        RTFBody(col_rel_width=[-1, 1], page_by="g")
+    with pytest.raises(ValueError, match="greater than 0"):
+        RTFColumnHeader(text=["a", "b"], col_rel_width=[0, 1])
