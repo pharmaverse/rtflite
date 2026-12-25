@@ -438,7 +438,8 @@ These changes match the output of r2rtf for the same arguments.
 - Run the code of all documentation articles as tests, run the tests that need
   LibreOffice on pull requests, and check the code format (#251).
 - Add the `all` extra, which installs all optional dependencies (#251).
-- Add the license of the fonts to the files on PyPI.
+- Add the license of the fonts to the files on PyPI. The license of the package is
+  `MIT AND OFL-1.1`, because the package contains fonts with the SIL Open Font License.
 - Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
 - Compare the output with r2rtf 1.4.0. The manifest
