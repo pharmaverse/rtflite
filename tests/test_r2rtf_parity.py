@@ -161,7 +161,8 @@ def test_symbols(r_snapshot):
     # library(r2rtf)
     # data.frame(x = c(
     #   "X_1 = \\alpha{^2} + \\beta{^\\dagger}", "5 \\mug/mL", "5 \\mu{g}/mL",
-    #   "\\sqrt[3]{x}", "N>=65", "a >= b", "a\nb", "x^{2}", "a \\| b"
+    #   "\\sqrt[3]{x}", "N>=65", "a >= b", "a\nb", "x^{2}", "a \\| b",
+    #   "20.0{<=}23.0 {>=}", "{<=5} {>= 5} {a<=}"
     # )) |>
     #   rtf_colheader("x") |>
     #   rtf_body() |>
@@ -180,6 +181,8 @@ def test_symbols(r_snapshot):
         "a\nb",
         "x^{2}",
         "a \\| b",
+        "20.0{<=}23.0 {>=}",
+        "{<=5} {>= 5} {a<=}",
     ]
     document = rtf.RTFDocument(df=pl.DataFrame({"x": text}))
     assert_parity(r_snapshot, document, "symbols")

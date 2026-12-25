@@ -19,6 +19,7 @@ import narwhals as nw
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .core.constants import RTFConstants
+from .dataframe import column_to_polars
 from .fonts_mapping import FontNumber
 
 if TYPE_CHECKING:
@@ -206,7 +207,9 @@ def rich_text(
         controls[tag] = RichTextStyle.model_validate(style)._as_rtf()
 
     column = nw.from_native(text, series_only=True, pass_through=True)
-    values = column.to_polars().to_list() if isinstance(column, nw.Series) else text
+    values = (
+        column_to_polars(column).to_list() if isinstance(column, nw.Series) else text
+    )
     if isinstance(values, Sequence) and not isinstance(values, (str, bytes)):
         return [_replace_tags(value, controls) for value in values]
     return _replace_tags(values, controls)

@@ -18,3 +18,13 @@ MIT License (https://opensource.org/license/mit)
 
 MIT-CMU License (https://opensource.org/license/cmu-license)
   * pillow - https://github.com/python-pillow/Pillow/blob/main/LICENSE
+
+--------------------------------------------------
+Fonts that are part of the package
+--------------------------------------------------
+
+SIL Open Font License, Version 1.1 (src/rtflite/fonts/OFL.txt)
+  * Liberation Serif, Liberation Sans, Liberation Mono - https://github.com/liberationfonts/liberation-fonts
+  * Carlito - https://github.com/googlefonts/carlito
+  * Caladea - https://github.com/huertatipografica/Caladea
+  * Gelasio - https://github.com/SorkinType/Gelasio

@@ -78,6 +78,16 @@ def test_data_frame_as_column_header(kind):
     assert header.text == ["A", "B"]
 
 
+@pytest.mark.parametrize(("height", "width"), [(2, 2), (0, 1), (0, 2)])
+def test_data_frame_with_several_header_rows(height, width):
+    text = pl.DataFrame({f"c{i}": ["a"] * height for i in range(width)})
+    message = (
+        f"(?s)text.*must have one row, or one column, got {height} rows and {width} col"
+    )
+    with pytest.raises(ValidationError, match=message):
+        rtf.RTFColumnHeader(text=text)
+
+
 def test_pandas_index_is_dropped():
     pd = import_module("pandas")
     frame = pd.DataFrame({"a": [1, 2]}, index=["row 1", "row 2"])
@@ -197,9 +207,90 @@ class TestTypes:
             rtf.RTFDocument(df=df)
         assert to_polars(df.astype(str))["x"].to_list() == [str(x) for x in values]
 
+    def test_long_decimal_numbers(self):
+        """polars has at most 38 digits."""
+        import_module("pyarrow")
+        values = [Decimal(1) / Decimal(3), Decimal(123456789012)]
+        df = import_module("pandas").DataFrame({"x": values})
+        with pytest.raises(ValidationError, match=self.MESSAGE):
+            rtf.RTFDocument(df=df)
+
     def test_mixed_numbers(self):
+        import_module("pyarrow")
         df = import_module("pandas").DataFrame({"x": [1, 2.5]}, dtype=object)
         assert to_polars(df)["x"].to_list() == [1, 2.5]
+
+
+class TestPandasWithoutPyarrow:
+    """pandas does not install pyarrow, which polars needs for most of its columns."""
+
+    @pytest.fixture(autouse=True)
+    def without_pyarrow(self, monkeypatch):
+        def to_polars(self):
+            raise ModuleNotFoundError("pyarrow is required")
+
+        monkeypatch.setattr("narwhals.Series.to_polars", to_polars)
+
+    @pytest.mark.parametrize(
+        ("values", "dtype", "expected"),
+        [
+            (["a", None, "caf\u00e9"], None, ["a", None, "caf\u00e9"]),
+            (["a", float("nan")], object, ["a", None]),
+            (["b", "a", None], "category", ["b", "a", None]),
+            ([1, None], "Int64", ["1", None]),
+            ([True, None], "boolean", ["True", None]),
+            ([dt.date(2024, 1, 31), None], object, ["2024-01-31", None]),
+            ([None, None], object, [None, None]),
+            ([], object, []),
+        ],
+    )
+    def test_values(self, values, dtype, expected):
+        pd = import_module("pandas")
+        frame = pd.DataFrame({"x": pd.Series(values, dtype=dtype)})
+        df = format_data(to_polars(frame))
+        assert df["x"].dtype == pl.String
+        assert df["x"].to_list() == expected
+
+    @pytest.mark.parametrize(
+        "values",
+        [
+            [dt.datetime(2024, 1, 2, 3, tzinfo=dt.timezone.utc)],
+            [dt.time(1, 2)],
+            [Decimal("1.50")],
+            [1.5],
+        ],
+    )
+    def test_other_values(self, values):
+        """The conversion of these values can change them, or is not possible."""
+        pd = import_module("pandas")
+        df = pd.DataFrame({"x": pd.Series(values, dtype=object)})
+        message = (
+            "column 'x': pyarrow is not installed.*Convert the column to text first.*"
+            ", or install pyarrow"
+        )
+        with pytest.raises(ValidationError, match=message):
+            rtf.RTFDocument(df=df)
+        assert to_polars(df.astype(str))["x"].to_list() == [str(x) for x in values]
+
+    def test_text_of_other_types(self):
+        """pandas keeps the values of numpy, also after `astype(str)`."""
+        pd, np = import_module("pandas"), import_module("numpy")
+        frame = pd.DataFrame({"x": [np.str_("a"), None, np.str_("b")]})
+        values = to_polars(frame)["x"].to_list()
+        assert values == ["a", None, "b"]
+        assert [type(value) for value in values] == [str, type(None), str]
+
+    def test_text_and_numbers(self):
+        """pyarrow does not help for these values."""
+        df = import_module("pandas").DataFrame({"x": [1, "a"]})
+        message = r"column 'x': the values have different types \(int, str\).*pandas$"
+        with pytest.raises(ValueError, match=message):
+            to_polars(df)
+        assert to_polars(df.astype(str))["x"].to_list() == ["1", "a"]
+
+    def test_rich_text(self):
+        column = import_module("pandas").Series(["{.emph a}", None])
+        assert rtf.rich_text(column) == rtf.rich_text(["{.emph a}", None])
 
 
 @pytest.mark.parametrize("columns", [[0, 1], ["a", 1]])
@@ -242,6 +333,11 @@ class TestFormatData:
             ([2**53 + 1, -1], pl.Int64, ["9007199254740993", "-1"]),
             ([True, False, None], pl.Boolean, ["True", "False", None]),
             ([Decimal("1.50")], pl.Decimal(10, 2), ["1.50"]),
+            (
+                [Decimal("0E-8"), Decimal("-1.0E-7"), Decimal("1.25000000"), None],
+                pl.Decimal(12, 8),
+                ["0.00000000", "-0.00000010", "1.25000000", None],
+            ),
             (["b", "a"], pl.Categorical, ["b", "a"]),
             ([dt.date(2024, 1, 15)], pl.Date, ["2024-01-15"]),
             (
