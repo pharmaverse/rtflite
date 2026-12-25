@@ -952,3 +952,40 @@ class TestGroups:
         )
         for page in get_labels(document):
             assert page[-1] not in ("G1", "G2")
+
+
+@pytest.mark.parametrize("space", [1, 1.5, 2])
+def test_line_space_is_counted(space):
+    text = ["T"] * 4
+    # Each line has its own line space
+    title = rtf.RTFTitle(text=text[:3], text_space=[1, 1.5, space])
+    assert count_text_lines(title, 6) == -(-(2.5 + space) // 1)
+    for component in (
+        rtf.RTFTitle(text=text, text_space=space),
+        rtf.RTFSubline(text=text, text_space=space),
+        rtf.RTFFootnote(text=text, text_space=space),
+        rtf.RTFFootnote(text=text, text_space=space, as_table=False),
+        rtf.RTFSource(text=text, text_space=space),
+    ):
+        assert count_text_lines(component, 6) == 4 * space
+
+
+def test_line_space_of_one_row():
+    df = numbers(10)
+    page = rtf.RTFPage(nrow=6)
+    space = [[1]] * 10
+    space[2] = [2]
+    document = rtf.RTFDocument(
+        df=df, rtf_page=page, rtf_body=rtf.RTFBody(text_space=space, as_colheader=False)
+    )
+    # The third row has two lines, the other rows have one
+    assert [len(rows) for rows in get_rows(document)] == [5, 5]
+
+    # Two labels with four lines, and three rows with six lines
+    df = pl.DataFrame({"s": ["Site"] * 8, "r": ["Region"] * 8, "a": range(8)})
+    document = rtf.RTFDocument(
+        df=df,
+        rtf_page=rtf.RTFPage(nrow=10),
+        rtf_body=rtf.RTFBody(subline_by=["s", "r"], text_space=2, as_colheader=False),
+    )
+    assert [len(rows) for rows in get_rows(document)] == [3, 3, 2]

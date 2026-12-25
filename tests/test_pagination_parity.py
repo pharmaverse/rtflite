@@ -864,3 +864,32 @@ def test_cell_height(r_snapshot):
         rtf_footnote=rtf.RTFFootnote(text="Footnote " * 14, cell_height=0.8),
     )
     assert_parity(r_snapshot, document, "cell_height")
+
+
+def test_line_space_of_text(r_snapshot):
+    # ```{r, line_space_of_text}
+    # library(r2rtf)
+    # data.frame(s = rep(c("Site 1", "Site 2"), c(20, 5)), a = 1:25) |>
+    #   rtf_page(nrow = 24) |>
+    #   rtf_title(c("Title 1", "Title 2"), text_space = c(1, 1.5)) |>
+    #   rtf_subline("Subline", text_space = 2) |>
+    #   rtf_colheader("A", text_space = 1.5) |>
+    #   rtf_body(subline_by = "s", text_space = 1.5) |>
+    #   rtf_footnote(c("Footnote 1", "Footnote 2"), text_space = 1.5) |>
+    #   rtf_source("Source", text_space = 2) |>
+    #   rtf_encode(page_footnote = "all", page_source = "first") |>
+    #   write_rtf(tempfile()) |>
+    #   readLines() |>
+    #   cat(sep = "\n")
+    # ```
+    document = rtf.RTFDocument(
+        df=pl.DataFrame({"s": ["Site 1"] * 20 + ["Site 2"] * 5, "a": range(1, 26)}),
+        rtf_page=rtf.RTFPage(nrow=24, page_footnote="all", page_source="first"),
+        rtf_title=rtf.RTFTitle(text=["Title 1", "Title 2"], text_space=[1, 1.5]),
+        rtf_subline=rtf.RTFSubline(text="Subline", text_space=2),
+        rtf_column_header=rtf.RTFColumnHeader(text=["A"], text_space=1.5),
+        rtf_body=rtf.RTFBody(subline_by="s", text_space=1.5),
+        rtf_footnote=rtf.RTFFootnote(text=["Footnote 1", "Footnote 2"], text_space=1.5),
+        rtf_source=rtf.RTFSource(text="Source", text_space=2),
+    )
+    assert_parity(r_snapshot, document, "line_space_of_text")
