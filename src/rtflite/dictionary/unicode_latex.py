@@ -3,11 +3,12 @@
 Each row has the character in hexadecimal, the LaTeX command, and the character as a
 number. To add or change a command, edit the row here. Keep the rows in the order of the
 characters, and use a character and a command only once. r2rtf has this table too, in
-`R/unicode_latex.R`. Change both packages together. The tests check these rules.
+`R/unicode_latex.R`, which its script `tools/unicode_latex.R` generates. Change both
+packages together. The tests check these rules.
 
 The table was created from `unimathsymbols.txt` by Guenter Milde, which is licensed
-under the LaTeX Project Public License (LPPL), version 1.3 or later. The file is no
-longer available.
+under the LaTeX Project Public License (LPPL), version 1.3 or later. The original
+file is no longer available, but the Internet Archive has a copy.
 """
 
 unicode_latex = [
