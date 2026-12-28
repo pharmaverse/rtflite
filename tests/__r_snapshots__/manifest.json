@@ -1,8 +1,8 @@
 {
-  "r2rtf": "1.4.0",
+  "r2rtf": "2.0.0",
   "r2rtf_repository": "elong0527/r2rtf",
-  "r2rtf_commit": "66779a7d0db67ec66143bd68da2b3880ce809818",
-  "R": "4.3.3",
+  "r2rtf_commit": "70993acb50baf1b9100ac96f51bba899692016a7",
+  "R": "4.6.1",
   "r_code": {
     "test_assemble_parity/assembled_page_numbers": "4261ae550739e552",
     "test_assemble_parity/assembled_saved_files": "3f3f9cb4a2c86a3d",

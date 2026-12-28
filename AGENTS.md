@@ -34,7 +34,7 @@ Use `uv run ruff check --fix .` and `uv run ruff format .` to sort imports and f
 - `src/rtflite/row.py`: RTF code of texts, cells, and rows.
 - `src/rtflite/text_conversion/` and `src/rtflite/rich_text.py`: Escaping, LaTeX symbols, and inline markup.
 - `src/rtflite/assemble.py` and `src/rtflite/convert.py`: Combine files, and convert them with LibreOffice.
-- `src/rtflite/dictionary/unicode_latex.py`: The table of LaTeX commands. Edit it by hand, and make the same change in the table of r2rtf.
+- `src/rtflite/dictionary/unicode_latex.py`: The table of LaTeX commands. Edit it by hand, and make the same change in r2rtf, where a script generates the table. The docstring of the file has its name.
 - `tests/`: Tests, with the R snapshots in `tests/__r_snapshots__/`.
 - `docs/`: Documentation website. The code of the articles in `docs/articles/` is run by `tests/test_docs_examples.py`.
 

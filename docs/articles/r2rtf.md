@@ -1,6 +1,6 @@
 # Coming from r2rtf
 
-rtflite is a Python port of the R package [r2rtf](https://merck.github.io/r2rtf/). The same table has the same RTF output in both packages, except for the differences on this page. The page describes [r2rtf 1.4.0](https://github.com/elong0527/r2rtf). Earlier versions of r2rtf have more differences.
+rtflite is a Python port of the R package [r2rtf](https://merck.github.io/r2rtf/). The same table has the same RTF output in both packages, except for the differences on this page. The page describes the development version of r2rtf in [elong0527/r2rtf](https://github.com/elong0527/r2rtf). Released versions of r2rtf have more differences.
 
 In r2rtf, functions add attributes to a data frame. In rtflite, a document has a component for each of these functions:
 
@@ -64,7 +64,7 @@ A vector with one value for each column is a list in rtflite. See [Values for co
 | `write_pdf()` | `RTFDocument.write_pdf` |
 | `assemble_rtf()` | `assemble_rtf` |
 | `assemble_docx()` | `assemble_docx` |
-| `utf8Tortf()` | Not needed, because all text is converted |
+| `utf8_to_rtf()`, `utf8Tortf()` | Not needed, because all text is converted |
 
 These functions and classes of rtflite have no function in r2rtf: `concatenate_docx`, `LibreOfficeConverter`, `get_string_width`, `PageBreakCalculator`, `RTFPagination`, `RTFEncodingEngine`, `TableAttributes`, and `RTFConstants`.
 
@@ -92,7 +92,7 @@ Arguments have the same name in both packages, except for:
 | `assemble_rtf()` | `landscape` | Not needed, because each file keeps its orientation |
 | `assemble_docx()` | `input`, `output` | `input_files`, `output_file` |
 
-`RTFBody(last_row=...)` has no effect in both packages.
+`last_row` of `RTFBody` and `rtf_body()` has no effect. r2rtf also has a warning if it is set.
 
 ## Arguments of rtflite only
 
@@ -100,7 +100,7 @@ Arguments have the same name in both packages, except for:
 |---|---|---|
 | `rtf_page()` | `page_title`, `page_footnote`, `page_source` | Arguments of `rtf_encode()` in r2rtf |
 | `rtf_figure()` | `figures` | The paths of the figures. The first argument of `rtf_figure()` is the result of `rtf_read_figure()` |
-| `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter` with the path of LibreOffice, which is `options(r2rtf.libreoffice = )` in r2rtf, and with a time limit |
+| `write_docx()`, `write_html()`, `write_pdf()` | `converter` | A `LibreOfficeConverter` with the path of LibreOffice, which is `options(r2rtf.libreoffice = "/path/to/soffice")` in r2rtf, and with a time limit |
 
 ## Option values
 
