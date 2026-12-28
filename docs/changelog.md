@@ -2,9 +2,10 @@
 
 ## rtflite 2.7.0
 
-This version is aligned with [r2rtf 2.0.0](https://github.com/elong0527/r2rtf). The
-article [rtflite and r2rtf](https://pharmaverse.github.io/rtflite/articles/r2rtf/) lists
-the remaining differences.
+This version is aligned with the development version of r2rtf in
+[elong0527/r2rtf](https://github.com/elong0527/r2rtf). The article
+[rtflite and r2rtf](https://pharmaverse.github.io/rtflite/articles/r2rtf/) lists the
+remaining differences. Released versions of r2rtf have more differences.
 
 Before you update existing programs:
 
@@ -222,7 +223,7 @@ These changes match the output of r2rtf for the same arguments.
   write files do not print the path (#249).
 - Figures have the subline on each page, and the same space and line breaks as in
   r2rtf. Footnotes and sources below a figure start at the page margin (#255).
-- Column positions are rounded like in r2rtf 2.0.0. For table
+- Column positions are rounded like in the development version of r2rtf. For table
   widths that are not a whole number of twips, such as on A4 landscape pages, borders
   can move by one twip (#321). The same applies to the space between cells for some
   values of `cell_height`.
@@ -446,7 +447,7 @@ These changes match the output of r2rtf for the same arguments.
   `MIT AND OFL-1.1`, because the package contains fonts with the SIL Open Font License.
 - Require narwhals 1.23.0 or later (#227) and Pillow 9.1.0 or later (#229).
 - Add templates for issues and pull requests (#251).
-- Compare the output with r2rtf 2.0.0. The manifest
+- Compare the output with the development version of r2rtf. The manifest
   of the R snapshots has the repository and commit of r2rtf (#325, #326).
 - Edit the table of LaTeX symbols by hand, and compare it with the table of r2rtf in the
   tests. Remove `scripts/update_unicode_latex.py` (#254, #312).
